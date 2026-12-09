@@ -61,8 +61,6 @@ object StagedExports {
     fun checkedBefore(file: File): Verification? =
         if (File(file.path + ".checked").takeIf { it.isFile }?.readText() == "unchecked") Verification(emptyList(), 0, null, null, 0, unchecked = true) else null
 
-    fun savesByItself(screenOpen: Boolean, watched: Boolean): Boolean = !screenOpen || !watched
-
     fun save(context: Context, staged: StagedExport, store: ExportStore): Uri =
         store.save(null, "${staged.name}.${staged.ext}", staged.mime) { out -> staged.file.inputStream().use { it.copyTo(out) } }
 }

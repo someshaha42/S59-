@@ -24,10 +24,9 @@ internal fun forScene(kind: ExportKind, saved: ExportSettings, fallback: ExportS
 internal fun settingsToJson(s: ExportSettings): JSONObject = JSONObject()
     .put("shortSide", s.shortSide).put("fps", s.fps).put("codec", s.codec.name).put("quality", s.quality.toDouble())
     .put("image", s.image.name).put("imageQuality", s.imageQuality).put("background", s.background)
-    .put("interpolation", s.interpolation.name).put("container", s.container.name).put("audioFormat", s.audioFormat.name)
+    .put("container", s.container.name).put("audioFormat", s.audioFormat.name)
     .put("audioCodec", s.audio.codec.name).put("audioKbps", s.audio.bitrateKbps).put("audioRate", s.audio.sampleRate)
-    .put("audioChannels", s.audio.channels).put("interpolationLevel", s.interpolationLevel.name).put("motionBlur", s.motionBlur.name)
-    .put("hardwareInterpolation", s.hardwareInterpolation)
+    .put("audioChannels", s.audio.channels)
 
 internal fun settingsFromJson(o: JSONObject, fallback: ExportSettings): ExportSettings {
     fun <E : Enum<E>> pick(key: String, values: List<E>, default: E): E = values.firstOrNull { it.name == o.optString(key) } ?: default
@@ -45,12 +44,8 @@ internal fun settingsFromJson(o: JSONObject, fallback: ExportSettings): ExportSe
         pick("image", ImageKind.entries, fallback.image),
         o.optInt("imageQuality", fallback.imageQuality).takeIf { it in 1..100 } ?: fallback.imageQuality,
         o.optInt("background", fallback.background),
-        pick("interpolation", FrameInterpolation.entries.filter { it != FrameInterpolation.Ai || app.absentmotion.Tier.has(app.absentmotion.Feature.AiSmooth) }, fallback.interpolation),
         pick("container", Container.entries, fallback.container),
         audio,
         pick("audioFormat", AudioFormat.entries, fallback.audioFormat),
-        pick("interpolationLevel", SmoothLevel.entries, fallback.interpolationLevel),
-        pick("motionBlur", MotionBlur.entries, fallback.motionBlur),
-        hardwareInterpolation = o.optBoolean("hardwareInterpolation", fallback.hardwareInterpolation),
     ).fixedFormat(app.absentmotion.platform.platformSdk)
 }

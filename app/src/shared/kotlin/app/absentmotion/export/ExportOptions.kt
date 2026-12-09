@@ -1,15 +1,10 @@
 package app.absentmotion.export
 
-import app.absentmotion.model.xmlBytes
-
 import androidx.annotation.StringRes
-import app.absentmotion.Feature
 import app.absentmotion.R
-import app.absentmotion.Tier
 import app.absentmotion.i18n.UiText
 import app.absentmotion.i18n.txt
 import app.absentmotion.model.Scene
-import app.absentmotion.model.mediaUris
 import java.util.Locale
 import kotlin.math.pow
 import kotlin.math.roundToInt
@@ -117,38 +112,6 @@ val ImageQualities = listOf(50, 70, 85, 95, 100)
 const val BackgroundWhite = 0xFFFFFFFF.toInt()
 const val BackgroundBlack = 0xFF000000.toInt()
 
-enum class FrameInterpolation(@StringRes val label: Int, @StringRes val help: Int, @StringRes val levels: Int?) {
-    Off(R.string.export_interpolation_off, R.string.export_interpolation_off_help, null),
-    Blend(R.string.export_interpolation_blend, R.string.export_interpolation_blend_help, R.string.export_interpolation_blend_levels),
-    Flow(R.string.export_interpolation_flow, R.string.export_interpolation_flow_help, R.string.export_interpolation_flow_levels),
-    Ai(R.string.export_interpolation_ai, R.string.export_interpolation_ai_help, R.string.export_interpolation_ai_levels),
-}
-
-enum class SmoothLevel(@StringRes val label: Int) {
-    Low(R.string.export_level_low), Medium(R.string.export_level_medium), High(R.string.export_level_high)
-}
-
-enum class MotionBlur(@StringRes val label: Int, val shutter: Float) {
-    Off(R.string.export_interpolation_off, 0f), Low(R.string.export_level_low, 90f), Medium(R.string.export_level_medium, 180f), High(R.string.export_level_high, 360f)
-}
-
-data class Smoothing(
-    val method: FrameInterpolation = FrameInterpolation.Off,
-    val level: SmoothLevel = SmoothLevel.Medium,
-    val blur: MotionBlur = MotionBlur.Off,
-    val blurScale: Float = 1f,
-) {
-    val active: Boolean get() = method != FrameInterpolation.Off || blur != MotionBlur.Off
-    @get:StringRes val label: Int get() = if (method != FrameInterpolation.Off) method.label else R.string.export_motion_blur
-
-    fun flowParams(medium: FloatArray): FloatArray = when {
-        method != FrameInterpolation.Flow -> medium
-        level == SmoothLevel.Low -> floatArrayOf(8f, 4f, 4f, 1f, 0.15f, 4f)
-        level == SmoothLevel.High && Tier.runs(Feature.FlowHigh) -> floatArrayOf(2f, 6f, 8f, 2f, 0.15f, 4f)
-        else -> medium.copyOf().also { it[3] = maxOf(it[3], 2f) }
-    }
-}
-
 data class ExportSettings(
     val shortSide: Int,
     val fps: Int,
@@ -157,17 +120,11 @@ data class ExportSettings(
     val image: ImageKind = ImageKind.Png,
     val imageQuality: Int = 95,
     val background: Int = BackgroundWhite,
-    val interpolation: FrameInterpolation = FrameInterpolation.Off,
     val container: Container = Container.Mp4,
     val audio: AudioSettings = AudioSettings(),
     val audioFormat: AudioFormat = AudioFormat.M4a,
-    val interpolationLevel: SmoothLevel = SmoothLevel.Medium,
-    val motionBlur: MotionBlur = MotionBlur.Off,
     val bitrate: Int = 0,
-    val hardwareInterpolation: Boolean = false,
-) {
-    val smoothing: Smoothing get() = Smoothing(interpolation, interpolationLevel, motionBlur)
-}
+)
 
 fun defaultSettings(kind: ExportKind, scene: Scene): ExportSettings = when (kind) {
     ExportKind.Video -> ExportSettings(
@@ -217,13 +174,6 @@ fun videoBitrate(width: Int, height: Int, s: ExportSettings, bitrates: IntRange?
 
 fun audioRate(s: ExportSettings): Int = if (s.audioFormat == AudioFormat.Ogg) 48000 else s.audio.sampleRate
 
-fun audioBytesPerSecond(s: ExportSettings): Double = when (s.audioFormat) {
-    AudioFormat.Wav16 -> s.audio.sampleRate * s.audio.channels * 2.0
-    AudioFormat.Wav24 -> s.audio.sampleRate * s.audio.channels * 3.0
-    AudioFormat.Flac -> s.audio.sampleRate * s.audio.channels * 2.0 * 0.6
-    AudioFormat.M4a, AudioFormat.Ogg, AudioFormat.Mp3 -> s.audio.bitrateKbps * 125.0
-}
-
 const val GifBytesPerPixel = 0.6
 
 fun optionNote(kind: ExportKind, scene: Scene, s: ExportSettings): UiText? = when (kind) {
@@ -235,25 +185,6 @@ fun optionNote(kind: ExportKind, scene: Scene, s: ExportSettings): UiText? = whe
     ExportKind.Audio -> audioOnlySummary(s)
     ExportKind.Frame -> null
     ExportKind.FrameAs -> if (s.image.lossy) txt(R.string.export_note_image_quality, txt(s.image.label), "${s.imageQuality}") else txt(s.image.label)
-}
-
-fun estimateBytes(kind: ExportKind, scene: Scene, s: ExportSettings, hasAudio: Boolean, bitrates: IntRange? = null): Long {
-    val seconds = (scene.totalTime + 1) / 1000.0
-    val frames = frameCount(scene, s.fps)
-    return when (kind) {
-        ExportKind.Video -> exportSize(scene, s.shortSide, true).let {
-            (videoBitrate(it.first, it.second, s, bitrates) / 8.0 * seconds).toLong() + audioTrackBytes(scene, s, hasAudio)
-        }
-        ExportKind.Gif -> exportSize(scene, s.shortSide, false).let { it.first.toLong() * it.second * frames * GifBytesPerPixel }.toLong()
-        ExportKind.Sequence -> exportSize(scene, s.shortSide, false).let {
-            (it.first.toLong() * it.second * frames * s.image.bytesPerPixel)
-        }.toLong()
-        ExportKind.Frame -> (scene.width.toLong() * scene.height * ImageKind.Png.bytesPerPixel).toLong()
-        ExportKind.FrameAs -> (scene.width.toLong() * scene.height * s.image.bytesPerPixel).toLong()
-        ExportKind.Xml -> scene.savedNode().xmlBytes()
-        ExportKind.Audio -> (audioBytesPerSecond(s) * seconds).toLong() + 4096
-        ExportKind.Package -> scene.savedNode().xmlBytes() + scene.packageBytes()
-    }
 }
 
 fun formatBytes(bytes: Long): String {

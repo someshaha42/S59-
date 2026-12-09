@@ -20,7 +20,6 @@ import app.absentmotion.model.mapMediaUris
 import app.absentmotion.model.mediaName
 import app.absentmotion.model.storedMediaUris
 import app.absentmotion.model.writeUtf8
-import app.absentmotion.model.xmlBytes
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
@@ -53,8 +52,6 @@ class Exporter(context: Context, private val engine: EngineThread, private val s
                 when (kind) {
                     ExportKind.Video -> s.fixedFormat(app.absentmotion.platform.platformSdk).let { f ->
                         formatProblem(f, false, app.absentmotion.platform.platformSdk)?.let { throw ExportError(it) }
-                        val started = android.os.SystemClock.elapsedRealtime()
-                        var paused = 0L
                         var mix: AudioMix? = null
                         var looks: FrameLooks? = null
                         val written = retryingEncoder(note) {
@@ -64,18 +61,14 @@ class Exporter(context: Context, private val engine: EngineThread, private val s
                                 direct(saved, name, f.container.ext, f.container.mime, "Movies/$AppFolder", targetFor(kind)) { fd, checkStorage ->
                                     watched { alive ->
                                         cool { thermal ->
-                                            exportVideo(engine, scene, f, fd, mix, thermal.hot, { thermal.pauseMs().also { paused += it } }, note, { looks = it }, checkStorage = checkStorage) { alive(); progress(it) }
+                                            exportVideo(engine, scene, f, fd, mix, thermal.hot, { thermal.pauseMs() }, note, { looks = it }, checkStorage = checkStorage) { alive(); progress(it) }
                                         }
                                     }
                                 }
                             }
                         }
                         note(txt(R.string.export_note_checking))
-                        written.verified(kind, scene, f, mix != null, looks).unreadable(mix, scene).also {
-                            val (w, h) = exportSize(scene, f.shortSide, even = true)
-                            val ms = android.os.SystemClock.elapsedRealtime() - started - paused
-                            ExportTimes(context).record(ExportRecord(f.codec, w, h, f.fps, frameCount(scene, f.fps), ms.coerceAtLeast(1), f.interpolation))
-                        }
+                        written.verified(kind, scene, f, mix != null, looks).unreadable(mix, scene)
                     }
                     ExportKind.Audio -> {
                         val mix = ExportAudio.mixFor?.invoke(scene, audioRate(s)) ?: throw ExportError(txt(R.string.export_error_no_sound))
@@ -122,30 +115,6 @@ class Exporter(context: Context, private val engine: EngineThread, private val s
             throw error ?: plainCodecError(t)
         }
     }
-
-    suspend fun measureBytes(kind: ExportKind, scene: Scene, s: ExportSettings, frame: Int, includeAddedEffects: Boolean = true): Long = withContext(Dispatchers.Default) {
-        when (kind) {
-            ExportKind.Xml -> scene.savedNode().xmlBytes()
-            ExportKind.Frame, ExportKind.FrameAs -> {
-                val shape = if (kind == ExportKind.Frame) s.copy(image = ImageKind.Png) else s
-                checkPicture(scene.width, scene.height)
-                val pixels = engine.exportSession(scene) { still(scene.frameStart(frame), scene.width, scene.height) } ?: error("Cannot draw the frame")
-                ByteCounter().also { encode(pixels, scene.width, scene.height, shape, null, it) }.bytes
-            }
-            ExportKind.Audio -> measureAudioBytes(s, (scene.totalTime + 1) * 1000L, { ExportAudio.mixFor?.invoke(scene, audioRate(s)) }, context.cacheDir)
-            ExportKind.Package -> withContext(Dispatchers.IO) {
-                val effects = if (includeAddedEffects) AddedEffectStore(context.filesDir).bundled(scene) else emptyMap()
-                var media = 0L
-                ByteCounter().also { counter ->
-                    writeProjectPackage(scene, counter, access, { uri -> streamLength(uri)?.let { media += it; java.io.ByteArrayInputStream(ByteArray(0)) } }, effects) {}
-                }.bytes + media
-            }
-            else -> error("${kind.name} is measured elsewhere")
-        }
-    }
-
-    private fun streamLength(uri: String): Long? =
-        runCatching { context.contentResolver.openAssetFileDescriptor(Uri.parse(uri), "r")?.use { it.length } }.getOrNull()?.takeIf { it >= 0 }
 
     private fun targetFor(kind: ExportKind): ExportStore = when (kind) {
         ExportKind.Package -> bundles ?: store
@@ -224,7 +193,7 @@ class Exporter(context: Context, private val engine: EngineThread, private val s
         val frames = frameCount(scene, s.fps)
         val lanes = workLanes(width.toLong() * height * 6)
         val coders = java.util.concurrent.ConcurrentLinkedQueue<GifFrameCoder>()
-        engine.exportSession(scene, s.smoothing, s.fps) {
+        engine.exportSession(scene) {
             out.buffered().use { stream ->
                 val writer = GifWriter(stream, width, height)
                 coroutineScope {
@@ -262,7 +231,7 @@ class Exporter(context: Context, private val engine: EngineThread, private val s
         val bitmaps = java.util.concurrent.ConcurrentLinkedQueue<Bitmap>()
         val uris = arrayOfNulls<Uri>(frames)
         try {
-            engine.exportSession(scene, s.smoothing, s.fps) {
+            engine.exportSession(scene) {
                 coroutineScope {
                     val saving = ArrayDeque<Deferred<Unit>>()
                     for (k in 0 until frames) {

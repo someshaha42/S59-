@@ -50,30 +50,12 @@ const val AppFolder = "AbsentMotion"
 
 const val MinFreeBytes = 32L shl 20
 
-const val LowStorageBytes = 1L shl 30
-
-sealed interface StorageStatus {
-    data object Enough : StorageStatus
-    data class Low(val message: UiText) : StorageStatus
-    data class NotEnough(val message: UiText) : StorageStatus
-}
-
-fun bytesNeeded(estimate: Long): Long = (estimate.coerceAtLeast(0) * 1.1).toLong().coerceAtMost(Long.MAX_VALUE - MinFreeBytes) + MinFreeBytes
-
-fun storageStatus(estimate: Long, free: Long): StorageStatus {
-    val needed = bytesNeeded(estimate)
-    return when {
-        needed > free -> StorageStatus.NotEnough(txt(R.string.export_storage_not_enough, formatBytes(needed), formatBytes(free.coerceAtLeast(0))))
-        free - needed < LowStorageBytes -> StorageStatus.Low(txt(R.string.export_storage_low, formatBytes(free - needed)))
-        else -> StorageStatus.Enough
-    }
-}
-
 data class ExportSpace(val location: String, val availableBytes: Long?) {
-    fun details(estimate: Long, exact: Boolean = false): UiText {
+    fun details(fileBytes: Long? = null): UiText {
         val free = availableBytes?.let(::formatBytes) ?: AppText.get(R.string.export_time_unknown)
-        val size = AppText.get(if (exact) R.string.community_size else R.string.export_estimated_size)
-        return txt(R.string.library_text_value, "$location\n${AppText.get(R.string.export_available_space)} · $free\n$size · ${formatBytes(estimate)}")
+        val base = "$location\n${AppText.get(R.string.export_available_space)} · $free"
+        val text = if (fileBytes != null) "$base\n${AppText.get(R.string.community_size)} · ${formatBytes(fileBytes)}" else base
+        return txt(R.string.library_text_value, text)
     }
 }
 

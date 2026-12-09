@@ -895,7 +895,6 @@ class MainActivity : ComponentActivity() {
         super.onPause()
         distrustVideoThumbnails()
         editor?.saver?.flush()
-        app.absentmotion.export.ExportRun.resumeService(this)
     }
 
     override fun onStop() {
@@ -911,7 +910,7 @@ class MainActivity : ComponentActivity() {
         MediaPicks.release(this)
         app.absentmotion.platform.LinkedMediaTrees.release(this)
         crashSaver?.current = { null }
-        app.absentmotion.export.ExportEngine.release(engine)
+        engine.close()
     }
 
     private fun watchMemory() {

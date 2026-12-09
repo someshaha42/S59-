@@ -28,7 +28,6 @@ import app.absentmotion.audio.AudioEngine
 import app.absentmotion.export.exportCheck
 import app.absentmotion.i18n.AppText
 import app.absentmotion.i18n.txt
-import app.absentmotion.export.Smoothing
 import app.absentmotion.media.VideoLibrary
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -302,8 +301,7 @@ class EngineThread(private val background: Int, context: Context? = null, privat
             EngineDebug.failStart?.let { throw IllegalStateException(it) }
             gpuCheck?.recover()
             gpuCache?.let { dir -> runCatching { NativeEngine.usePipelineCache(dir, app.absentmotion.BuildConfig.VERSION_CODE) } }
-            val waitForProof = app.absentmotion.Tier.compatible && appContext != null && !VulkanProbe.proven(appContext)
-            val order = GpuCheck.startOrder(EngineDebug.forceGl || preferOpenGl() || waitForProof, gpuCheck?.state(gl = true), gpuCheck?.state(gl = false), ::riskyVulkan)
+            val order = GpuCheck.startOrder(EngineDebug.forceGl || preferOpenGl(), gpuCheck?.state(gl = true), gpuCheck?.state(gl = false), ::riskyVulkan)
                 .map { if (it) NativeEngine.Backend.GL else NativeEngine.Backend.GRAPHITE }
             if (order.isEmpty()) throw IllegalStateException(GpuCheck.BOTH_CLOSED)
             gpuCheck?.trying(order[0] == NativeEngine.Backend.GL)
@@ -321,7 +319,6 @@ class EngineThread(private val background: Int, context: Context? = null, privat
                 }
             }).let(::checked).also {
                 app.absentmotion.Tier.openGl = it.openGl
-                if (waitForProof && it.openGl) VulkanProbe.startOnce(appContext)
                 gpuCheck?.trying(it.openGl)
                 appContext?.getSystemService(android.app.ActivityManager::class.java)?.let { manager ->
                     val memory = android.app.ActivityManager.MemoryInfo().also(manager::getMemoryInfo)
@@ -569,15 +566,6 @@ class EngineThread(private val background: Int, context: Context? = null, privat
                                          exact: Boolean, standard: Int, range: Int, crop: Rect, accept: () -> Boolean): Boolean = withContext(dispatcher) {
         if (closed || (!exact && capturing) || !accept()) return@withContext false
         engine().setPicture(uri, buffer, layerId, standard = standard, range = range, crop = crop).also { if (it && !exact && !playing) engine().forgetHeld() }
-    }
-
-    internal suspend fun setVideoFrame(uri: String, buffer: HardwareBuffer, layerId: Long, pts: Long, standard: Int = 0, range: Int = 0, crop: Rect? = null): Boolean = withContext(dispatcher) {
-        !closed && engine().setVideoFrame(uri, layerId, pts, buffer, standard, range, crop)
-    }
-
-    internal suspend fun interpolateVideo(uri: String, layerId: Long, frames: LongArray, t: Float, mode: Int, soft: Boolean, blur: Float,
-                                          params: FloatArray, made: android.graphics.Bitmap? = null): Boolean = withContext(dispatcher) {
-        !closed && engine().interpolateVideo(uri, layerId, frames, t, mode, soft, blur, params, made)
     }
 
     internal suspend fun moshStart(uri: String, layerId: Long, pts: LongArray, mosh: FloatArray, flow: FloatArray, exact: Boolean): Int = withContext(dispatcher) {
@@ -904,41 +892,39 @@ class EngineThread(private val background: Int, context: Context? = null, privat
         }
     }
 
-    inner class ExportSession internal constructor(private val document: Scene, private val smoothing: Smoothing, private val fps: Int) {
+    inner class ExportSession internal constructor(private val document: Scene) {
         suspend fun still(timeMs: Int, width: Int, height: Int): ByteArray? =
-            atFrame(document, timeMs, smoothing, fps) { engine().still(timeMs.toDouble(), width, height) }
+            atFrame(document, timeMs) { engine().still(timeMs.toDouble(), width, height) }
 
         suspend fun previewStill(timeMs: Int, width: Int, height: Int, accurateBlur: Boolean): ByteArray? =
-            atFrame(document, timeMs, smoothing, fps) { engine().previewStill(timeMs.toDouble(), width, height, accurateBlur) }
+            atFrame(document, timeMs) { engine().previewStill(timeMs.toDouble(), width, height, accurateBlur) }
 
         suspend fun attach(surface: Surface): Long = withContext(dispatcher) { engine().attach(surface, forEncoder = true) }
 
         suspend fun detach(target: Long) = withContext(NonCancellable + dispatcher) { engine?.detach(target) }
 
         suspend fun render(target: Long, timeMs: Int, presentTimeNs: Long): Boolean =
-            atFrame(document, timeMs, smoothing, fps) { engine().renderFrame(target, timeMs.toDouble(), 0xFF000000.toInt(), presentTimeNs) == 0 }
+            atFrame(document, timeMs) { engine().renderFrame(target, timeMs.toDouble(), 0xFF000000.toInt(), presentTimeNs) == 0 }
 
         suspend fun stampsPresentTime(): Boolean = withContext(dispatcher) { engine().displayTiming }
 
         suspend fun openGl(): Boolean = withContext(dispatcher) { engine().openGl }
 
         suspend fun renderInto(buffer: HardwareBuffer, timeMs: Int): Boolean =
-            atFrame(document, timeMs, smoothing, fps) { engine().renderBuffer(buffer, timeMs.toDouble(), 0xFF000000.toInt()) == 0 }
+            atFrame(document, timeMs) { engine().renderBuffer(buffer, timeMs.toDouble(), 0xFF000000.toInt()) == 0 }
 
         suspend fun releaseBuffers() = withContext(NonCancellable + dispatcher) { engine?.releaseBuffers() }
     }
 
-    private suspend fun <T> atFrame(document: Scene, timeMs: Int, smoothing: Smoothing, fps: Int, draw: () -> T): T {
+    private suspend fun <T> atFrame(document: Scene, timeMs: Int, draw: () -> T): T {
         suspend fun run() = withContext(dispatcher) { prepareTextTime(timeMs); draw() }
-        return if (videos != null) videos.withExact(document, timeMs, smoothing, fps) { run() } else run()
+        return if (videos != null) videos.withExact(document, timeMs) { run() } else run()
     }
 
-    suspend fun <T> exportSession(xml: String, smoothing: Smoothing = Smoothing(), fps: Int = 0,
-                                  block: suspend ExportSession.() -> T): T =
-        exportSession(withContext(Dispatchers.Default) { Scene.parse(xml) }, smoothing, fps, block)
+    suspend fun <T> exportSession(xml: String, block: suspend ExportSession.() -> T): T =
+        exportSession(withContext(Dispatchers.Default) { Scene.parse(xml) }, block)
 
-    suspend fun <T> exportSession(document: Scene, smoothing: Smoothing = Smoothing(), fps: Int = 0,
-                                  block: suspend ExportSession.() -> T): T = captureLock.withLock {
+    suspend fun <T> exportSession(document: Scene, block: suspend ExportSession.() -> T): T = captureLock.withLock {
         awaitMedia()
         fontJob?.join()
         effectJob?.join()
@@ -962,7 +948,7 @@ class EngineThread(private val background: Int, context: Context? = null, privat
                 swapped = true
                 setEngineScene(document, 0)
             }
-            ExportSession(document, smoothing, fps).block()
+            ExportSession(document).block()
         } finally {
             if (held != null) videos?.release()
             media?.pinned = null

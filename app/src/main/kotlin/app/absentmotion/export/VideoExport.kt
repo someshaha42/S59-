@@ -220,7 +220,7 @@ private suspend fun encode(
             worker("audio-out") { drain(coder, mux, stop, 0, delay.takeIf { aac }, totalUs, rate = sound.effectiveRate, zeroStart = !aac) }
             worker("audio-in") { feedAudio(coder, audio, totalUs, stop, delay, sound.effectiveRate, sound.channels) }
         }
-        engine.exportSession(scene, s.smoothing, s.fps) {
+        engine.exportSession(scene) {
             var firstLook: FloatArray? = null
             suspend fun look(k: Int) {
                 val rgba = runCatching { still(frameTimeMs(scene, s.fps, k), LookSide, LookSide) }.getOrNull() ?: return

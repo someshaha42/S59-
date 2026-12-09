@@ -1,10 +1,8 @@
 package app.absentmotion.export
 
 import androidx.annotation.StringRes
-import app.absentmotion.Feature
 import app.absentmotion.R
 import app.absentmotion.Risk
-import app.absentmotion.Tier
 import app.absentmotion.i18n.UiText
 import app.absentmotion.i18n.txt
 import java.util.Locale
@@ -38,19 +36,13 @@ private fun ExportSettings.fitAudio(): ExportSettings =
 private fun <T> choice(value: T, support: Support): Choice<T> =
     (support as? Support.Unsupported)?.takeIf { !it.sound }.let { Choice(value, it?.reason, it?.risky == true) }
 
-val SmoothedKinds = setOf(ExportKind.Video, ExportKind.Gif, ExportKind.Sequence)
-
 fun exportRisks(kind: ExportKind, s: ExportSettings, support: Support): List<Risk> = listOfNotNull(
-    Tier.risk(Feature.AiSmooth).takeIf { kind in SmoothedKinds && s.interpolation == FrameInterpolation.Ai },
-    Tier.risk(Feature.FlowHigh).takeIf { kind in SmoothedKinds && s.interpolation == FrameInterpolation.Flow && s.interpolationLevel == SmoothLevel.High },
     (support as? Support.Unsupported)?.takeIf { kind == ExportKind.Video && it.risky }?.let { Risk("${s.container} ${s.codec} ${s.shortSide}", it.reason) },
 )
 
 fun savable(s: ExportSettings, safe: ExportSettings, support: Support): ExportSettings {
-    val smooth = if (exportRisks(ExportKind.Video, s, Support.Supported).isEmpty()) s else safe
     val format = if ((support as? Support.Unsupported)?.risky == true) safe else s
-    return s.copy(interpolation = smooth.interpolation, interpolationLevel = smooth.interpolationLevel,
-        shortSide = format.shortSide, codec = format.codec, container = format.container, audio = s.audio.copy(codec = format.audio.codec))
+    return s.copy(shortSide = format.shortSide, codec = format.codec, container = format.container, audio = s.audio.copy(codec = format.audio.codec))
 }
 
 fun containerChoices(s: ExportSettings, check: (ExportSettings) -> Support): List<Choice<Container>> = Container.entries.map { c ->
@@ -126,8 +118,7 @@ fun suggestionLabel(from: ExportSettings, to: ExportSettings): UiText = listOfNo
     to.audio.codec.label.takeIf { to.audio.codec != from.audio.codec },
 ).joinToString(" · ").let { if (it.isEmpty()) txt(R.string.export_use_suggested) else txt(R.string.export_use, it) }
 
-fun exportBlock(storage: StorageStatus, support: Support): UiText? = when {
-    storage is StorageStatus.NotEnough -> txt(R.string.export_block_storage)
+fun exportBlock(support: Support): UiText? = when {
     support is Support.Unsupported && !support.risky -> txt(R.string.export_block_unsupported)
     else -> null
 }
