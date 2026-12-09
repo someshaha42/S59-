@@ -5,20 +5,28 @@ import android.view.Surface
 import java.util.concurrent.Executors
 import java.util.concurrent.Future
 
-internal class EncoderCopy(surface: Surface, turn: Boolean, padRight: Int, padBottom: Int) : AutoCloseable {
-    private var handle = nativeOpen(surface, turn, padRight, padBottom).also { check(it != 0L) { "encoder copy set-up failed" } }
+import app.absentmotion.engine.EglBitmapBlitter
+import app.absentmotion.engine.NativeEngine
 
-    fun copy(buffer: HardwareBuffer, presentNs: Long): Boolean = nativeCopy(handle, buffer, presentNs)
+internal class EncoderCopy(
+    surface: Surface,
+    private val turn: Boolean,
+    private val padRight: Int,
+    private val padBottom: Int,
+) : AutoCloseable {
+    private val blitter = EglBitmapBlitter(surface)
+
+    fun copy(buffer: HardwareBuffer, presentNs: Long): Boolean =
+        blitter.drawBitmap(
+            bitmap = NativeEngine.bufferBitmapFor(buffer),
+            presentTimeNs = presentNs,
+            turn = turn,
+            padRight = padRight,
+            padBottom = padBottom,
+        )
 
     override fun close() {
-        if (handle != 0L) nativeClose(handle)
-        handle = 0L
-    }
-
-    private companion object {
-        fun nativeOpen(surface: Surface, turn: Boolean, padRight: Int, padBottom: Int): Long = 0L
-        fun nativeCopy(handle: Long, buffer: HardwareBuffer, presentNs: Long): Boolean = false
-        fun nativeClose(handle: Long) {}
+        blitter.close()
     }
 }
 

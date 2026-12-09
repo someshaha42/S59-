@@ -187,8 +187,8 @@ internal object ClipReverse {
             val head = decoder?.next()
             val need = held.toLong() * frameBytes + (bitrate / 8.0 * seconds).toLong() + (head?.let { spanUs * it.rate / 1_000_000 * 4 } ?: 0L) + 1_000_000
             check(minOf(file.parentFile!!.usableSpace, context.cacheDir.usableSpace) >= need) { AppText.get(R.string.ai_not_enough_storage, (need / 1_000_000).toString()) }
-            val muxer = MediaMuxer(file.path, MediaMuxer.OutputFormat.MUXER_OUTPUT_MPEG_4).apply { setOrientationHint(displayTurn(media.orientation)) }
-            val output = Mux(MuxerSink(muxer), if (head != null) 2 else 1) { throw it }.also { mux = it }
+            val sink = MuxerSink(file.path, MediaMuxer.OutputFormat.MUXER_OUTPUT_MPEG_4, displayTurn(media.orientation))
+            val output = Mux(sink, if (head != null) 2 else 1) { throw it }.also { mux = it }
             if (head != null) reverseSound(decoder, head, stamps[first], spanUs, pcmFile, output) { job.ensureActive() }
             decoder?.close()
             val total = last - first

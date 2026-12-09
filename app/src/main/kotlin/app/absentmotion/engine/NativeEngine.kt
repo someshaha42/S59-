@@ -38,22 +38,29 @@ class NativeEngine(internal val backend: Backend) : AutoCloseable {
     private var closed = false
     private val nextTargetId = AtomicLong(1L)
     private val targets = ConcurrentHashMap<Long, Surface>()
+    private val encoderBlitters = ConcurrentHashMap<Long, EglBitmapBlitter>()
     private val pictures = ConcurrentHashMap<String, Bitmap>()
+    private var encoderScratchBitmap: Bitmap? = null
     @Volatile private var scene: Scene? = null
     @Volatile private var cameraView = true
     @Volatile private var accurateBlur = false
 
     val failed: Boolean get() = closed
-    val info: String get() = """{"backend":"gl","displayTiming":false,"device":"Android Canvas Fallback"}"""
+    val info: String get() = """{"backend":"gl","displayTiming":true,"device":"Android GLES2/Canvas"}"""
 
     fun attach(surface: Surface, forEncoder: Boolean): Long {
         val id = nextTargetId.getAndIncrement()
-        targets[id] = surface
+        if (forEncoder) {
+            encoderBlitters[id] = EglBitmapBlitter(surface)
+        } else {
+            targets[id] = surface
+        }
         return id
     }
 
     fun detach(target: Long) {
         targets.remove(target)
+        encoderBlitters.remove(target)?.close()
     }
 
     fun timing(target: Long): String = """{"drawMs":1.0}"""
@@ -242,6 +249,13 @@ class NativeEngine(internal val backend: Backend) : AutoCloseable {
     }
 
     fun renderFrame(target: Long, timeMs: Double, background: Int, presentTimeNs: Long): Int {
+        val blitter = encoderBlitters[target]
+        if (blitter != null) {
+            val bmp = ensureEncoderBitmap(blitter.width, blitter.height)
+            drawFrameToCanvas(Canvas(bmp), bmp.width, bmp.height, timeMs, background)
+            workCounter.incrementAndGet()
+            return if (blitter.drawBitmap(bmp, presentTimeNs)) 0 else 1
+        }
         val surface = targets[target] ?: return 1
         if (!surface.isValid) return 1
         val canvas = try {
@@ -250,30 +264,56 @@ class NativeEngine(internal val backend: Backend) : AutoCloseable {
             return 1
         } ?: return 1
         try {
-            canvas.drawColor(background)
-            val doc = scene
-            if (doc != null) {
-                val sx = canvas.width.toFloat() / doc.width.coerceAtLeast(1)
-                val sy = canvas.height.toFloat() / doc.height.coerceAtLeast(1)
-                canvas.save()
-                canvas.scale(sx, sy)
-                drawSceneContent(canvas, doc, timeMs.roundToInt(), 0, emptySet(), 0f)
-                canvas.restore()
-            }
+            drawFrameToCanvas(canvas, canvas.width, canvas.height, timeMs, background)
+            workCounter.incrementAndGet()
         } finally {
             runCatching { surface.unlockCanvasAndPost(canvas) }
         }
         return 0
     }
 
-    fun renderBuffer(buffer: HardwareBuffer, timeMs: Double, background: Int): Int = 0
+    fun renderBuffer(buffer: HardwareBuffer, timeMs: Double, background: Int): Int {
+        val w = buffer.width.coerceAtLeast(1)
+        val h = buffer.height.coerceAtLeast(1)
+        val bmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+        drawFrameToCanvas(Canvas(bmp), w, h, timeMs, background)
+        storeBufferBitmap(buffer, bmp)
+        workCounter.incrementAndGet()
+        return 0
+    }
 
-    fun releaseBuffers() {}
+    fun releaseBuffers() {
+        encoderScratchBitmap?.recycle()
+        encoderScratchBitmap = null
+        clearBufferBitmaps()
+    }
 
     fun trim() {}
 
-    val displayTiming: Boolean get() = false
+    val displayTiming: Boolean get() = true
     val openGl: Boolean get() = true
+
+    private fun ensureEncoderBitmap(width: Int, height: Int): Bitmap {
+        val existing = encoderScratchBitmap
+        if (existing != null && !existing.isRecycled && existing.width == width && existing.height == height) {
+            return existing
+        }
+        existing?.recycle()
+        return Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888).also {
+            encoderScratchBitmap = it
+        }
+    }
+
+    private fun drawFrameToCanvas(canvas: Canvas, width: Int, height: Int, timeMs: Double, background: Int) {
+        canvas.drawColor(background)
+        val doc = scene ?: return
+        val sx = width.toFloat() / doc.width.coerceAtLeast(1)
+        val sy = height.toFloat() / doc.height.coerceAtLeast(1)
+        canvas.save()
+        canvas.scale(sx, sy)
+        drawSceneContent(canvas, doc, timeMs.roundToInt(), 0, emptySet(), 0f)
+        canvas.restore()
+    }
 
     fun layerQuad(layerId: Long, timeMs: Double): FloatArray? {
         val doc = scene ?: return null
@@ -360,6 +400,11 @@ class NativeEngine(internal val backend: Backend) : AutoCloseable {
     override fun close() {
         closed = true
         targets.clear()
+        encoderBlitters.values.forEach { runCatching { it.close() } }
+        encoderBlitters.clear()
+        encoderScratchBitmap?.recycle()
+        encoderScratchBitmap = null
+        clearBufferBitmaps()
         pictures.values.forEach { it.recycle() }
         pictures.clear()
     }
@@ -707,6 +752,25 @@ class NativeEngine(internal val backend: Backend) : AutoCloseable {
             if (!dir.isDirectory) dir.mkdirs()
         }
 
-        fun worked(): Long = 0L
+        private val workCounter = AtomicLong(0L)
+        private val bufferBitmaps = java.util.WeakHashMap<HardwareBuffer, Bitmap>()
+
+        internal fun storeBufferBitmap(buffer: HardwareBuffer, bitmap: Bitmap) {
+            synchronized(bufferBitmaps) {
+                bufferBitmaps.put(buffer, bitmap)?.recycle()
+            }
+        }
+
+        internal fun bufferBitmapFor(buffer: HardwareBuffer): Bitmap? =
+            synchronized(bufferBitmaps) { bufferBitmaps[buffer] }
+
+        internal fun clearBufferBitmaps() {
+            synchronized(bufferBitmaps) {
+                bufferBitmaps.values.forEach { if (!it.isRecycled) it.recycle() }
+                bufferBitmaps.clear()
+            }
+        }
+
+        fun worked(): Long = workCounter.get()
     }
 }

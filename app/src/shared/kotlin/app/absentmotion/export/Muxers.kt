@@ -59,17 +59,62 @@ internal class Interleaver(private val emit: (track: Int, data: ByteArray, timeU
     }
 }
 
-internal class MuxerSink(private val muxer: MediaMuxer) : SampleSink {
-    constructor(fd: FileDescriptor, format: Int) : this(MediaMuxer(fd, format))
-    constructor(path: String, format: Int = MediaMuxer.OutputFormat.MUXER_OUTPUT_MPEG_4) : this(MediaMuxer(path, format))
+internal class MuxerSink private constructor(
+    private val create: () -> MediaMuxer,
+    private val rotation: Int = 0,
+    existing: MediaMuxer? = null,
+) : SampleSink {
+    constructor(muxer: MediaMuxer) : this({ muxer }, 0, muxer)
+    constructor(fd: FileDescriptor, format: Int, rotation: Int = 0) : this({ MediaMuxer(fd, format) }, rotation)
+    constructor(path: String, format: Int = MediaMuxer.OutputFormat.MUXER_OUTPUT_MPEG_4, rotation: Int = 0) : this({ MediaMuxer(path, format) }, rotation)
+
+    private var muxer: MediaMuxer? = existing
+    private val pendingFormats = ArrayList<MediaFormat>()
+    private var started = false
+    private var stopped = false
 
     override val negativeTimes: Boolean get() = muxerTakesNegativeTimes(Build.VERSION.SDK_INT)
 
-    override fun addTrack(format: MediaFormat) = muxer.addTrack(format)
-    override fun start() = muxer.start()
-    override fun write(track: Int, data: ByteBuffer, info: MediaCodec.BufferInfo) = muxer.writeSampleData(track, data, info)
-    override fun stop() = muxer.stop()
-    override fun release() = muxer.release()
+    override fun addTrack(format: MediaFormat): Int {
+        val m = muxer
+        if (m != null) return m.addTrack(format)
+        pendingFormats += format
+        return pendingFormats.lastIndex
+    }
+
+    override fun start() {
+        val m = muxer ?: create().also { created ->
+            if (rotation != 0) created.setOrientationHint(rotation)
+            for (f in pendingFormats) created.addTrack(f)
+            pendingFormats.clear()
+            muxer = created
+        }
+        m.start()
+        started = true
+    }
+
+    override fun write(track: Int, data: ByteBuffer, info: MediaCodec.BufferInfo) {
+        muxer?.writeSampleData(track, data, info)
+    }
+
+    override fun stop() {
+        val m = muxer ?: return
+        if (started && !stopped) {
+            stopped = true
+            m.stop()
+        }
+    }
+
+    override fun release() {
+        pendingFormats.clear()
+        val m = muxer ?: return
+        muxer = null
+        if (started && !stopped) {
+            stopped = true
+            runCatching { m.stop() }
+        }
+        runCatching { m.release() }
+    }
 }
 
 internal class MatroskaSink(fd: FileDescriptor, private val fps: Int, webm: Boolean = false, private val bt601: Boolean = false) : SampleSink {
@@ -194,10 +239,7 @@ private fun av1Levels(data: ByteArray, start: Int): Triple<Int, Int, Int> {
 }
 
 internal fun openSink(container: Container, fd: FileDescriptor, fps: Int, bt601: Boolean = false, rotation: Int = 0): SampleSink = when (container) {
-    Container.Mp4, Container.Mov -> MediaMuxer(fd, MediaMuxer.OutputFormat.MUXER_OUTPUT_MPEG_4).let { muxer ->
-        if (rotation != 0) muxer.setOrientationHint(rotation)
-        MuxerSink(muxer)
-    }
+    Container.Mp4, Container.Mov -> MuxerSink(fd, MediaMuxer.OutputFormat.MUXER_OUTPUT_MPEG_4, rotation)
     Container.WebM -> MatroskaSink(fd, fps, webm = true, bt601 = bt601)
     Container.Mkv -> MatroskaSink(fd, fps, bt601 = bt601)
 }
