@@ -47,6 +47,7 @@ class Exporter(context: Context, private val engine: EngineThread, private val s
 
     suspend fun export(kind: ExportKind, scene: Scene, s: ExportSettings, frame: Int, name: String, note: (UiText) -> Unit = {}, includeAddedEffects: Boolean = true, progress: (Float) -> Unit): ExportResult {
         val saved = ArrayList<Uri>()
+        ExportRun.running = true
         try {
             return withContext(Dispatchers.Default) {
                 when (kind) {
@@ -113,6 +114,8 @@ class Exporter(context: Context, private val engine: EngineThread, private val s
             val error = storageFailure(t) { storage(kind, s) }
             withContext(NonCancellable + Dispatchers.IO) { synchronized(saved) { saved.toList() }.forEach { runCatching { targetFor(kind).delete(it) } } }
             throw error ?: plainCodecError(t)
+        } finally {
+            ExportRun.running = false
         }
     }
 

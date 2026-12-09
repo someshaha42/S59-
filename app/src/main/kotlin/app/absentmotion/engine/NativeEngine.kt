@@ -106,6 +106,28 @@ class NativeEngine(internal val backend: Backend) : AutoCloseable {
         crop: Rect? = null,
     ): Boolean = false
 
+    fun setVideoFrame(
+        uri: String,
+        buffer: HardwareBuffer,
+        layerId: Long,
+        pts: Long,
+        standard: Int = 0,
+        range: Int = 0,
+        crop: Rect? = null,
+    ): Boolean = false
+
+    fun interpolateVideo(
+        uri: String,
+        layerId: Long,
+        pts: LongArray,
+        t: Float,
+        method: Int,
+        soft: Float,
+        blur: Boolean,
+        flowParams: FloatArray,
+        made: Bitmap?,
+    ): Boolean = false
+
     fun moshStart(uri: String, layerId: Long, pts: LongArray, mosh: FloatArray, flow: FloatArray): Int = 0
 
     fun moshFrame(

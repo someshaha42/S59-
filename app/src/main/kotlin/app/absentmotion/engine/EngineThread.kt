@@ -25,6 +25,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import app.absentmotion.R
 import app.absentmotion.audio.AudioEngine
+import app.absentmotion.export.Smoothing
 import app.absentmotion.export.exportCheck
 import app.absentmotion.i18n.AppText
 import app.absentmotion.i18n.txt
@@ -568,6 +569,18 @@ class EngineThread(private val background: Int, context: Context? = null, privat
         engine().setPicture(uri, buffer, layerId, standard = standard, range = range, crop = crop).also { if (it && !exact && !playing) engine().forgetHeld() }
     }
 
+    internal suspend fun setVideoFrame(uri: String, buffer: HardwareBuffer, layerId: Long, pts: Long,
+                                       standard: Int, range: Int, crop: Rect): Boolean = withContext(dispatcher) {
+        if (closed) return@withContext false
+        engine().setVideoFrame(uri, buffer, layerId, pts, standard = standard, range = range, crop = crop)
+    }
+
+    internal suspend fun interpolateVideo(uri: String, layerId: Long, pts: LongArray, t: Float, method: Int,
+                                          soft: Float, blur: Boolean, flowParams: FloatArray, made: Bitmap?): Boolean = withContext(dispatcher) {
+        if (closed) return@withContext false
+        engine().interpolateVideo(uri, layerId, pts, t, method, soft, blur, flowParams, made)
+    }
+
     internal suspend fun moshStart(uri: String, layerId: Long, pts: LongArray, mosh: FloatArray, flow: FloatArray, exact: Boolean): Int = withContext(dispatcher) {
         if (closed || (!exact && capturing)) return@withContext -1
         engine().moshStart(uri, layerId, pts, mosh, flow).also { if (it == pts.size && !exact) renderNow() }
@@ -892,39 +905,46 @@ class EngineThread(private val background: Int, context: Context? = null, privat
         }
     }
 
-    inner class ExportSession internal constructor(private val document: Scene) {
+    inner class ExportSession internal constructor(
+        private val document: Scene,
+        private val smoothing: Smoothing = Smoothing(),
+        private val fps: Int = 0,
+    ) {
         suspend fun still(timeMs: Int, width: Int, height: Int): ByteArray? =
-            atFrame(document, timeMs) { engine().still(timeMs.toDouble(), width, height) }
+            atFrame(document, timeMs, smoothing, fps) { engine().still(timeMs.toDouble(), width, height) }
 
         suspend fun previewStill(timeMs: Int, width: Int, height: Int, accurateBlur: Boolean): ByteArray? =
-            atFrame(document, timeMs) { engine().previewStill(timeMs.toDouble(), width, height, accurateBlur) }
+            atFrame(document, timeMs, smoothing, fps) { engine().previewStill(timeMs.toDouble(), width, height, accurateBlur) }
 
         suspend fun attach(surface: Surface): Long = withContext(dispatcher) { engine().attach(surface, forEncoder = true) }
 
         suspend fun detach(target: Long) = withContext(NonCancellable + dispatcher) { engine?.detach(target) }
 
         suspend fun render(target: Long, timeMs: Int, presentTimeNs: Long): Boolean =
-            atFrame(document, timeMs) { engine().renderFrame(target, timeMs.toDouble(), 0xFF000000.toInt(), presentTimeNs) == 0 }
+            atFrame(document, timeMs, smoothing, fps) { engine().renderFrame(target, timeMs.toDouble(), 0xFF000000.toInt(), presentTimeNs) == 0 }
 
         suspend fun stampsPresentTime(): Boolean = withContext(dispatcher) { engine().displayTiming }
 
         suspend fun openGl(): Boolean = withContext(dispatcher) { engine().openGl }
 
         suspend fun renderInto(buffer: HardwareBuffer, timeMs: Int): Boolean =
-            atFrame(document, timeMs) { engine().renderBuffer(buffer, timeMs.toDouble(), 0xFF000000.toInt()) == 0 }
+            atFrame(document, timeMs, smoothing, fps) { engine().renderBuffer(buffer, timeMs.toDouble(), 0xFF000000.toInt()) == 0 }
 
         suspend fun releaseBuffers() = withContext(NonCancellable + dispatcher) { engine?.releaseBuffers() }
     }
 
-    private suspend fun <T> atFrame(document: Scene, timeMs: Int, draw: () -> T): T {
+    private suspend fun <T> atFrame(document: Scene, timeMs: Int, smoothing: Smoothing = Smoothing(), fps: Int = 0, draw: () -> T): T {
         suspend fun run() = withContext(dispatcher) { prepareTextTime(timeMs); draw() }
-        return if (videos != null) videos.withExact(document, timeMs) { run() } else run()
+        return if (videos != null) videos.withExact(document, timeMs, smoothing, fps) { run() } else run()
     }
 
     suspend fun <T> exportSession(xml: String, block: suspend ExportSession.() -> T): T =
-        exportSession(withContext(Dispatchers.Default) { Scene.parse(xml) }, block)
+        exportSession(withContext(Dispatchers.Default) { Scene.parse(xml) }, Smoothing(), 0, block)
 
-    suspend fun <T> exportSession(document: Scene, block: suspend ExportSession.() -> T): T = captureLock.withLock {
+    suspend fun <T> exportSession(document: Scene, block: suspend ExportSession.() -> T): T =
+        exportSession(document, Smoothing(), 0, block)
+
+    suspend fun <T> exportSession(document: Scene, smoothing: Smoothing, fps: Int, block: suspend ExportSession.() -> T): T = captureLock.withLock {
         awaitMedia()
         fontJob?.join()
         effectJob?.join()
