@@ -191,11 +191,13 @@ jobs:
             echo "::error::APK package name mismatch; expected ${{ env.PACKAGE_NAME }}"
             exit 1
           fi
-          if ! echo "$BADGING" | grep -q "sdkVersion:'36'" || ! echo "$BADGING" | grep -q "targetSdkVersion:'36'"; then
-            echo "::error::APK SDK version mismatch; expected minSdk=36 and targetSdk=36"
+          if ! echo "$BADGING" | grep -qE "^(minSdkVersion|sdkVersion):'36'" \
+            || ! echo "$BADGING" | grep -qE "^maxSdkVersion:'36'" \
+            || ! echo "$BADGING" | grep -qE "^targetSdkVersion:'36'"; then
+            echo "::error::APK SDK version mismatch; expected minSdk=36, maxSdk=36, and targetSdk=36"
             exit 1
           fi
-          if echo "$BADGING" | grep -q "native-code:" && ! echo "$BADGING" | grep -q "native-code: 'arm64-v8a'$"; then
+          if echo "$BADGING" | grep -qE "^native-code:" && ! echo "$BADGING" | grep -qE "^native-code: 'arm64-v8a'[[:space:]]*$"; then
             echo "::error::APK ABI mismatch; expected arm64-v8a only"
             exit 1
           fi
