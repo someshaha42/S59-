@@ -309,7 +309,6 @@ internal fun ExportScreen(scene: Scene, frame: Int, engine: EngineThread, appSet
     var acknowledged by remember { mutableStateOf<UiText?>(null) }
     var lastPhase by remember { mutableStateOf<Phase>(Phase.Idle) }
     var asTemplate by remember { mutableStateOf(false) }
-    var templateInfo by remember { mutableStateOf(false) }
     var failure by remember { mutableStateOf<Failure?>(null) }
     var phase by remember { mutableStateOf<Phase>(Phase.Idle) }
     page?.let { if (it in FormatKinds) lastPage = it }
@@ -565,7 +564,7 @@ internal fun ExportScreen(scene: Scene, frame: Int, engine: EngineThread, appSet
     if (DESK) DeskExport(
         scene, frame, fromProjectList, engine, if (framing) listOf(ExportKind.FrameAs) else kinds, kind, { if (it == ExportKind.FrameAs) { beforeFrame = kind; page = it }; kind = it }, hasAudio, settings, check, hasEncoder, bitrateFits, explain, exportName,
         warning, support is Support.SlowSoftwareOnly, better?.let { suggestionLabel(video, it) }, ::useBetter, { acknowledged = warning },
-        blocked, asTemplate, { asTemplate = it }, { templateInfo = true }, { BundleFields(scene, appSettings, includeAddedEffects = includeAddedEffects, onIncludeAddedEffects = { includeAddedEffects = it }) },
+        blocked, asTemplate, { asTemplate = it }, {}, { BundleFields(scene, appSettings, includeAddedEffects = includeAddedEffects, onIncludeAddedEffects = { includeAddedEffects = it }) },
         phase, heat.level, note, { (phase as? Phase.Running)?.job?.cancel() }, { phase = Phase.Idle }, { (phase as? Phase.Done)?.let { share(context, it) } }, ::start,
         if (framing) closeFrame else onClose, stringResource(if (framing) R.string.export_kind_frame_as else R.string.export_title),
     ) else Box(
@@ -593,7 +592,7 @@ internal fun ExportScreen(scene: Scene, frame: Int, engine: EngineThread, appSet
             if (twoPane) Row(Modifier.weight(1f).fillMaxWidth()) {
                 Column(Modifier.weight(0.4f).fillMaxHeight()) {
                     ScrollArea(Modifier.weight(1f), Am.SheetBg, PaddingValues(15.dp), 10.dp) { FileNameField(exportName, kind, options = false) }
-                    TemplateToggle(asTemplate, { asTemplate = it }) { templateInfo = true }
+                    TemplateToggle(asTemplate, { asTemplate = it }) {}
                     bar()
                 }
                 Box(Modifier.width(1.dp).fillMaxHeight().background(Line))
@@ -603,7 +602,7 @@ internal fun ExportScreen(scene: Scene, frame: Int, engine: EngineThread, appSet
                     FileNameField(exportName, kind, options = false)
                     kindCards()
                 }
-                TemplateToggle(asTemplate, { asTemplate = it }) { templateInfo = true }
+                TemplateToggle(asTemplate, { asTemplate = it }) {}
                 bar()
             }
         }
@@ -641,16 +640,6 @@ internal fun ExportScreen(scene: Scene, frame: Int, engine: EngineThread, appSet
         }
     }
 
-    }
-    RiskDialog(risk, Navy, Alert, Am.Card) { risk = null; it?.proceed?.invoke() }
-    if (templateInfo) {
-        AlertDialog(
-            onDismissRequest = { templateInfo = false },
-            title = { Text(stringResource(R.string.template), color = Navy) },
-            text = { Text(stringResource(R.string.also_keeps_the_project_with_its), color = Navy) },
-            confirmButton = { DialogPill(stringResource(R.string.ok)) { templateInfo = false } },
-            containerColor = Am.Card,
-        )
     }
     failure?.let { f ->
         AlertDialog(
@@ -715,10 +704,6 @@ private fun TemplateToggle(checked: Boolean, onChange: (Boolean) -> Unit, onInfo
         Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
             Text(stringResource(R.string.also_keep_a_copy_as_a), Modifier.weight(1f, fill = false), color = Navy, maxLines = 1, overflow = TextOverflow.Ellipsis,
                 autoSize = androidx.compose.foundation.text.TextAutoSize.StepBased(11.sp, 16.sp))
-            Box(Modifier.size(36.dp).clickable(onClick = onInfo), contentAlignment = Alignment.Center) {
-                Icon(ExportIcons.Info, stringResource(R.string.export_info), Modifier.size(20.dp), tint = Am.HomeDim)
-                HoldName(stringResource(R.string.export_info))
-            }
         }
         Switch(
             checked, onChange,
@@ -845,7 +830,6 @@ private fun VideoPage(
             naming()
             VideoFields(scene, s, check, onChange, onReason) { NavRow(audioSummary(s.audio).text(), if (hasAudio) null else stringResource(R.string.export_no_sound_yet), onAudio) }
         }
-        if (warning != null) WarningCard(stringResource(if (slow) R.string.export_slow_title else R.string.onboarding_check_unsupported), warning.text(), use?.text(), onUse, if (slow) onContinue else null)
         bar()
     }
 }
@@ -1307,9 +1291,6 @@ private fun DeskExport(
                                                 if (open) AudioFields(s, hasAudio, hasEncoder, { bitrateFits(it, false) }, onChange, onReason)
                                             }
                                         }
-                                        if (warning != null) Column(Modifier.clip(RoundedCornerShape(8.dp))) {
-                                            WarningCard(stringResource(if (slow) R.string.export_slow_title else R.string.onboarding_check_unsupported), warning.text(), use?.text(), onUse, if (slow) onContinue else null)
-                                        }
                                     }
                                     ExportKind.Audio -> AudioOnlyFields(s, hasEncoder, { bitrateFits(it, true) }, onChange, onReason)
                                     ExportKind.Package -> bundleFields()
@@ -1364,10 +1345,6 @@ private fun DeskExport(
                     Spacer(Modifier.weight(1f))
                     if (!single) Row(Modifier.clip(RoundedCornerShape(8.dp)).deskPress(8.dp).clickable { onTemplate(!asTemplate) }.padding(start = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                         Text(stringResource(R.string.also_keep_a_copy_as_a), color = Navy, fontSize = 13.sp, maxLines = 1)
-                        Box(Modifier.size(32.dp).clickable(onClick = onTemplateInfo), Alignment.Center) {
-                            Icon(ExportIcons.Info, stringResource(R.string.export_info), Modifier.size(18.dp), tint = Am.HomeDim)
-                            HoldName(stringResource(R.string.export_info))
-                        }
                         Switch(
                             asTemplate, onTemplate,
                             colors = SwitchDefaults.colors(

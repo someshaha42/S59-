@@ -115,7 +115,7 @@ private fun CaptionPosition.labelRes() = when (this) {
     CaptionPosition.Bottom -> R.string.caption_position_bottom
 }
 
-private enum class Phase { Choose, Confirm, Download, Work }
+private enum class Phase { Choose, Work }
 
 internal fun captionRemainingSeconds(elapsedMs: Long, progress: Float): Long? {
     if (elapsedMs < 2_000L || !progress.isFinite()) return null
@@ -179,7 +179,7 @@ internal fun CaptionsSheet(state: EditorState, clipId: Long? = null, onClose: ()
     var status by remember { mutableStateOf("") }
     var message by remember { mutableStateOf("") }
     var job by remember { mutableStateOf<Job?>(null) }
-    app.absentmotion.ui.theme.ThemeFade.Hold(phase == Phase.Work || phase == Phase.Download)
+    app.absentmotion.ui.theme.ThemeFade.Hold(phase == Phase.Work)
     var browsing by remember { mutableStateOf(false) }
     var appearanceOpen by remember { mutableStateOf(false) }
     var phaseStart by remember { mutableLongStateOf(0L) }
@@ -211,7 +211,7 @@ internal fun CaptionsSheet(state: EditorState, clipId: Long? = null, onClose: ()
     }
     fun generate() {
         if (chosen.any { id -> sources.none { it.id == id } }) { message = context.getString(R.string.ai_no_sound_to_caption); return }
-        if (CaptionModel.installed(context, style.highPrecision)) start { captions() } else { message = ""; phase = Phase.Confirm }
+        if (CaptionModel.installed(context, style.highPrecision)) start { captions() } else { message = context.getString(R.string.caption_unavailable_build) }
     }
     val srt = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) start {
@@ -222,14 +222,6 @@ internal fun CaptionsSheet(state: EditorState, clipId: Long? = null, onClose: ()
             onClose()
         }
     }
-    fun download() = start {
-        phase = Phase.Download
-        progress = 0f
-        phaseStart = System.nanoTime()
-        try { CaptionModel.download(context, style.highPrecision) { fraction -> scope.launch { if (phase == Phase.Download && job?.isActive == true) progress = fraction } } }
-        catch (_: IOException) { error(context.getString(R.string.caption_download_failed)) }
-        captions()
-    }
     fun dismiss() {
         val running = job
         when {
@@ -239,7 +231,7 @@ internal fun CaptionsSheet(state: EditorState, clipId: Long? = null, onClose: ()
         }
     }
 
-    val working = phase == Phase.Download || phase == Phase.Work
+    val working = phase == Phase.Work
     val scrimTap by rememberUpdatedState { if (!working && !browsing) dismiss() }
     if (state.sourcePick == null) Dialog(::dismiss, DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false, dismissOnClickOutside = false)) {
         val wide = app.absentmotion.ui.adaptive.adaptiveWindowIsWide()
@@ -256,14 +248,7 @@ internal fun CaptionsSheet(state: EditorState, clipId: Long? = null, onClose: ()
             ) {
                 when {
                     browsing -> FontBrowser(fonts, onSelect = { name -> fonts.remember(name); update(style.copy(font = name)); browsing = false }, onClose = { browsing = false })
-                    phase == Phase.Confirm -> ConfirmScreen(
-                        highPrecision = style.highPrecision,
-                        minHeight = minOf(sheetMax, 300.dp),
-                        onCancel = { phase = Phase.Choose },
-                        onDownload = { download() },
-                    )
                     working -> WorkingScreen(
-                        phase = phase,
                         progress = progress,
                         status = status,
                         phaseStart = phaseStart,
@@ -456,26 +441,7 @@ private fun PreviewSample(style: CaptionStyle, library: FontLibrary?) {
 }
 
 @Composable
-private fun ColumnScope.ConfirmScreen(highPrecision: Boolean, minHeight: Dp, onCancel: () -> Unit, onDownload: () -> Unit) {
-    val context = LocalContext.current
-    CenteredPanel(minHeight, actions = {
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            Action(stringResource(R.string.caption_not_now), Modifier.weight(1f), onClick = onCancel)
-            Action(stringResource(R.string.caption_download), Modifier.weight(1f), primary = true, onClick = onDownload)
-        }
-    }) {
-        Text(stringResource(R.string.auto_captions), color = Am.OnDark, fontSize = 20.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
-        Spacer(Modifier.height(16.dp))
-        Text(
-            app.absentmotion.platform.captionDownloadDescription(context, CaptionModel.name(highPrecision), CaptionModel.bytes(highPrecision)),
-            Modifier.fillMaxWidth(), color = Am.OnDark, fontSize = 14.sp, lineHeight = 20.sp, textAlign = TextAlign.Center,
-        )
-    }
-}
-
-@Composable
 private fun ColumnScope.WorkingScreen(
-    phase: Phase,
     progress: Float,
     status: String,
     phaseStart: Long,
@@ -497,8 +463,7 @@ private fun ColumnScope.WorkingScreen(
         Spacer(Modifier.height(24.dp))
         Text(stringResource(R.string.caption_working), color = Am.OnDark, fontSize = 18.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
         Spacer(Modifier.height(8.dp))
-        val text = if (phase == Phase.Download) stringResource(R.string.caption_downloading_model) else status
-        Text(text, Modifier.fillMaxWidth(), color = Am.OnDarkDim, fontSize = 14.sp, textAlign = TextAlign.Center, maxLines = 2, overflow = TextOverflow.Ellipsis)
+        Text(status, Modifier.fillMaxWidth(), color = Am.OnDarkDim, fontSize = 14.sp, textAlign = TextAlign.Center, maxLines = 2, overflow = TextOverflow.Ellipsis)
         Spacer(Modifier.height(12.dp))
         Text(stringResource(R.string.caption_progress, pct.toString()), color = Am.OnDark, fontSize = 14.sp)
         Spacer(Modifier.height(8.dp))

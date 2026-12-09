@@ -56,8 +56,6 @@ import androidx.compose.runtime.setValue
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
 import app.absentmotion.compat.EffectMigration
-import app.absentmotion.compat.oldAlightImport
-import app.absentmotion.compat.withReimportTipShown
 import app.absentmotion.effects.readAddedEffectUri
 import app.absentmotion.editor.EditorState
 import app.absentmotion.editor.MultiSelect
@@ -108,7 +106,6 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Text
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
-import app.absentmotion.ui.home.UnsupportedPhone
 import app.absentmotion.ui.home.autoBackupIfDue
 import app.absentmotion.ui.home.VersionHistory
 import app.absentmotion.ui.theme.PressIndication
@@ -153,10 +150,6 @@ class MainActivity : ComponentActivity() {
     private var sharedMedia by mutableStateOf<List<SharedMedia>>(emptyList())
     private var editingTemplate by mutableStateOf<String?>(null)
     private var firstRun by mutableStateOf<FirstRun?>(null)
-    private var whatsNew by mutableStateOf<app.absentmotion.ui.home.WhatsNew?>(null)
-    private var chooseLinkApp by mutableStateOf<java.net.URI?>(null)
-    private var openAlightJob: kotlinx.coroutines.Job? = null
-    private var projectLinkInput by mutableStateOf<String?>(null)
     private var opening by mutableStateOf(false)
     private var openingProject by mutableStateOf(false)
     private var openFailed by mutableStateOf<String?>(null)
@@ -168,8 +161,6 @@ class MainActivity : ComponentActivity() {
     private lateinit var recovery: Recovery
     private var recovered by mutableStateOf<RecoveryOffer?>(null)
     private var importFailed by mutableStateOf<String?>(null)
-    private var engineProblem by mutableStateOf<String?>(null)
-    private var problemShown by mutableStateOf(false)
     private var elementNav: ((String) -> Unit)? = null
     private var effectLanguage = ""
     internal var memoryLow: () -> Boolean = { false }
@@ -179,7 +170,7 @@ class MainActivity : ComponentActivity() {
         override val context: Context get() = this@MainActivity
         override val editor: EditorState? get() = this@MainActivity.editor
         override val canStartProject: Boolean get() = editor == null && editingTemplate == null && exportingFromList == null && deskSheet == null && app.absentmotion.ui.home.DeskModals.open == 0
-        override val canImportLink: Boolean get() = canStartProject && !opening && !openingProject && projectLinkInput == null
+        override val canImportLink: Boolean get() = false
         override val linkedFolders: List<Pair<String, () -> Unit>> get() = app.absentmotion.platform.LinkedMediaTrees.saved(this@MainActivity).map { raw ->
             val tree = Uri.parse(raw)
             (app.absentmotion.platform.LinkedMediaTrees.folderName(tree) ?: raw) to { app.absentmotion.platform.LinkedMediaTrees.unlinkFor(tree) }
@@ -188,7 +179,7 @@ class MainActivity : ComponentActivity() {
         override fun openSettings() { deskSheet = DeskSheet.Settings }
         override fun importMedia() = MediaPicks.openFiles()
         override fun importProjects() = projectPicker.launch(HomeProjectFileTypes)
-        override fun importLink() { projectLinkInput = "" }
+        override fun importLink() = Unit
         override fun closeProject() = closeEditor()
         override fun openAbout() { deskSheet = DeskSheet.About }
     }
@@ -206,7 +197,6 @@ class MainActivity : ComponentActivity() {
         if (android.os.Build.VERSION.SDK_INT < 28) window.setSoftInputMode(window.attributes.softInputMode or android.view.WindowManager.LayoutParams.SOFT_INPUT_STATE_HIDDEN)
         app.absentmotion.i18n.keepLegacyLanguage(this)
         app.absentmotion.i18n.AppText.install(this)
-        app.absentmotion.platform.MobileData.install(this)
         app.absentmotion.desk.ShortcutPlatform.prefs = getSharedPreferences("desk", MODE_PRIVATE)
         app.absentmotion.desk.DeskShortcuts.reload()
         app.absentmotion.media.MediaBackend.ffampReaders = app.absentmotion.ffamp.FfampMedia
@@ -222,7 +212,6 @@ class MainActivity : ComponentActivity() {
         app.absentmotion.platform.DeskDetect.refresh(this)
         templates = TemplateStore(this)
         recovery = Recovery(File(filesDir, "recovery"))
-        app.absentmotion.library.StallWatch.start(this)
         crashSaver = RecoveryHandler.install(recovery) { editor?.let { it.projectId to it.project } }
         val reopen = savedInstanceState?.getString(OPEN_PROJECT)
         lifecycleScope.launch {
@@ -247,7 +236,6 @@ class MainActivity : ComponentActivity() {
             app.absentmotion.library.sweepStorageDaily(applicationContext)
         }
         lifecycleScope.launch(Dispatchers.IO) { ShapeCatalog.load(applicationContext) }
-        lifecycleScope.launch(Dispatchers.IO) { app.absentmotion.ai.AiDevice.recover(applicationContext) }
         lifecycleScope.launch(Dispatchers.IO) {
             runCatching { app.absentmotion.export.MediaStoreExport(applicationContext).discardAbandoned() }
             runCatching { app.absentmotion.platform.keepFolderGrants(applicationContext) }
@@ -280,17 +268,12 @@ class MainActivity : ComponentActivity() {
         }
         watchMemory()
         TestHooks.start(this)
-        app.absentmotion.ui.home.DeviceSend.importer = { file -> importProjectFiles(listOf(Uri.fromFile(file)), quiet = true) }
-        app.absentmotion.ui.home.DeviceSend.opener = ::open
-        app.absentmotion.ui.home.DeviceSend.changed = { projectsChanged++ }
         lifecycleScope.launch { androidx.compose.runtime.snapshotFlow { settings.openGl }.drop(1).collect { engine.restart() } }
         engine.fonts?.let { fonts -> lifecycleScope.launch { fonts.revision.collect { settings.uiFont?.takeIf { FontName.parse(it).source == "imported" && fonts.localFile(it) == null }?.let { settings.uiFont = null } } } }
         lifecycleScope.launch { engineWorks() }
         firstRun = FirstRun.of(settings, TestHooks.onboarding(intent).takeIf { savedInstanceState == null })
-        whatsNew = app.absentmotion.ui.home.WhatsNewNotes.pending(this, settings)
         window.setBackgroundDrawable(android.graphics.drawable.ColorDrawable(Am.HomeBg.toArgb()))
         importShared()
-        receiveAlightLink(intent)
         setContent {
             app.absentmotion.ui.theme.ThemeFadeHost { app.absentmotion.ui.theme.UiFontHost(settings) {
             app.absentmotion.ui.theme.FollowSystemTheme(settings)
@@ -322,24 +305,22 @@ class MainActivity : ComponentActivity() {
                                     app.absentmotion.desk.DeskTyping.Track {
                                         app.absentmotion.ui.home.DeskHome(
                                             store, settings, onOpen = ::open, onExport = ::exportFromList,
-                                            imported = if (projectLinkInput == null) imported else emptyList(), onImportShown = { imported = emptyList() },
+                                            imported = imported, onImportShown = { imported = emptyList() },
                                             onImportFiles = { importUris(it) }, onHomeImport = ::importHomeFiles,
                                             onTemplate = ::openTemplate, onTemplateProject = ::projectFromTemplate,
                                             onHistory = { historyFor = Triple(it.id, it.title, it.damaged) }, onSettings = deskMenu::openSettings, changes = projectsChanged,
                                             newTick = deskNewTick, onCollect = ::collectMedia, engine = { engine },
-                                            onImportLink = { if (!opening && !openingProject) projectLinkInput = "" },
-                                            dropEnabled = projectLinkInput == null && editingTemplate == null && exportingFromList == null && !opening && deskSheet == null,
+                                            dropEnabled = editingTemplate == null && exportingFromList == null && !opening && deskSheet == null,
                                         )
                                     }
                                 }
                             } else HomeScreen(
                                 store, settings, onOpen = ::open, onExport = ::exportFromList,
-                                imported = if (projectLinkInput == null) imported else emptyList(), onImportShown = { imported = emptyList() },
+                                imported = imported, onImportShown = { imported = emptyList() },
                                 onImportFile = { importUris(listOf(it)) }, onHomeImport = ::importHomeFiles,
                                 onTemplate = ::openTemplate, onTemplateProject = ::projectFromTemplate,
                                 onHistory = { historyFor = Triple(it.id, it.title, it.damaged) }, onCollect = ::collectMedia, changes = projectsChanged, engine = { engine },
-                                onImportLink = { if (!opening && !openingProject) projectLinkInput = "" },
-                                dropEnabled = projectLinkInput == null && editingTemplate == null && exportingFromList == null && !opening,
+                                dropEnabled = editingTemplate == null && exportingFromList == null && !opening,
                             )
                         }
                         editingTemplate?.let { id ->
@@ -355,7 +336,7 @@ class MainActivity : ComponentActivity() {
                         else {
                             val screen = LocalConfiguration.current
                             CompositionLocalProvider(LocalWide provides tabletEditor(screen.smallestScreenWidthDp, screen.screenWidthDp), LocalTablet provides isTablet(screen.smallestScreenWidthDp), app.absentmotion.ui.editor.panels.LocalVibration provides settings.vibration, LocalDensity provides dense) {
-                                key(open) { Ltr { app.absentmotion.desk.DeskTyping.Track { CompositionLocalProvider(app.absentmotion.ui.home.LocalImportLink provides { if (!opening && !openingProject) projectLinkInput = "" }, app.absentmotion.desk.LocalDeskMenu provides deskBurger) { EditorScreen(open, onExit = ::closeEditor) } } } }
+                                key(open) { Ltr { app.absentmotion.desk.DeskTyping.Track { CompositionLocalProvider(app.absentmotion.desk.LocalDeskMenu provides deskBurger) { EditorScreen(open, onExit = ::closeEditor) } } } }
                             }
                         }
                         if (open.exportOpen) ExportScreen(open.project, open.exportFrame, engine, settings, fromProjectList = false) { open.exportOpen = false }
@@ -363,33 +344,9 @@ class MainActivity : ComponentActivity() {
                 }
                 if ((opening || openingProject) && !addedEffects.handlingProject) OpeningOverlay { openJob?.cancel() }
                 AddedEffectDialogs(addedEffects, showImport = first == null && (!addedEffectsOnHome || open == null))
-                chooseLinkApp?.let { link ->
-                    AlertDialog(
-                        onDismissRequest = { chooseLinkApp = null },
-                        title = { Text(stringResource(R.string.project_link_open_with), color = Am.Navy) },
-                        text = {
-                            androidx.compose.foundation.layout.Column(verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(8.dp)) {
-                                DialogPill(applicationInfo.loadLabel(packageManager).toString(), Modifier.fillMaxWidth()) { chooseLinkApp = null; projectLinkInput = link.toString() }
-                                DialogPill("Alight Motion", Modifier.fillMaxWidth()) { chooseLinkApp = null; openInAlight(link) }
-                            }
-                        },
-                        confirmButton = { DialogPill(stringResource(R.string.cancel), primary = false) { chooseLinkApp = null } },
-                        containerColor = Am.Card,
-                    )
-                }
-                projectLinkInput?.let { input ->
-                    androidx.compose.runtime.key(input) {
-                        app.absentmotion.ui.home.ProjectLinkDialog({ projectLinkInput = null }, input) { uri, alightShare ->
-                            importProjectFiles(listOf(uri), asProjects = alightShare, fromLink = true)
-                        }
-                    }
-                }
-                app.absentmotion.ui.home.MobileDataDialog()
-                app.absentmotion.ui.home.DeviceSendHost()
                 app.absentmotion.ui.home.ToolHost()
                 LaunchedEffect(editor) { if (editor != null) deskSheet = null }
                 deskSheet?.let { sheet -> DeskSheetHost(sheet) { deskSheet = null } }
-                engineProblem?.takeIf { problemShown }?.let { UnsupportedPhone(it) { problemShown = false } }
                 openFailed?.let { id -> OpenFailedDialog({ openFailed = null; historyFor = Triple(id, "", false) }) { openFailed = null } }
                 importFailed?.let { reason ->
                     AlertDialog(
@@ -411,16 +368,13 @@ class MainActivity : ComponentActivity() {
                     VersionHistory(store, id, title, engine, onRestore = { restoreVersion(id, it) }, onDelete = if (damaged) { { deleteDamaged(id) } } else null) { historyFor = null }
                 }
                 val offer = recovered
-                val homeFree = open == null && first == null && !opening && editingTemplate == null && exportingFromList == null && offer == null && !problemShown && imported.isEmpty() && whatsNew == null
-                if (problemShown) Unit
-                else if (open == null && !opening && offer != null) ClosedDialog(
+                val homeFree = open == null && first == null && !opening && editingTemplate == null && exportingFromList == null && offer == null && imported.isEmpty()
+                if (open == null && !opening && offer != null) ClosedDialog(
                     offer.title,
                     onRestore = { answerRecovery(offer, true) },
                     onDiscard = { answerRecovery(offer, false) },
                 ) else if (open == null && first == null && !opening && editingTemplate == null && exportingFromList == null) {
-                    val notes = whatsNew
-                    if (notes != null) app.absentmotion.ui.home.WhatsNewDialog(notes) { whatsNew = null; app.absentmotion.ui.home.WhatsNewNotes.seen(this, settings) }
-                    else if (homeFree && !openingProject && openFailed == null && importFailed == null && historyFor == null && sharedMedia.isNotEmpty()) {
+                    if (homeFree && !openingProject && openFailed == null && importFailed == null && historyFor == null && sharedMedia.isNotEmpty()) {
                         SharedMediaDialog(sharedMedia, store, projectsChanged, { openShared(null) }, ::openShared) { sharedMedia = emptyList() }
                     }
                 }
@@ -447,44 +401,7 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    private fun receiveAlightLink(intent: Intent) {
-        val text = when (intent.action) {
-            Intent.ACTION_VIEW -> intent.dataString
-            Intent.ACTION_SEND -> runCatching { intent.getCharSequenceExtra(Intent.EXTRA_TEXT)?.toString() }.getOrNull()
-            else -> null
-        } ?: return
-        val link = app.absentmotion.library.externalAlightLink(text) ?: return
-        openAlightJob?.cancel()
-        val offerChoice = intent.action == Intent.ACTION_VIEW &&
-            runCatching { packageManager.getApplicationInfo(AlightPackage, 0).enabled }.getOrDefault(false)
-        if (offerChoice) {
-            projectLinkInput = null
-            chooseLinkApp = link
-        } else {
-            chooseLinkApp = null
-            projectLinkInput = link.toString()
-        }
-    }
 
-    private fun openInAlight(link: java.net.URI) {
-        openAlightJob = lifecycleScope.launch {
-            val http = app.absentmotion.library.projectFileHttp(link)
-            try {
-                val share = kotlinx.coroutines.runInterruptible(Dispatchers.IO) {
-                    app.absentmotion.library.resolveAlightPage(link, http)
-                }
-                startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(share.toString())).setPackage(AlightPackage))
-            } catch (e: kotlinx.coroutines.CancellationException) {
-                throw e
-            } catch (_: app.absentmotion.platform.MobileDataRefused) {
-                importFailed = getString(R.string.mobile_data_refused)
-            } catch (_: Exception) {
-                importFailed = getString(R.string.project_link_alight)
-            } finally {
-                http.abort()
-            }
-        }
-    }
 
     private fun importShared() {
         val uris = ImportHandOff.take().map(Uri::parse)
@@ -599,19 +516,10 @@ class MainActivity : ComponentActivity() {
             reports
         }
 
-    private fun isNetworkConnected(): Boolean {
-        val cm = getSystemService(android.net.ConnectivityManager::class.java) ?: return true
-        return cm.getNetworkCapabilities(cm.activeNetwork)?.hasCapability(android.net.NetworkCapabilities.NET_CAPABILITY_INTERNET) == true
-    }
-
     private fun installFonts(state: EditorState) {
         val library = engine.fonts ?: return
         lifecycleScope.launch(Dispatchers.IO) {
-            library.fetchMissing(state.project) {
-                kotlinx.coroutines.delay(30_000)
-                while (editor === state && !isNetworkConnected()) kotlinx.coroutines.delay(5_000)
-                editor === state
-            }
+            library.fetchMissing(state.project) { false }
         }
     }
 
@@ -665,7 +573,6 @@ class MainActivity : ComponentActivity() {
     private suspend fun loadInBackground(id: String): Scene? {
         opening = true
         val started = SystemClock.elapsedRealtime()
-        var tip = false
         val scene = try {
             val loaded = withContext(DiskThread.dispatcher) {
                 runCatching { store.snapshot(id) }
@@ -674,8 +581,7 @@ class MainActivity : ComponentActivity() {
             loaded?.let { scene ->
                 withContext(Dispatchers.IO) {
                     ShapeCatalog.load(applicationContext)
-                    migration.migrate(MediaRelink.relink(this@MainActivity, scene)).scene
-                        .let { if (it.oldAlightImport()) it.withReimportTipShown().also { tip = true } else it }.also {
+                    migration.migrate(MediaRelink.relink(this@MainActivity, scene)).scene.also {
                         if (it != scene) try { store.save(id, it) } catch (e: java.io.IOException) { Log.e("AMStore", "cannot save the updated project $id", e) }
                     }
                 }
@@ -689,7 +595,6 @@ class MainActivity : ComponentActivity() {
             opening = false
         }
         if (scene == null) openFailed = id
-        if (tip) Toast.makeText(this, getString(R.string.alight_reimport_tip), Toast.LENGTH_LONG).show()
         return scene
     }
 
@@ -707,8 +612,7 @@ class MainActivity : ComponentActivity() {
 
     private suspend fun engineWorks(): Boolean {
         val problem = (kotlinx.coroutines.withTimeoutOrNull(30_000) { engine.startProblem().await() ?: "" } ?: "engine start timed out").ifEmpty { return true }
-        engineProblem = problem
-        problemShown = true
+        Log.e("AMEngine", problem)
         return false
     }
 
@@ -878,7 +782,6 @@ class MainActivity : ComponentActivity() {
             app.absentmotion.platform.DeskDetect.refresh(this)
         }
         importShared()
-        receiveAlightLink(intent)
         TestHooks.newIntent(this, intent)
     }
 

@@ -66,23 +66,22 @@ import androidx.compose.foundation.layout.aspectRatio
 
 const val ONBOARDING_DONE = 2
 
-enum class OnboardingStep { Look, Check }
+enum class OnboardingStep { Look }
 
 data class FirstRun(val step: OnboardingStep) {
     companion object {
         fun start(stored: Int, lookChosen: Boolean = true): OnboardingStep? = when {
             stored >= ONBOARDING_DONE -> null
-            lookChosen -> OnboardingStep.Check
+            lookChosen -> null
             else -> OnboardingStep.Look
         }
 
         fun of(settings: AppSettings, forced: String?): FirstRun? {
             if (forced != null) settings.onboarding = when (forced) {
                 "done" -> ONBOARDING_DONE
-                "check" -> 1
                 else -> 0
             }
-            if (forced == "done" || forced == "check") settings.lookChosen = true
+            if (forced == "done") settings.lookChosen = true
             val step = start(settings.onboarding, settings.lookChosen) ?: (if (settings.lookChosen) return null else OnboardingStep.Look)
             return FirstRun(step)
         }
@@ -91,22 +90,15 @@ data class FirstRun(val step: OnboardingStep) {
 
 @Composable
 fun Onboarding(settings: AppSettings, first: FirstRun, engine: () -> EngineThread, onDone: () -> Unit) {
-    var step by rememberSaveable { mutableStateOf(first.step) }
-    BackHandler(step == OnboardingStep.Check) { step = OnboardingStep.Look }
     BoxWithConstraints(Modifier.fillMaxSize().background(Am.HomeBg).systemBarsPadding(), contentAlignment = Alignment.TopCenter) {
         val wide = maxWidth > maxHeight && maxWidth >= WideFrom
         val width = minOf(maxWidth, if (wide) 1100.dp else 560.dp)
         val height = maxHeight
         Box(Modifier.width(width).fillMaxSize()) {
             CompositionLocalProvider(LocalAdaptiveSpace provides if (wide) AdaptiveSpace(width, height) else null) {
-                when (step) {
-                    OnboardingStep.Look -> LookStep(settings) {
-                        if (settings.onboarding >= ONBOARDING_DONE) onDone() else step = OnboardingStep.Check
-                    }
-                    OnboardingStep.Check -> CheckStep(engine) {
-                        settings.onboarding = ONBOARDING_DONE
-                        onDone()
-                    }
+                LookStep(settings) {
+                    settings.onboarding = ONBOARDING_DONE
+                    onDone()
                 }
             }
         }

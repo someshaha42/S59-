@@ -205,12 +205,10 @@ internal fun EditorTools(state: EditorState, scope: kotlinx.coroutines.Coroutine
             }) { state.userTool = null }
             else when (shown) {
                 1 -> app.absentmotion.ui.home.CompressScreen(compressFrom) { close() }
-                2 -> app.absentmotion.ui.home.DownloaderScreen(state.store, state.settings, {}, { uri -> compressFrom = uri; state.toolOpen = 1 }) { close() }
                 3 -> app.absentmotion.ui.home.TrimScreen { close() }
                 4 -> app.absentmotion.ui.home.ExtractAudioScreen { close() }
                 5 -> app.absentmotion.ui.home.GifScreen { close() }
                 6 -> app.absentmotion.ui.home.EnhanceImageScreen { close() }
-                7 -> app.absentmotion.ui.home.SendScreen(state.store, state.projectId) { close() }
                 8 -> app.absentmotion.ui.home.ConvertImageScreen { close() }
                 9 -> app.absentmotion.ui.home.MergeScreen { close() }
             }

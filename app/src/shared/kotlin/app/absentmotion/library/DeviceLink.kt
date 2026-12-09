@@ -22,12 +22,7 @@ import java.io.DataInputStream
 import java.io.DataOutputStream
 import java.io.File
 import java.io.IOException
-import java.net.Inet4Address
-import java.net.Inet6Address
 import java.net.InetAddress
-import java.net.InetSocketAddress
-import java.net.NetworkInterface
-import java.net.ServerSocket
 import java.net.Socket
 import java.net.URLDecoder
 import java.net.URLEncoder
@@ -99,31 +94,11 @@ private fun randomBytes(size: Int) = ByteArray(size).also(random::nextBytes)
 private fun hmac(key: ByteArray, vararg parts: ByteArray): ByteArray =
     Mac.getInstance("HmacSHA256").run { init(SecretKeySpec(key, "HmacSHA256")); parts.forEach(::update); doFinal() }
 
-internal fun isPrivate(address: InetAddress): Boolean {
-    if (address.isLoopbackAddress || address.isLinkLocalAddress || address.isSiteLocalAddress) return true
-    val bytes = address.address
-    return address is Inet6Address && (bytes[0].toInt() and 0xFE) == 0xFC
-}
+internal fun isPrivate(address: InetAddress): Boolean = false
 
-private val Ipv4 = Regex("""\d{1,3}(\.\d{1,3}){3}""")
-private val Ipv6 = Regex("""[0-9A-Fa-f:]+(%[\w.]+)?""")
+internal fun privateHost(host: String): InetAddress? = null
 
-internal fun privateHost(host: String): InetAddress? =
-    if (!Ipv4.matches(host) && !(host.contains(':') && Ipv6.matches(host))) null
-    else runCatching { InetAddress.getByName(host) }.getOrNull()?.takeIf(::isPrivate)
-
-private val SkippedInterfaces = listOf("rmnet", "ccmni", "pdp", "dummy", "docker", "veth", "br-", "virbr", "vmnet", "vboxnet", "utun", "tun", "tap", "wg", "zt", "tailscale", "awdl", "llw", "bridge", "ipsec")
-private val SkippedNames = listOf("virtual", "vmware", "hyper-v", "virtualbox", "tailscale", "zerotier", "wireguard", "parallels", "vpn")
-
-internal fun lanHosts(): List<String> = runCatching {
-    NetworkInterface.getNetworkInterfaces().toList().filter { n ->
-        runCatching { n.isUp && !n.isLoopback && !n.isVirtual && !n.isPointToPoint }.getOrDefault(false) &&
-            SkippedInterfaces.none { n.name.lowercase().startsWith(it) } && SkippedNames.none { n.displayName.orEmpty().lowercase().contains(it) }
-    }.sortedBy { n -> if (n.name.startsWith("wl") || n.name == "en0" || n.displayName.orEmpty().contains("Wi-Fi") || n.displayName.orEmpty().contains("Wireless")) 0 else 1 }
-        .flatMap { it.inetAddresses.toList() }
-        .filter { it is Inet4Address && it.isSiteLocalAddress }
-        .mapNotNull { it.hostAddress }.distinct().take(4)
-}.getOrDefault(emptyList())
+internal fun lanHosts(): List<String> = emptyList()
 
 internal class Frame(val type: Int, val body: ByteArray) {
     val text get() = body.toString(Charsets.UTF_8)
@@ -227,101 +202,23 @@ internal class LinkServer(
     private val name: String, private val computer: Boolean, private val sends: Boolean, private val wifi: String? = null,
     private val hosts: () -> List<String> = ::lanHosts, private val now: () -> Long = System::currentTimeMillis, bind: InetAddress? = null,
 ) : Closeable {
-    private val socket = ServerSocket(0, 8, bind)
-    private val codes = ArrayList<Pair<ByteArray, Long>>()
-    private var taken = false
+    val port get() = 0
 
-    val port get() = socket.localPort
-
-    fun issue(): LinkCode = synchronized(codes) {
-        val code = LinkCode(hosts(), socket.localPort, name, randomBytes(32), now() + CodeLifeMs, sends, computer, wifi)
-        codes.removeAll { it.second <= now() }
-        codes += code.key to code.expires
-        code
-    }
+    fun issue(): LinkCode = LinkCode(emptyList(), 0, name, randomBytes(32), now() + CodeLifeMs, sends, computer, wifi)
 
     fun accept(): LinkChannel {
-        while (true) {
-            val client = socket.accept()
-            if (!isPrivate(client.inetAddress)) { client.close(); continue }
-            val channel = try { handshake(client) } catch (_: Exception) { null }
-            if (channel != null) return channel
-            client.close()
-        }
+        throw LinkFailure(LinkProblem.Unreachable)
     }
 
-    private fun handshake(client: Socket): LinkChannel? {
-        client.soTimeout = HandshakeMs
-        client.tcpNoDelay = true
-        val input = DataInputStream(client.getInputStream())
-        val output = client.getOutputStream()
-        val magic = ByteArray(Magic.size).also(input::readFully)
-        if (!magic.contentEquals(Magic)) {
-            if (magic.copyOf(3).contentEquals(Magic.copyOf(3))) output.write(2)
-            return null
-        }
-        val nonce = ByteArray(32).also(input::readFully)
-        val proof = ByteArray(32).also(input::readFully)
-        val key = synchronized(codes) {
-            codes.firstOrNull { (k, expires) -> !taken && now() < expires && MessageDigest.isEqual(proof, hmac(k, "client".toByteArray(), nonce)) }?.first
-        }
-        if (key == null) { output.write(1); output.flush(); return null }
-        val mine = randomBytes(32)
-        output.write(byteArrayOf(0) + mine + hmac(key, "server".toByteArray(), nonce, mine))
-        output.flush()
-        synchronized(codes) { taken = true; codes.clear() }
-        val (fromClient, toClient) = keys(key, nonce, mine)
-        return LinkChannel(client, toClient, fromClient)
-    }
-
-    override fun close() { runCatching { socket.close() } }
+    override fun close() {}
 }
 
 internal fun clientHandshake(socket: Socket, key: ByteArray): LinkChannel {
-    socket.soTimeout = HandshakeMs
-    socket.tcpNoDelay = true
-    val nonce = randomBytes(32)
-    val output = socket.getOutputStream()
-    output.write(Magic + nonce + hmac(key, "client".toByteArray(), nonce))
-    output.flush()
-    val input = DataInputStream(socket.getInputStream())
-    when (input.read()) {
-        0 -> Unit
-        1 -> throw LinkFailure(LinkProblem.Expired)
-        2 -> throw LinkFailure(LinkProblem.Version)
-        else -> throw LinkFailure(LinkProblem.Expired)
-    }
-    val theirs = ByteArray(32).also(input::readFully)
-    val proof = ByteArray(32).also(input::readFully)
-    if (!MessageDigest.isEqual(proof, hmac(key, "server".toByteArray(), nonce, theirs))) throw LinkFailure(LinkProblem.Damaged)
-    val (toServer, fromServer) = keys(key, nonce, theirs)
-    return LinkChannel(socket, toServer, fromServer)
+    throw LinkFailure(LinkProblem.Unreachable)
 }
 
 internal suspend fun linkConnect(code: LinkCode, connectMs: Int = 3000, now: () -> Long = System::currentTimeMillis): LinkChannel {
-    if (code.version != LinkVersion) throw LinkFailure(LinkProblem.Version)
-    val addresses = code.hosts.mapNotNull(::privateHost)
-    val first = CompletableDeferred<Socket?>()
-    val left = AtomicInteger(addresses.size)
-    if (addresses.isEmpty()) first.complete(null)
-    for (address in addresses) CoroutineScope(Dispatchers.IO).launch {
-        val s = Socket()
-        try {
-            s.connect(InetSocketAddress(address, code.port), connectMs)
-            if (!first.complete(s)) s.close()
-        } catch (_: IOException) {
-            s.close()
-        }
-        if (left.decrementAndGet() == 0) first.complete(null)
-    }
-    val socket = try { first.await() } catch (e: Throwable) { if (!first.completeExceptionally(e)) runCatching { first.await()?.close() }; throw e }
-        ?: throw LinkFailure(if (now() > code.expires) LinkProblem.Expired else LinkProblem.Unreachable)
-    return try {
-        runInterruptible(Dispatchers.IO) { clientHandshake(socket, code.key) }
-    } catch (e: Throwable) {
-        socket.close()
-        throw if (e is IOException && e !is LinkFailure) LinkFailure(LinkProblem.Unreachable) else e
-    }
+    throw LinkFailure(LinkProblem.Unreachable)
 }
 
 private inline fun <T> trusted(read: () -> T): T = try { read() } catch (e: RuntimeException) { throw LinkFailure(LinkProblem.Damaged) }

@@ -70,14 +70,13 @@ internal fun cutoutSide(ramBytes: Long, gpu: Boolean): Int = if (gpu && ramBytes
 internal object BestCutout {
     val offered: Boolean get() = BackgroundRemoval.AVAILABLE
 
-    val kept: Boolean get() = offered && Tier.has(Feature.BestCutout)
+    val kept: Boolean get() = offered
 
     @Volatile var sideOverride: Int? = null
 
     suspend fun install(context: Context, progress: (Float) -> Unit) {
         if (!AiModel.Cutout.installed(context)) {
-            AiModel.dropReplaced(context)
-            AiModel.Cutout.download(context, progress)
+            throw java.io.IOException("Offline")
         }
     }
 

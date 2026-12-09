@@ -21,27 +21,24 @@ internal fun <T> globalState(make: () -> T): T = Snapshot.global { Snapshot.with
 internal fun <T> stateReadableFromOpenSnapshots(value: T) = globalState { mutableStateOf(value) }
 
 object Tier {
-    val compatible: Boolean = BuildConfig.COMPATIBLE
+    val compatible: Boolean = false
     var openGl by stateReadableFromOpenSnapshots(false)
 
-    fun has(feature: Feature): Boolean = (!compatible && !openGl) || feature.inCompatible
+    fun has(feature: Feature): Boolean = true
 
-    val leftOut: List<Feature> get() = Feature.entries.filterNot(::has)
+    val leftOut: List<Feature> get() = emptyList()
 
-    fun reason(feature: Feature): UiText? = if (has(feature)) null else txt(if (compatible) R.string.tier_needs_latest else R.string.tier_needs_vulkan)
+    fun reason(feature: Feature): UiText? = null
 
-    fun <T> choice(value: T, feature: Feature): Choice<T> = Choice(value, reason(feature), risky = !has(feature))
+    fun <T> choice(value: T, feature: Feature): Choice<T> = Choice(value, null, risky = false)
 
     @Volatile var unlocked: Set<Feature> = emptySet()
 
-    fun runs(feature: Feature): Boolean = has(feature) || feature in unlocked
+    fun runs(feature: Feature): Boolean = true
 
-    fun risk(feature: Feature): Risk? = reason(feature)?.let { Risk(feature, it) }
+    fun risk(feature: Feature): Risk? = null
 
-    suspend fun <T> unlocking(features: Collection<Feature>, block: suspend () -> T): T {
-        unlocked = unlocked + features
-        try { return block() } finally { unlocked = unlocked - features.toSet() }
-    }
+    suspend fun <T> unlocking(features: Collection<Feature>, block: suspend () -> T): T = block()
 }
 
 data class Risk(val key: Any, val reason: UiText)

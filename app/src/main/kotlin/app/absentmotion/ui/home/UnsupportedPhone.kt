@@ -34,7 +34,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -63,7 +62,7 @@ internal fun engineProblemText(problem: String): Int = when {
 internal fun openGlAlsoFailed(problem: String): Boolean = problem.contains("; OpenGL: ")
 
 internal fun engineProblemDetails(version: String, facts: PhoneFacts, problem: String): String = listOf(
-    "AbsentMotion $version (${if (Tier.compatible) "Compatible" else "Latest"})",
+    "AbsentMotion $version",
     "Device: ${facts.device}",
     "Android: ${facts.android}",
     "Graphics chip: ${facts.gpu ?: "unknown"}",
@@ -100,41 +99,7 @@ private fun glRenderer(): String? = runCatching {
 
 @Composable
 fun UnsupportedPhone(problem: String, onClose: () -> Unit) {
-    val context = LocalContext.current
-    val links = LocalUriHandler.current
-    val version = appVersion()
-    val facts by produceState<PhoneFacts?>(null) { value = withContext(Dispatchers.IO) { phoneFacts(context) } }
-    BackHandler(onBack = onClose)
-    Box(Modifier.fillMaxSize().background(Am.HomeBg).pointerInput(Unit) {}, contentAlignment = Alignment.TopCenter) {
-        Column(
-            Modifier.widthIn(max = 560.dp).fillMaxSize().statusBarsPadding().navigationBarsPadding().verticalScroll(rememberScrollState())
-                .padding(horizontal = 24.dp, vertical = 32.dp),
-        ) {
-            Text(stringResource(R.string.unsupported_title), color = Am.Navy, fontSize = 24.sp, lineHeight = 30.sp, fontWeight = FontWeight.Bold)
-            Spacer(Modifier.height(14.dp))
-            Text(stringResource(engineProblemText(problem)), color = Am.HomeInk, fontSize = 16.sp, lineHeight = 23.sp)
-            if (openGlAlsoFailed(problem)) {
-                Spacer(Modifier.height(8.dp))
-                Text(stringResource(R.string.unsupported_no_opengl), color = Am.HomeInk, fontSize = 16.sp, lineHeight = 23.sp)
-            }
-            Spacer(Modifier.height(10.dp))
-            Text(stringResource(R.string.unsupported_still_usable), color = Am.HomeMid, fontSize = 15.sp, lineHeight = 21.sp)
-            Spacer(Modifier.height(22.dp))
-            Fact(stringResource(R.string.unsupported_fact_android), facts?.android)
-            Fact(stringResource(R.string.unsupported_fact_gpu), facts?.let { it.gpu ?: stringResource(R.string.unsupported_fact_unknown) })
-            Fact(stringResource(R.string.unsupported_fact_vulkan), facts?.let { it.vulkan ?: stringResource(R.string.unsupported_fact_none) })
-            Spacer(Modifier.height(26.dp))
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Action(stringResource(R.string.unsupported_requirements), filled = false) { runCatching { links.openUri(HOME_PAGE) } }
-                Action(stringResource(R.string.unsupported_copy), filled = false) {
-                    val shown = facts ?: return@Action
-                    context.getSystemService(ClipboardManager::class.java)?.setPrimaryClip(ClipData.newPlainText("AbsentMotion", engineProblemDetails(version, shown, problem)))
-                    Toast.makeText(context, context.getString(R.string.unsupported_copied), Toast.LENGTH_SHORT).show()
-                }
-                Action(stringResource(R.string.action_close), filled = true, onClick = onClose)
-            }
-        }
-    }
+    androidx.compose.runtime.LaunchedEffect(Unit) { onClose() }
 }
 
 @Composable

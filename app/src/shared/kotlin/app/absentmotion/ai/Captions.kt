@@ -536,7 +536,6 @@ internal object CaptionModel {
 
     const val BYTES = app.absentmotion.platform.CAPTION_MODEL_BYTES
     const val SHA256 = "49c8fb02b65e6049d5fa6c04f81f53b867b5ec9540406812c643f177317f779f"
-    private const val RELEASE = "https://huggingface.co/ggerganov/whisper.cpp/resolve/5359861c739e955e79d9a303bcbc70fb988958b1"
     private const val PRECISE_NAME = "ggml-large-v3-turbo-q8_0.bin"
     private const val PRECISE_BYTES = 874_188_075L
     private const val PRECISE_SHA256 = "317eb69c11673c9de1e1f0d459b253999804ec71ac4c23c17ecf5fbe24e259a1"
@@ -566,12 +565,10 @@ internal object CaptionModel {
         known.edit().putString(file.path, stamp).apply()
     }
 
-    internal fun modelFile(highPrecision: Boolean) = ModelFile(name(highPrecision), "$RELEASE/${name(highPrecision)}", bytes(highPrecision), hash(highPrecision), R.string.ai_download_not_model)
+    internal fun modelFile(highPrecision: Boolean) = ModelFile(name(highPrecision), "", bytes(highPrecision), hash(highPrecision), R.string.ai_download_not_model)
 
-    suspend fun download(context: Context, highPrecision: Boolean = false, progress: (Float) -> Unit) = withContext(Dispatchers.IO) {
-        val target = file(context, highPrecision)
-        check(target.parentFile!!.let { it.isDirectory || it.mkdirs() }) { AppText.get(R.string.ai_cannot_create_model_storage) }
-        fetch(modelFile(highPrecision), target, { ensureActive() }, progress)
+    suspend fun download(context: Context, highPrecision: Boolean = false, progress: (Float) -> Unit) {
+        throw java.io.IOException("Offline")
     }
 
     internal fun receive(input: InputStream, part: File, target: File, bytes: Long, sha256: String, active: () -> Unit, progress: (Float) -> Unit,

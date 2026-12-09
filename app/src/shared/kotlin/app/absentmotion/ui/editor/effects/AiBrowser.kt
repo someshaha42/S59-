@@ -176,7 +176,6 @@ internal fun AiTile(action: AiAction, layer: Layer?, tools: AiTools) {
             .clickable(press, LocalIndication.current, enabled = reason == null && tools.running == null) { tools.apply(action) }, horizontalAlignment = Alignment.CenterHorizontally) {
             Box {
                 AiBackdrop(Modifier.size(93.dp).clip(RoundedCornerShape(5.dp)), action)
-                if (action == AiAction.Enhance && !Tier.has(Feature.AiEnhance)) Icon(ExportIcons.Warning, null, Modifier.align(Alignment.TopEnd).padding(5.dp).size(16.dp), tint = Am.Warning)
             }
             Text(stringResource(action.title), Modifier.fillMaxWidth().height(26.dp).padding(top = 4.dp), color = Am.OnDark, fontSize = 8.sp,
                 lineHeight = 9.sp, textAlign = androidx.compose.ui.text.style.TextAlign.Center, maxLines = 2)
@@ -331,10 +330,9 @@ internal fun AiNoiseDialog(tools: AiTools) {
                 Box(Modifier.padding(top = 8.dp)) {
                     EdgeSlider(stringResource(R.string.audio_param_amount), tools.noiseAmount, 0..100) { tools.noiseAmount = it }
                 }
-                if (missing > 0) Text(stringResource(R.string.ai_download_once, formatBytes(missing)), color = Am.Caption, fontSize = 12.sp, lineHeight = 17.sp)
             }
         },
-        confirmButton = { DialogPill(stringResource(if (missing > 0) R.string.ai_download_and_start else R.string.start)) { tools.apply(AiAction.Noise, confirmed = true) } },
+        confirmButton = { DialogPill(stringResource(R.string.start)) { tools.apply(AiAction.Noise, confirmed = true) } },
         dismissButton = { DialogPill(stringResource(R.string.cancel), primary = false, editor = true) { tools.noiseSetup = null } },
         containerColor = Am.Field)
 }
@@ -396,19 +394,7 @@ internal fun AiEnhanceDialog(tools: AiTools, scene: Scene, onQuickSharpen: () ->
     val fits = media != null && if (image) app.absentmotion.ai.imageFits(media.width, media.height, options) else options.mode.fits(media.width, media.height)
     val seconds = if (image) 0.0 else media?.let(layer::matteSeconds) ?: 0.0
     val tooLong = !image && seconds > MAX_MATTE_SECONDS
-    var help by remember { mutableStateOf<EnhanceMode?>(null) }
-    var estimate by remember { mutableStateOf<String?>(null) }
-    var cannot by remember { mutableStateOf(false) }
     val missing = options.models.filterNot { it.installed(context) }.sumOf { it.bytes }
-    LaunchedEffect(options, layer, media) {
-        estimate = null
-        cannot = false
-        if (media == null || !options.usesAi || !fits) return@LaunchedEffect
-        val phone = AiDevice.phone(context)
-        val gmac = (if (image) 1.0 else seconds * (media.fps ?: 30f)) * options.gmacPerFrame(media.width, media.height)
-        aiEstimate(phone, gmac, AiDevice.measured(options.model, phone.usesGpu)).let { estimate = if (image) app.absentmotion.ai.imageEstimateText(it) else it.text; cannot = it.verdict == AiVerdict.Cannot }
-        AiDevice.benchmark(context, options.model)?.let { rate -> aiEstimate(phone, gmac, rate).let { estimate = if (image) app.absentmotion.ai.imageEstimateText(it) else it.text; cannot = it.verdict == AiVerdict.Cannot } }
-    }
     AlertDialog(onDismissRequest = { tools.enhanceSetup = null },
         title = { Text(stringResource(R.string.ai_enhance), color = Am.OnDark) },
         text = {
@@ -431,13 +417,7 @@ internal fun AiEnhanceDialog(tools: AiTools, scene: Scene, onQuickSharpen: () ->
                                     Text(stringResource(mode.title), color = if (on) Am.Accent else Am.OnDark, fontSize = 14.sp)
                                     Text(stringResource(if (image) mode.imageHint else mode.hint), color = Am.Caption, fontSize = 12.sp, lineHeight = 16.sp)
                                 }
-                                Box(Modifier.size(32.dp).clip(CircleShape).clickable { help = if (help == mode) null else mode }, Alignment.Center) {
-                                    Box(Modifier.size(20.dp).border(1.5.dp, Am.OnDark, CircleShape), Alignment.Center) {
-                                        Text("?", color = Am.OnDark, fontSize = 12.sp, fontWeight = FontWeight.Bold)
-                                    }
-                                }
                             }
-                            if (help == mode) Text(stringResource(if (image) mode.imageHelp else mode.help), Modifier.padding(top = 6.dp), color = Am.OnDark, fontSize = 12.sp, lineHeight = 17.sp)
                         }
                     }
                 }
@@ -452,21 +432,20 @@ internal fun AiEnhanceDialog(tools: AiTools, scene: Scene, onQuickSharpen: () ->
                     media == null -> stringResource(R.string.aibrowser_no_size)
                     tooLong -> pluralStringResource(R.plurals.aibrowser_too_long, MAX_MATTE_SECONDS / 60, (MAX_MATTE_SECONDS / 60).toString())
                     !fits -> if (image) AiEnhance.imageCapText(options) else AiEnhance.capText(options.mode)
-                    else -> listOfNotNull(estimate ?: stringResource(if (image) R.string.ai_checking_device else R.string.ai_checking_phone),
-                        if (missing > 0) stringResource(R.string.ai_download_once, formatBytes(missing)) else null).joinToString("\n")
+                    missing > 0 -> stringResource(R.string.ai_model_not_ready_default)
+                    else -> ""
                 }
-                Row(Modifier.padding(top = 12.dp).heightIn(min = 40.dp)) {
-                    if (options.usesAi && fits && !tooLong && cannot) Icon(ExportIcons.Warning, null, Modifier.padding(end = 6.dp).size(16.dp), tint = Am.Warning)
-                    Text(note, color = if (!fits || tooLong || cannot) Am.Warning else Am.Caption, fontSize = 12.sp, lineHeight = 17.sp)
+                if (note.isNotEmpty()) Row(Modifier.padding(top = 12.dp).heightIn(min = 40.dp)) {
+                    Text(note, color = if (!fits || tooLong || missing > 0) Am.Warning else Am.Caption, fontSize = 12.sp, lineHeight = 17.sp)
                 }
             }
         },
         confirmButton = {
             DialogPill(
-                stringResource(if (options.usesAi && missing > 0) R.string.ai_download_and_start else R.string.start),
-                enabled = !options.usesAi || (fits && !tooLong && (!cannot || AiNative.loaded)),
+                stringResource(R.string.start),
+                enabled = !options.usesAi || (fits && !tooLong && missing == 0L),
             ) {
-                if (options.usesAi) tools.apply(AiAction.Enhance, confirmed = true, struggles = cannot) else { tools.enhanceSetup = null; onQuickSharpen() }
+                if (options.usesAi) tools.apply(AiAction.Enhance, confirmed = true, struggles = false) else { tools.enhanceSetup = null; onQuickSharpen() }
             }
         },
         dismissButton = { DialogPill(stringResource(R.string.cancel), primary = false, editor = true) { tools.enhanceSetup = null } },
@@ -511,7 +490,6 @@ internal fun AiProgressDialog(tools: AiTools) {
 @Composable
 internal fun AiSmoothDialog(tools: AiTools, scene: Scene) {
     val layer = tools.smoothSetup ?: return
-    var help by remember { mutableStateOf(false) }
     val previous = layer.aiMarks.firstOrNull { it.kind == AiKind.Smooth }
     val media = previous?.media ?: layer.mediaFill?.uri?.let(scene::media)
     val source = layer.smoothSource(previous)
@@ -519,29 +497,15 @@ internal fun AiSmoothDialog(tools: AiTools, scene: Scene) {
     val plan = media?.let { smoothPlan(source, it, scene.fps, s) }
     val tooLong = plan != null && (plan.seconds > MAX_MATTE_SECONDS || plan.frames > MAX_SMOOTH_FRAMES)
     val ai = s.method == FrameInterpolation.Ai
-    val estimate = if (ai && plan != null) app.absentmotion.ui.export.aiSmoothEstimate(
-        AiSmooth.gmac(s.level, plan.frames.toDouble(), media.width, media.height), s.level) else null
-    val cannot = estimate?.verdict == AiVerdict.Cannot
-    val download = ai && !AiSmooth.installed(LocalContext.current, s.level)
+    val missing = ai && !AiSmooth.installed(LocalContext.current, s.level)
     AlertDialog(onDismissRequest = { tools.smoothSetup = null },
-        title = {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(stringResource(AiAction.Smooth.title), color = Am.OnDark)
-                Box(Modifier.size(36.dp).clickable { help = true }, Alignment.Center) {
-                    Icon(app.absentmotion.ui.export.ExportIcons.Help, stringResource(R.string.export_what_is, stringResource(AiAction.Smooth.title)), Modifier.size(20.dp), tint = Am.Caption)
-                    HoldName(stringResource(R.string.export_what_is, stringResource(AiAction.Smooth.title)))
-                }
-            }
-        },
+        title = { Text(stringResource(AiAction.Smooth.title), color = Am.OnDark) },
         text = {
             Column {
                 Text(stringResource(R.string.smooth_intro), color = Am.OnDark, fontSize = 14.sp)
                 Text(stringResource(R.string.smooth_method), Modifier.padding(top = 12.dp), color = Am.Caption, fontSize = 12.sp)
-                Pills(FrameInterpolation.entries, s.method, true, { stringResource(it.label) },
-                    risk = { Tier.risk(Feature.AiSmooth).takeIf { _ -> it == FrameInterpolation.Ai } ?: Tier.risk(Feature.FlowHigh).takeIf { _ -> it == FrameInterpolation.Flow && s.level == SmoothLevel.High } },
-                    ask = tools::ask) { tools.smoothing = s.copy(method = it) }
-                Pills(SmoothLevel.entries, s.level, s.method != FrameInterpolation.Off, { stringResource(it.label) },
-                    risk = { Tier.risk(Feature.FlowHigh).takeIf { _ -> s.method == FrameInterpolation.Flow && it == SmoothLevel.High } }, ask = tools::ask) { tools.smoothing = s.copy(level = it) }
+                Pills(FrameInterpolation.entries, s.method, true, { stringResource(it.label) }) { tools.smoothing = s.copy(method = it) }
+                Pills(SmoothLevel.entries, s.level, s.method != FrameInterpolation.Off, { stringResource(it.label) }) { tools.smoothing = s.copy(level = it) }
                 Text(stringResource(R.string.export_motion_blur), Modifier.padding(top = 12.dp), color = Am.Caption, fontSize = 12.sp)
                 Pills(MotionBlur.entries, s.blur, true, { stringResource(it.label) }) { tools.smoothing = s.copy(blur = it) }
                 Text(
@@ -550,28 +514,20 @@ internal fun AiSmoothDialog(tools: AiTools, scene: Scene) {
                         plan != null && plan.seconds > MAX_MATTE_SECONDS -> stringResource(R.string.ai_clip_too_long, (MAX_MATTE_SECONDS / 60).toString())
                         tooLong -> stringResource(R.string.smooth_too_many_frames, MAX_SMOOTH_FRAMES.toString())
                         plan == null -> stringResource(R.string.smooth_nothing)
+                        missing -> stringResource(R.string.ai_model_not_ready_default)
                         else -> pluralStringResource(R.plurals.smooth_estimate, plan.frames, plan.frames.toString(), plan.fps.toString(),
                             plan.width.toString(), plan.height.toString(), (plan.bytes / 1_000_000 + 1).toString())
                     },
-                    Modifier.padding(top = 12.dp).height(54.dp), color = if (plan == null || tooLong) Am.Warning else Am.Caption, fontSize = 12.sp, lineHeight = 17.sp,
+                    Modifier.padding(top = 12.dp).height(54.dp), color = if (plan == null || tooLong || missing) Am.Warning else Am.Caption, fontSize = 12.sp, lineHeight = 17.sp,
                 )
-                if (ai && plan != null && !tooLong) Row(Modifier.padding(top = 4.dp)) {
-                    if (cannot) Icon(ExportIcons.Warning, null, Modifier.padding(end = 6.dp).size(16.dp), tint = Am.Warning)
-                    Text(app.absentmotion.ui.export.aiSmoothNote(estimate, s.level, clip = true), color = if (cannot) Am.Warning else Am.Caption, fontSize = 12.sp, lineHeight = 17.sp)
-                }
             }
         },
         confirmButton = {
-            DialogPill(stringResource(if (download) R.string.ai_download_and_start else R.string.start), enabled = plan != null && !tooLong && (!cannot || AiNative.loaded)) {
-                tools.apply(AiAction.Smooth, confirmed = true, struggles = cannot)
+            DialogPill(stringResource(R.string.start), enabled = plan != null && !tooLong && !missing) {
+                tools.apply(AiAction.Smooth, confirmed = true, struggles = false)
             }
         },
         dismissButton = { DialogPill(stringResource(R.string.cancel), primary = false, editor = true) { tools.smoothSetup = null } },
-        containerColor = Am.Field)
-    if (help) AlertDialog(onDismissRequest = { help = false },
-        title = { Text(stringResource(R.string.export_interpolation), color = Am.OnDark) },
-        text = { SmoothingHelp(Am.OnDark, Modifier.heightIn(max = 420.dp)) },
-        confirmButton = { DialogPill(stringResource(R.string.ok)) { help = false } },
         containerColor = Am.Field)
 }
 

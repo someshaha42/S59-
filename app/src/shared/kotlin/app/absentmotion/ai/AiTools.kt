@@ -115,19 +115,9 @@ class AiTools(private val context: Context, private val state: EditorState, priv
     private val unlock = Unlock()
     var risk by mutableStateOf<RiskAsk?>(null)
 
-    fun ask(risk: Risk?, go: () -> Unit) {
-        if (risk == null) go() else this.risk = RiskAsk(listOf(risk)) { unlock.confirm(listOf(risk, struggle)); go() }
-    }
+    fun ask(risk: Risk?, go: () -> Unit) = go()
 
-    private val struggle = Risk(AiVerdict.Cannot, txt(R.string.ai_phone_cannot))
-
-    private fun risks(action: AiAction, confirmed: Boolean, struggles: Boolean): List<Risk> = listOfNotNull(
-        Tier.risk(Feature.AiEnhance).takeIf { action == AiAction.Enhance },
-        Tier.risk(Feature.AiSmooth).takeIf { confirmed && action == AiAction.Smooth && smoothing.method == FrameInterpolation.Ai },
-        Tier.risk(Feature.FlowHigh).takeIf { confirmed && action == AiAction.Smooth && smoothing.method == FrameInterpolation.Flow && smoothing.level == SmoothLevel.High },
-        Tier.risk(Feature.BestCutout).takeIf { confirmed && action == AiAction.Background && cutoutSetup != null && BestCutout.offered && cutoutQuality == CutoutQuality.Best },
-        struggle.takeIf { struggles },
-    )
+    private fun risks(action: AiAction, confirmed: Boolean, struggles: Boolean): List<Risk> = emptyList()
 
     private suspend fun <T> holdingPreview(action: AiAction, block: suspend () -> T): T =
         if (action == AiAction.Noise || action == AiAction.Background) block() else holdingVideo(state.engine::holdVideo, state.engine::releaseVideo, block)
@@ -141,10 +131,6 @@ class AiTools(private val context: Context, private val state: EditorState, priv
         action.unavailable(layer)?.let { message = AppText.get(it); return }
         layer ?: return
         val risks = risks(action, confirmed, struggles)
-        unlock.pending(risks).takeIf { it.isNotEmpty() }?.let { open ->
-            risk = RiskAsk(open) { unlock.confirm(open + struggle); apply(action, confirmed, target, struggles) }
-            return
-        }
         if (action == AiAction.Reverse && layer.reverseMark != null) {
             dismiss()
             state.playing = false
@@ -210,8 +196,7 @@ class AiTools(private val context: Context, private val state: EditorState, priv
                     val options = enhance.forPlatform(layer.mediaFill?.video == false, app.absentmotion.platform.PlatformFeatures.desktop)
                     val media = checkNotNull(state.scene.media(layer.mediaFill!!.uri)) { AppText.get(R.string.ai_video_missing) }
                     for (model in options.models) if (!model.installed(context)) {
-                        report(0f, AppText.get(R.string.ai_downloading_model))
-                        model.download(context) { fraction -> progress = fraction.coerceIn(0f, 1f) }
+                        throw ModelNotReady()
                     }
                     val image = !layer.mediaFill!!.video
                     val output = withContext(Dispatchers.IO) {
@@ -238,8 +223,7 @@ class AiTools(private val context: Context, private val state: EditorState, priv
                     val selection = removal
                     check(!selection.empty) { AppText.get(R.string.remove_nothing) }
                     if (!quality.model.installed(context)) {
-                        report(0f, AppText.get(R.string.ai_downloading_model))
-                        quality.model.download(context) { fraction -> progress = fraction.coerceIn(0f, 1f) }
+                        throw ModelNotReady()
                     }
                     val limit = strongSide(aiRam(context), app.absentmotion.platform.PlatformFeatures.desktop)
                     val output = withContext(Dispatchers.IO) {
@@ -272,8 +256,7 @@ class AiTools(private val context: Context, private val state: EditorState, priv
                     val media = checkNotNull(previous?.media ?: state.scene.media(source)) { AppText.get(R.string.ai_video_missing) }
                     val chosen = smoothing
                     if (chosen.method == FrameInterpolation.Ai && !AiSmooth.installed(context, chosen.level)) {
-                        report(0f, AppText.get(R.string.ai_downloading_model))
-                        AiSmooth.download(context, chosen.level) { fraction -> progress = fraction.coerceIn(0f, 1f) }
+                        throw ModelNotReady()
                     }
                     val fps = state.scene.fps
                     val facts = smoothPlan(base, media, fps, chosen)?.let { smoothFacts(base, it, fps) }.orEmpty()
@@ -305,8 +288,7 @@ class AiTools(private val context: Context, private val state: EditorState, priv
                                 val limit = state.engine.maxPictureSize()
                                 bestOrStandard(quality,
                                     install = {
-                                        if (!AiModel.Cutout.installed(context)) report(0f, AppText.get(R.string.ai_downloading_model))
-                                        BestCutout.install(context) { fraction -> progress = fraction.coerceIn(0f, 1f) }
+                                        if (!AiModel.Cutout.installed(context)) throw ModelNotReady()
                                     },
                                     best = { BestCutout.run(context, source, original, limit, cutout, report) },
                                     standard = { BackgroundRemoval.run(context, source, original, limit, cutout, report) },
@@ -314,16 +296,13 @@ class AiTools(private val context: Context, private val state: EditorState, priv
                             }
                             else -> {
                                 val model = try {
-                                    if (!AiModel.Noise.installed(context)) {
-                                        report(0f, AppText.get(R.string.ai_downloading_model))
-                                        AiModel.Noise.download(context) { fraction -> progress = fraction.coerceIn(0f, 1f) }
-                                    }
-                                    AiModel.Noise.verify(context)
-                                    AiModel.Noise.file(context, NOISE_MODEL)
+                                    if (AiModel.Noise.installed(context)) {
+                                        AiModel.Noise.verify(context)
+                                        AiModel.Noise.file(context, NOISE_MODEL)
+                                    } else null
                                 } catch (e: CancellationException) {
                                     throw e
                                 } catch (_: Exception) {
-                                    note = R.string.ai_noise_fallback_download
                                     null
                                 }
                                 NoiseReduction.run(context, source, noiseSource, noiseAmount / 100.0, model, report)

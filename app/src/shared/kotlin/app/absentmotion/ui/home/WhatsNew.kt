@@ -329,83 +329,33 @@ object WhatsNewNotes {
 
     fun key(versionName: String): String? = Version.find(versionName.trim())?.value
 
-    fun pending(context: Context, settings: AppSettings): WhatsNew? {
-        val key = key(versionName(context)) ?: return null
-        if (settings.whatsNewSeen == key) return null
-        if (settings.onboarding < ONBOARDING_DONE) {
-            settings.whatsNewSeen = key
-            return null
-        }
-        val name = notesFor(key, settings.whatsNewSeen) { exists(context, it) }
-        if (name == null) {
-            settings.whatsNewSeen = key
-            return null
-        }
-        return read(context, name)
-    }
+    fun pending(context: Context, settings: AppSettings): WhatsNew? = null
 
-    fun currentName(context: Context): String? = key(versionName(context))?.let { key -> notesFor(key, null) { exists(context, it) } }
+    fun currentName(context: Context): String? = null
 
-    fun current(context: Context): WhatsNew? = currentName(context)?.let { read(context, it) }
+    fun current(context: Context): WhatsNew? = null
 
-    fun unseen(context: Context, settings: AppSettings): Boolean = key(versionName(context)).let { it != null && it != settings.whatsNewSeen }
+    fun unseen(context: Context, settings: AppSettings): Boolean = false
 
-    private fun exists(context: Context, name: String) = runCatching { context.assets.open("whats-new/$name.md").close() }.isSuccess
+    fun notesFor(key: String, seen: String?, exists: (String) -> Boolean): String? = null
 
-    private fun read(context: Context, name: String): WhatsNew? {
-        val text = runCatching { context.assets.open("whats-new/$name.md").bufferedReader().use { it.readText() } }.getOrNull() ?: return null
-        return WhatsNew.parse(text).takeIf { it.sections.isNotEmpty() }
-    }
-
-    fun notesFor(key: String, seen: String?, exists: (String) -> Boolean): String? {
-        if (exists(key)) return key
-        val release = key.substringBeforeLast('.') + ".0"
-        return release.takeIf { it != key && seen?.substringBeforeLast('.') != release.substringBeforeLast('.') && exists(it) }
-    }
-
-    fun seen(context: Context, settings: AppSettings) {
-        key(versionName(context))?.let { settings.whatsNewSeen = it }
-    }
+    fun seen(context: Context, settings: AppSettings) {}
 }
 
 @Composable
 fun CurrentWhatsNew(settings: AppSettings, onClose: () -> Unit) {
-    val context = LocalContext.current
-    val notes = remember { WhatsNewNotes.current(context) }
-    LaunchedEffect(notes) { if (notes == null) onClose() else WhatsNewNotes.seen(context, settings) }
-    if (notes != null) WhatsNewDialog(notes, onClose)
+    LaunchedEffect(Unit) { onClose() }
 }
 
 @Composable
-internal fun ChangelogButton(settings: AppSettings, modifier: Modifier = Modifier) {
-    val context = LocalContext.current
-    if (remember { WhatsNewNotes.currentName(context) } == null) return
-    var open by remember { mutableStateOf(false) }
-    Box(modifier.size(50.dp).clickable(role = Role.Button) { open = true }, Alignment.Center) {
-        ChangelogIcon(WhatsNewNotes.unseen(context, settings))
-        HoldName(stringResource(R.string.update_changelog))
-    }
-    if (open) CurrentWhatsNew(settings) { open = false }
-}
+internal fun ChangelogButton(settings: AppSettings, modifier: Modifier = Modifier) {}
 
 @Composable
-internal fun ChangelogIcon(dot: Boolean) {
-    Box(Modifier.size(24.dp)) {
-        Icon(HomeIcons.Notes, stringResource(R.string.update_changelog), Modifier.fillMaxSize(), tint = Am.Navy)
-        if (dot) Box(Modifier.align(Alignment.TopEnd).offset(x = 2.dp, y = (-1).dp).size(8.dp).clip(CircleShape).background(Am.HomeAccent))
-    }
-}
+internal fun ChangelogIcon(dot: Boolean) {}
 
 @Composable
 fun WhatsNewDialog(notes: WhatsNew, onClose: () -> Unit) {
-    val wide = adaptiveWindowIsWide()
-    Dialog(onClose, DialogProperties(usePlatformDefaultWidth = false)) {
-        if (wide) AdaptiveWindow(1000.dp, 720.dp) {
-            WhatsNewCard(notes, stringResource(R.string.action_continue), { null }, onClose)
-        } else Box(Modifier.fillMaxSize().padding(horizontal = 16.dp, vertical = 24.dp), Alignment.Center) {
-            WhatsNewCard(notes, stringResource(R.string.action_continue), { null }, onClose)
-        }
-    }
+    LaunchedEffect(Unit) { onClose() }
 }
 
 @Composable

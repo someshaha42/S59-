@@ -25,10 +25,8 @@ import java.io.IOException
 import java.nio.file.FileAlreadyExistsException
 import java.nio.file.Files
 import app.absentmotion.platform.PlatformFeatures
-import java.net.URL
 import java.security.MessageDigest
 import java.util.concurrent.ConcurrentHashMap
-import javax.net.ssl.HttpsURLConnection
 
 class FontLibrary(context: Context) {
     companion object {
@@ -103,13 +101,7 @@ class FontLibrary(context: Context) {
         FontName("googlefonts", app.absentmotion.platform.systemFontFamily(files.first())
             ?: files.first().nameWithoutExtension.substringBefore('-').replace(Regex("(?<=[a-z])(?=[A-Z])"), " "))
     }.filterNot { it.family.startsWith(".") }.distinctBy { familyKey(it.family) }.sortedWith(compareBy({ it.family.startsWith("Noto") }, { it.family.lowercase() }))
-    private val googleList = File(this.context.cacheDir, "google-fonts.json")
-    private var googleListFailed = 0L
-    suspend fun googleFonts(): List<GoogleFamily> = withContext(Dispatchers.IO) {
-        if (System.currentTimeMillis() - googleListFailed < 60_000) return@withContext emptyList()
-        GoogleFonts.load(googleList, System.currentTimeMillis()) { request(GoogleFonts.URL) { it.reader().readText() } }
-            .also { if (it.isEmpty()) googleListFailed = System.currentTimeMillis() }
-    }
+    suspend fun googleFonts(): List<GoogleFamily> = emptyList()
     private val systemFamilies = ConcurrentHashMap<String, List<Font>>()
     private val collectionFaces: Map<File, List<Font>> by lazy {
         if (Build.VERSION.SDK_INT >= 29) android.graphics.fonts.SystemFonts.getAvailableFonts().filter { it.file != null }.groupBy { it.file!! } else emptyMap()
@@ -291,62 +283,9 @@ class FontLibrary(context: Context) {
     }
     private fun checkFont(file: File) = checkNotNull(Typeface.Builder(file).build()) { "Not a font." }
     suspend fun resolve(name: String, download: Boolean = false): File? = withContext(Dispatchers.IO) {
-        localFile(name)?.let { found ->
-            val now = System.currentTimeMillis()
-            if (found.parentFile == cache && now - found.lastModified() > 86_400_000L) found.setLastModified(now)
-            return@withContext found
-        }
-        val font = FontName.parse(name)
-        if (!download || font.source != "googlefonts") return@withContext null
-        val now = System.currentTimeMillis()
-        if (failed.size > 64) failed.entries.removeIf { now - it.value >= 60_000 }
-        downloadLocks.getOrPut(name) { Mutex() }.withLock {
-            localFile(name)?.let { return@withLock it }
-            if (System.currentTimeMillis() - (failed[name] ?: 0L) < 60_000) return@withLock null
-            runCatching {
-                val css = styleCss(font) ?: renderFile(name)?.let { return@withLock it }
-                    ?: googleFonts().firstOrNull { GoogleFonts.key(it.family) == GoogleFonts.key(font.family) }?.nearest(font.weight, font.italic)?.takeIf { it != font }?.let(::styleCss)
-                    ?: error(AppText.get(R.string.font_err_unavailable))
-                val fontUrl = Regex("url\\((https://fonts\\.gstatic\\.com/[^)]+)\\)").find(css)?.groupValues?.get(1) ?: error(AppText.get(R.string.font_err_unavailable))
-                val temporary = File.createTempFile("download-", ".font", cache)
-                try {
-                    request(fontUrl) { input -> temporary.outputStream().use { copyLimited(input, it) } }
-                    checkFont(temporary)
-                    val destination = cachedFile(name)
-                    check(temporary.renameTo(destination))
-                    fontRevision.update { it + 1 }
-                    pruneGoogleCache(destination)
-                    destination
-                } finally { temporary.delete() }
-            }.onSuccess { failed.remove(name) }.getOrElse { if (it is app.absentmotion.platform.MobileDataRefused) mobileRefused = true; failed[name] = System.currentTimeMillis(); null }
-        }
+        localFile(name)
     }
-    @Volatile private var mobileRefused = false
-    private fun pruneGoogleCache(current: File, keep: Int = 256) {
-        val files = cache.listFiles() ?: return
-        if (files.size <= keep + 16) return
-        files.sortedBy { it.lastModified() }.dropLast(keep).forEach { if (it != current) runCatching { it.delete() } }
-    }
-    private fun styleCss(font: FontName): String? = runCatching {
-        request("https://fonts.googleapis.com/css2?family=${Uri.encode(font.family)}:ital,wght@${if (font.italic) 1 else 0},${font.weight}") { it.reader().readText() }
-    }.getOrElse { if (it is app.absentmotion.platform.MobileDataRefused) throw it else null }
-    suspend fun fetchMissing(scene: Scene, again: (suspend () -> Boolean)? = null): List<String> {
-        val missing = scene.fontNames().filter { FontName.parse(it).source == "googlefonts" && resolve(it, download = true) == null }
-        if (missing.isEmpty() || again?.invoke() != true) return missing
-        missing.forEach { failed.remove(it) }
-        return missing.filter { resolve(it, download = true) == null }
-    }
-    private fun <T> request(url: String, read: (java.io.InputStream) -> T): T {
-        val target = URL(url)
-        require(target.protocol == "https" && target.host in listOf("fonts.googleapis.com", "fonts.gstatic.com", "fonts.google.com"))
-        app.absentmotion.platform.MobileData.check(quiet = mobileRefused)
-        val connection = target.openConnection() as HttpsURLConnection
-        connection.instanceFollowRedirects = false
-        connection.connectTimeout = 10000
-        connection.readTimeout = 10000
-        connection.setRequestProperty("User-Agent", "AbsentMotion/1.0")
-        return try { check(connection.responseCode == 200); connection.inputStream.use(read) } finally { connection.disconnect() }
-    }
+    suspend fun fetchMissing(scene: Scene, again: (suspend () -> Boolean)? = null): List<String> = emptyList()
     private fun copyLimited(input: java.io.InputStream, output: java.io.OutputStream, limit: Int = MAX_FONT_BYTES) {
         val bytes = ByteArray(8192)
         var total = 0

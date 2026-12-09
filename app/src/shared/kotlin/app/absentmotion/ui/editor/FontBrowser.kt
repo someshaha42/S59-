@@ -59,7 +59,6 @@ internal fun FontBrowser(library: FontLibrary, onSelect: (String) -> Unit, onClo
     val context = LocalContext.current
     val searchFocus = remember { FocusRequester() }
     val keyboard = LocalSoftwareKeyboardController.current
-    val links = androidx.compose.ui.platform.LocalUriHandler.current
     var drawer by remember { mutableStateOf(false) }
     var search by remember { mutableStateOf<String?>(null) }
     var categories by remember { mutableStateOf(library.browserCategories) }
@@ -69,14 +68,10 @@ internal fun FontBrowser(library: FontLibrary, onSelect: (String) -> Unit, onClo
     var loading by remember { mutableStateOf(false) }
     var deleting by remember { mutableStateOf<FontEntry?>(null) }
     var revision by remember { mutableIntStateOf(0) }
-    val downloads by library.revision.collectAsState()
     var error by remember { mutableStateOf<FontError?>(null) }
     val scope = rememberCoroutineScope()
     var source by remember { mutableStateOf(FontSource.All) }
-    var google by remember { mutableStateOf(emptyList<GoogleFamily>()) }
-    var downloading by remember { mutableStateOf<String?>(null) }
-    val searching = !search.isNullOrBlank()
-    LaunchedEffect(searching) { if (searching && google.isEmpty()) google = (googleList ?: library::googleFonts)() }
+    val google = emptyList<GoogleFamily>()
     val device by produceState(emptyList<FontName>(), deviceList) { value = deviceList ?: withContext(Dispatchers.IO) { library.deviceFonts() } }
     LaunchedEffect(search != null) { if (search != null) { searchFocus.requestFocus(); keyboard?.show() } else keyboard?.hide() }
     val importer = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
@@ -95,7 +90,7 @@ internal fun FontBrowser(library: FontLibrary, onSelect: (String) -> Unit, onClo
     val choose = { name: String ->
         if (!loading) scope.launch {
             loading = true
-            val file = library.resolve(name, download = true)
+            val file = library.resolve(name, download = false)
             loading = false
             if (file != null || FontName.parse(name).source != "googlefonts") onSelect(name)
             else error = FontError(R.string.font_load_failed_title, R.string.font_load_failed_body)
@@ -124,16 +119,6 @@ internal fun FontBrowser(library: FontLibrary, onSelect: (String) -> Unit, onClo
             google.filter { realCategories.isEmpty() || it.category in realCategories }, search.orEmpty(), source)
     }
     val entries = results.local
-    val familyChosen = { family: GoogleFamily ->
-        if (downloading == null) scope.launch {
-            val name = family.regular.xml
-            downloading = family.family
-            val file = library.resolve(name, download = true)
-            downloading = null
-            if (file != null) onSelect(name) else error = FontError(R.string.font_load_failed_title, R.string.font_load_failed_body)
-        }
-        Unit
-    }
     val rtl = androidx.compose.ui.platform.LocalLayoutDirection.current == androidx.compose.ui.unit.LayoutDirection.Rtl
     Box(Modifier.fillMaxSize().background(BrowserBg).swipeOpens(!drawer && !loading, rtl, anywhere = true) { drawer = true }) {
         Column(Modifier.fillMaxSize()) {
@@ -148,7 +133,7 @@ internal fun FontBrowser(library: FontLibrary, onSelect: (String) -> Unit, onClo
                 }
             }
             if (search != null) Row(Modifier.fillMaxWidth().height(44.dp).horizontalScroll(rememberScrollState()).padding(horizontal = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                FontSource.entries.forEach { option ->
+                FontSource.entries.filter { it != FontSource.Google }.forEach { option ->
                     Box(Modifier.defaultMinSize(minHeight = 32.dp).clip(RoundedCornerShape(16.dp)).background(if (option == source) Am.Accent else Am.Field).clickable { source = option }.padding(horizontal = 14.dp, vertical = 6.dp), Alignment.Center) {
                         Text(stringResource(SourceLabels.getValue(option)), color = if (option == source) Am.OnAccent else Am.OnDark, fontSize = 13.sp, maxLines = 1)
                     }
@@ -156,45 +141,13 @@ internal fun FontBrowser(library: FontLibrary, onSelect: (String) -> Unit, onClo
             }
             LazyVerticalGrid(if (app.absentmotion.ui.adaptive.LocalAdaptiveSpace.current?.wide == true) GridCells.Adaptive(180.dp) else GridCells.Fixed(2), Modifier.weight(1f)) {
                 items(entries, key = { it.name.xml }) { entry ->
-                    val needsDownload by produceState(false, entry.name.xml, downloads) {
-                        value = !entry.bundled && entry.category != 100 && withContext(Dispatchers.IO) { library.localFile(entry.name.xml) == null }
-                    }
                     Box(Modifier.fillMaxWidth().height(100.dp).border(.5.dp, BrowserLine).rightClick { if (entry.name.source == "imported") deleting = entry }.combinedClickable(onLongClick = { if (entry.name.source == "imported") deleting = entry }) { choose(entry.name.xml) }) {
                         FontPreview(library, entry.name.xml, "Abcdefg", Modifier.align(Alignment.TopCenter).padding(top = 13.dp, start = 10.dp, end = 10.dp).fillMaxWidth().height(46.dp))
                         Text(entry.name.label, Modifier.align(Alignment.BottomCenter).padding(start = 10.dp, end = 25.dp, bottom = 13.dp),
                             color = Am.OnDark, fontSize = 12.sp, maxLines = 2, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
                         if (entry.category == 100) Icon(TextIcons.Import, stringResource(R.string.font_imported), Modifier.padding(8.dp).size(13.dp), tint = Am.OnDark.copy(alpha = .38f))
-                        if (needsDownload) Icon(TextIcons.Cloud, stringResource(R.string.font_downloads_when_chosen), Modifier.align(Alignment.TopEnd).padding(8.dp).size(15.dp), tint = Am.OnDark.copy(alpha = .38f))
                         FavouriteStar(entry.name.xml in favourites, { library.favourite(entry.name.xml); revision++ }, stringResource(R.string.font_favorite), Modifier.align(Alignment.BottomEnd).size(34.dp),
                             starSize = 20.dp, offTint = Am.OnDark.copy(alpha = .38f), holdName = entry.category != 100)
-                    }
-                }
-                if (results.google.isNotEmpty() && source == FontSource.All) item(key = "google-divider", span = { GridItemSpan(maxLineSpan) }) {
-                    Row(Modifier.fillMaxWidth().height(40.dp).padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-                        HorizontalDivider(Modifier.weight(1f), thickness = 1.dp, color = Am.Caption.copy(alpha = .4f))
-                        Text(stringResource(R.string.font_source_google), Modifier.padding(horizontal = 10.dp), color = Am.Caption, fontSize = 12.sp, maxLines = 1)
-                        HorizontalDivider(Modifier.weight(1f), thickness = 1.dp, color = Am.Caption.copy(alpha = .4f))
-                    }
-                }
-                items(results.google, key = { "google:" + it.family }, span = { GridItemSpan(maxLineSpan) }) { family ->
-                    Row(Modifier.fillMaxWidth().heightIn(min = 56.dp).border(.5.dp, BrowserLine).clickable { familyChosen(family) }.padding(start = 14.dp, end = 8.dp, top = 6.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Column(Modifier.weight(1f)) {
-                            Text(family.family, color = Am.OnDark, fontSize = 15.sp, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, style = TextStyle().withUiFont())
-                            CategoryLabels[family.category]?.let { Text(stringResource(it), color = Am.Caption, fontSize = 11.sp, maxLines = 1) }
-                        }
-                        Box(Modifier.size(34.dp), Alignment.Center) {
-                            if (downloading == family.family) CircularProgressIndicator(Modifier.size(18.dp), color = Am.Gold, strokeWidth = 2.dp)
-                            else Icon(app.absentmotion.ui.home.HomeIcons.Download, stringResource(R.string.font_downloads_when_chosen), Modifier.size(18.dp), tint = Am.OnDark.copy(alpha = .38f))
-                        }
-                    }
-                }
-                if (source == FontSource.Google && !searching) item(key = "google-hint", span = { GridItemSpan(maxLineSpan) }) {
-                    Text(stringResource(R.string.font_google_hint), Modifier.fillMaxWidth().padding(16.dp), color = Am.Caption, fontSize = 13.sp, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
-                }
-                item(key = "dafont", span = { GridItemSpan(maxLineSpan) }) {
-                    Column(Modifier.fillMaxWidth().clickable { runCatching { links.openUri(daFontUrl(search)) } }.padding(horizontal = 16.dp, vertical = 12.dp)) {
-                        Text(stringResource(R.string.dafont_find), color = Am.Gold, fontSize = 15.sp)
-                        Text(stringResource(R.string.dafont_hint), Modifier.padding(top = 4.dp), color = Am.Caption, fontSize = 12.sp)
                     }
                 }
             }
@@ -301,10 +254,9 @@ internal fun FontIconButton(icon: androidx.compose.ui.graphics.vector.ImageVecto
 }
 
 @Composable
-internal fun rememberFontFamily(library: FontLibrary, name: String, download: Boolean = true): FontFamily? {
+internal fun rememberFontFamily(library: FontLibrary, name: String, download: Boolean = false): FontFamily? {
     val downloads by library.revision.collectAsState()
     return produceState(library.cachedTypeface(name)?.let { FontFamily(it) }, name, downloads) {
-        if (download) library.resolve(name)
         value = withContext(Dispatchers.IO) { if (library.renderFile(name) != null) app.absentmotion.platform.fontFamily(library, name) else null }
     }.value
 }

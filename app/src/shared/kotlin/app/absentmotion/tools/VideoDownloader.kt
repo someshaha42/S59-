@@ -36,8 +36,6 @@ import java.io.File
 import java.io.FileDescriptor
 import java.io.IOException
 import java.io.InputStream
-import java.net.HttpURLConnection
-import java.net.URL
 import java.nio.ByteBuffer
 import java.util.zip.GZIPInputStream
 import java.text.SimpleDateFormat
@@ -52,8 +50,8 @@ class SavedMedia(val uri: Uri, val mime: String, val name: String) {
     val video get() = mime.startsWith("video/")
 }
 
-internal const val PYTHON_RELEASE = "https://www.python.org/ftp/python/3.14.10/"
-internal const val YT_DLP_RELEASES = "https://github.com/yt-dlp/yt-dlp/releases"
+internal const val PYTHON_RELEASE = ""
+internal const val YT_DLP_RELEASES = ""
 private const val PYTHON_LIB = "libpython3.14.so"
 private const val STDLIB = "lib/python3.14"
 private const val TAG = "AMDownloader"
@@ -63,7 +61,7 @@ private val SystemCertificates = listOf("/apex/com.android.conscrypt/cacerts", "
 
 object VideoDownloader : VideoFetcher {
     private val python = ModelFile(
-        "python-3.14.10-aarch64-linux-android.tar.gz", PYTHON_RELEASE + "python-3.14.10-aarch64-linux-android.tar.gz",
+        "python-3.14.10-aarch64-linux-android.tar.gz", "",
         23_027_305, "423c80b957330cf0ebb92b9b20f2294c292144a441bdb0ceb8c69d14928e569b",
     )
     private val lock = Mutex()
@@ -72,9 +70,9 @@ object VideoDownloader : VideoFetcher {
     @Volatile private var running = false
     @Volatile private var restartNeeded = false
 
-    override val downloadBytes: Long get() = python.bytes + ENGINE_ESTIMATE
+    override val downloadBytes: Long get() = 0L
 
-    override val available: Boolean get() = Process.is64Bit() && Build.SUPPORTED_64_BIT_ABIS.firstOrNull() == "arm64-v8a"
+    override val available: Boolean get() = false
 
     private fun folder(context: Context) = File(context.filesDir, "downloader")
     private fun home(context: Context) = File(folder(context), "python")
@@ -82,8 +80,7 @@ object VideoDownloader : VideoFetcher {
     private fun nextEngine(context: Context) = File(folder(context), "yt-dlp.next")
     private fun prefs(context: Context) = context.getSharedPreferences("downloader", Context.MODE_PRIVATE)
 
-    override fun installed(context: Context): Boolean =
-        File(home(context), ".ok").let { it.isFile && it.readText() == python.sha256 } && engine(context).isFile
+    override fun installed(context: Context): Boolean = false
 
     override fun storedBytes(context: Context): Long = folder(context).walk().filter { it.isFile }.sumOf { it.length() }
 
@@ -94,74 +91,16 @@ object VideoDownloader : VideoFetcher {
         changes.value += 1
     }
 
-    override suspend fun install(context: Context, progress: (Float) -> Unit): Unit = withContext(Dispatchers.IO) {
-        app.absentmotion.platform.MobileData.check()
-        val dir = folder(context)
-        check(dir.isDirectory || dir.mkdirs()) { context.getString(R.string.downloader_engine_failed) }
-        val home = home(context)
-        if (!File(home, ".ok").let { it.isFile && it.readText() == python.sha256 }) {
-            val archive = File(dir, python.name)
-            try {
-                if (archive.length() != python.bytes || archive.inputStream().use(CaptionModel::sha256) != python.sha256) {
-                    archive.delete()
-                    fetch(python, archive, { ensureActive() }) { progress(it * 0.85f) }
-                }
-            } catch (e: IOException) {
-                throw DownloadProblem(R.string.downloader_engine_failed, e.toString())
-            }
-            ensureActive()
-            unpackPython(archive, home)
-            archive.delete()
-        }
-        progress(0.88f)
-        if (!engine(context).isFile) {
-            val (tag, sha) = latestEngine()
-            downloadEngine(tag, sha, engine(context)) { progress(0.88f + it * 0.12f) }
-            prefs(context).edit().putString("engine", tag).putLong("checked", System.currentTimeMillis()).apply()
-        }
-        progress(1f)
+    override suspend fun install(context: Context, progress: (Float) -> Unit): Unit {
+        throw DownloadProblem(R.string.downloader_error_network, "Offline")
     }
 
-    override suspend fun updateIfDue(context: Context): Unit = withContext(Dispatchers.IO) {
-        if (!installed(context)) return@withContext
-        val prefs = prefs(context)
-        val now = System.currentTimeMillis()
-        if (now - prefs.getLong("checked", 0L) in 0 until DAY_MS) return@withContext
-        try {
-            app.absentmotion.platform.MobileData.check(quiet = true)
-            val (tag, sha) = latestEngine()
-            prefs.edit().putLong("checked", now).apply()
-            if (tag == prefs.getString("engine", null) || tag == prefs.getString("pending", null) || tag == prefs.getString("bad", null)) return@withContext
-            downloadEngine(tag, sha, nextEngine(context)) {}
-            prefs.edit().putString("pending", tag).apply()
-            Log.i(TAG, "engine $tag is ready for the next start")
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: Exception) {
-            Log.w(TAG, "engine update check failed", e)
-        }
-    }
+    override suspend fun updateIfDue(context: Context): Unit = Unit
 
-    private fun latestEngine(): Pair<String, String> = latestRelease("yt-dlp")
+    private fun latestEngine(): Pair<String, String> = throw DownloadProblem(R.string.downloader_error_network, "Offline")
 
     private suspend fun downloadEngine(tag: String, sha: String, target: File, progress: (Float) -> Unit) {
-        val job = currentCoroutineContext().job
-        val connection = URL("$YT_DLP_RELEASES/download/$tag/yt-dlp").openConnection() as HttpURLConnection
-        try {
-            connection.connectTimeout = 15_000
-            connection.readTimeout = 30_000
-            connection.setRequestProperty("User-Agent", "AbsentMotion")
-            if (connection.responseCode != HttpURLConnection.HTTP_OK) throw DownloadProblem(R.string.downloader_engine_failed, "HTTP ${connection.responseCode}")
-            val size = connection.contentLengthLong
-            if (size !in 1..(64L shl 20)) throw DownloadProblem(R.string.downloader_engine_failed, "size $size")
-            connection.inputStream.use {
-                CaptionModel.receive(it, File(target.path + ".part"), target, size, sha, { job.ensureActive() }, progress, wrong = R.string.downloader_engine_failed)
-            }
-        } catch (e: IOException) {
-            throw DownloadProblem(R.string.downloader_engine_failed, e.toString())
-        } finally {
-            connection.disconnect()
-        }
+        throw DownloadProblem(R.string.downloader_error_network, "Offline")
     }
 
     private fun unpackPython(archive: File, home: File) {
@@ -294,36 +233,13 @@ object VideoDownloader : VideoFetcher {
         }
     }
 
-    override suspend fun warmUp(context: Context): Unit = lock.withLock {
-        withContext(Dispatchers.IO) { if (installed(context)) runCatching { start(context) }.onFailure { Log.w(TAG, "the downloader did not start", it) } }
-    }
+    override suspend fun warmUp(context: Context): Unit = Unit
 
     override suspend fun check(context: Context, url: String): LinkInfo {
-        val data = python(context, JSONObject().put("op", "check").put("url", url))
-        return parseLinkInfo(data.toString())
+        throw DownloadProblem(R.string.downloader_error_network, "Offline")
     }
 
-    override suspend fun thumbnail(urls: List<String>): ImageBitmap? = withContext(Dispatchers.IO) { urls.asSequence().take(4).firstNotNullOfOrNull { thumbnail(it, 192) } }
-
-    private fun thumbnail(url: String, side: Int): ImageBitmap? =
-        runCatching {
-            app.absentmotion.platform.MobileData.check()
-            val connection = URL(url).openConnection() as HttpURLConnection
-            try {
-                connection.connectTimeout = 10_000
-                connection.readTimeout = 10_000
-                connection.setRequestProperty("User-Agent", "Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0 Mobile Safari/537.36")
-                if (connection.responseCode != HttpURLConnection.HTTP_OK) return@runCatching null
-                val bytes = connection.inputStream.use { it.readAtMost(8 shl 20) }
-                val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-                BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
-                var sample = 1
-                while (bounds.outWidth / (sample * 2) >= side && bounds.outHeight / (sample * 2) >= side) sample *= 2
-                BitmapFactory.decodeByteArray(bytes, 0, bytes.size, BitmapFactory.Options().apply { inSampleSize = sample })?.asImageBitmap()
-            } finally {
-                connection.disconnect()
-            }
-        }.getOrNull()
+    override suspend fun thumbnail(urls: List<String>): ImageBitmap? = null
 
     override val av1Hardware: Boolean by lazy {
         Build.VERSION.SDK_INT >= 31 && MediaCodecList(MediaCodecList.REGULAR_CODECS).codecInfos.any { info ->
@@ -332,37 +248,7 @@ object VideoDownloader : VideoFetcher {
     }
 
     override suspend fun download(context: Context, url: String, info: LinkInfo, mode: SaveMode, choice: Int, progress: (Float) -> Unit): List<SavedMedia> {
-        val work = File(context.cacheDir, "downloader-work")
-        work.deleteRecursively()
-        check(work.mkdirs()) { context.getString(R.string.downloader_error_unknown) }
-        try {
-            val saved = ArrayList<SavedMedia>()
-            val items = info.items
-            val share = 1f / items.size.coerceAtLeast(1)
-            val baseName = safeName(info.title)
-            for ((index, item) in items.withIndex()) {
-                val name = if (items.size > 1) "$baseName ${index + 1}" else safeName(item.title.ifBlank { info.title })
-                val start = index * share
-                if (picturesOnly(item)) {
-                    item.pictures.forEachIndexed { n, picture ->
-                        val part = share / item.pictures.size
-                        saved += savePicture(context, url, picture, File(work, "picture$index-$n"), if (item.pictures.size > 1) "$name ${n + 1}" else name) {
-                            progress(start + part * (n + it))
-                        }
-                    }
-                    continue
-                }
-                val itemMode = if (items.size > 1) SaveMode.Both else mode
-                val options = qualities(item, itemMode, av1Hardware)
-                val quality = (if (items.size > 1) options.getOrNull(defaultQuality(options, itemMode)) else options.getOrNull(choice))
-                    ?: if (items.size > 1) continue else throw DownloadProblem(R.string.downloader_error_novideo)
-                saved += saveItem(context, url, index, quality.plan, itemMode, work, name) { progress(start + share * it) }
-            }
-            if (saved.isEmpty()) throw DownloadProblem(R.string.downloader_error_novideo)
-            return saved
-        } finally {
-            work.deleteRecursively()
-        }
+        throw DownloadProblem(R.string.downloader_error_network, "Offline")
     }
 
     private suspend fun fetchFormat(context: Context, url: String, item: Int, format: RemoteFormat, target: File, progress: (Float) -> Unit): File {
@@ -553,37 +439,9 @@ internal fun pictureType(head: ByteArray): Pair<String, String> {
     }
 }
 
-internal fun latestRelease(asset: String): Pair<String, String> {
-    val connection = URL("$YT_DLP_RELEASES/latest").openConnection() as HttpURLConnection
-    val tag = try {
-        connection.instanceFollowRedirects = false
-        connection.connectTimeout = 15_000
-        connection.readTimeout = 15_000
-        connection.setRequestProperty("User-Agent", "AbsentMotion")
-        connection.responseCode
-        connection.getHeaderField("Location")?.substringAfterLast("/tag/", "")
-    } finally {
-        connection.disconnect()
-    }
-    if (tag == null || !tag.matches(Regex("[0-9][0-9.]{3,30}"))) throw DownloadProblem(R.string.downloader_engine_failed, "no release tag")
-    val sums = readSmall("$YT_DLP_RELEASES/download/$tag/SHA2-256SUMS")
-    val sha = sums.lineSequence().map { it.trim().split(Regex("\\s+")) }.firstOrNull { it.size == 2 && it[1].trimStart('*') == asset }?.get(0)
-    if (sha == null || !sha.matches(Regex("[0-9a-f]{64}"))) throw DownloadProblem(R.string.downloader_engine_failed, "no checksum")
-    return tag to sha
-}
+internal fun latestRelease(asset: String): Pair<String, String> = throw DownloadProblem(R.string.downloader_error_network, "Offline")
 
-internal fun readSmall(url: String): String {
-    val connection = URL(url).openConnection() as HttpURLConnection
-    try {
-        connection.connectTimeout = 15_000
-        connection.readTimeout = 15_000
-        connection.setRequestProperty("User-Agent", "AbsentMotion")
-        if (connection.responseCode != HttpURLConnection.HTTP_OK) throw DownloadProblem(R.string.downloader_engine_failed, "HTTP ${connection.responseCode}")
-        return connection.inputStream.use { String(it.readAtMost(1 shl 16), Charsets.UTF_8) }
-    } finally {
-        connection.disconnect()
-    }
-}
+internal fun readSmall(url: String): String = throw DownloadProblem(R.string.downloader_error_network, "Offline")
 
 internal fun safeName(title: String): String {
     val clean = title.replace(Regex("[\\\\/:*?\"<>|\\p{Cntrl}]"), " ").replace(Regex("\\s+"), " ").trim().trim('.')

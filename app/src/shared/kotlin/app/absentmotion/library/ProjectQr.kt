@@ -15,28 +15,7 @@ internal const val ProjectQrMaxSide = 2000
 private const val ProjectQrSmallSide = 320
 private val qrHints = mapOf(DecodeHintType.TRY_HARDER to true)
 
-internal fun projectQrLinks(pixels: IntArray, width: Int, height: Int): List<String> {
-    if (width <= 0 || height <= 0 || width.toLong() * height != pixels.size.toLong()) return emptyList()
-    val longest = maxOf(width, height)
-    val scanWidth = if (longest <= ProjectQrMaxSide) width else scaledSide(width, longest)
-    val scanHeight = if (longest <= ProjectQrMaxSide) height else scaledSide(height, longest)
-    val scan = if (longest <= ProjectQrMaxSide) pixels else scalePixels(pixels, width, height, scanWidth, scanHeight)
-    val texts = linkedSetOf<String>()
-    fun scanImage(argb: IntArray, w: Int, h: Int) {
-        val opaque = if (argb.any { it ushr 24 != 255 }) IntArray(argb.size) { onWhite(argb[it]) } else argb
-        val source = RGBLuminanceSource(w, h, opaque)
-        for (polarity in listOf(source, source.invert())) {
-            for (result in readQrCodes(polarity)) {
-                if (projectFileLink(result.text) != null) texts.add(result.text)
-            }
-        }
-    }
-    scanImage(scan, scanWidth, scanHeight)
-    if (longest <= ProjectQrSmallSide) {
-        scanImage(scalePixels(scan, scanWidth, scanHeight, scanWidth * 2, scanHeight * 2), scanWidth * 2, scanHeight * 2)
-    }
-    return texts.toList()
-}
+internal fun projectQrLinks(pixels: IntArray, width: Int, height: Int): List<String> = emptyList()
 
 private fun readQrCodes(source: LuminanceSource): Array<Result> {
     val bitmap = BinaryBitmap(HybridBinarizer(source))

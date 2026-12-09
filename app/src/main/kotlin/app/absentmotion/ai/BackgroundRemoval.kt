@@ -138,12 +138,7 @@ internal object BackgroundRemoval {
         if (checked && target.length() == MODEL_BYTES) return@withContext
         if (target.isFile && modelIntact(target)) { checked = true; return@withContext }
         target.delete()
-        try {
-            fetch(addon(MODEL_ASSET, MODEL_BYTES, MODEL_SHA256), target, { ensureActive() }, progress)
-        } catch (_: java.io.IOException) {
-            error(AppText.get(R.string.ai_model_download_failed))
-        }
-        checked = true
+        throw ModelNotReady()
     }
 
     private fun decode(context: Context, uri: Uri, limit: Int): Bitmap {

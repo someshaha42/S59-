@@ -268,11 +268,8 @@ private fun ToolsPage(state: EditorState, modifier: Modifier) {
 }
 
 internal fun EditorState.openTool(id: String, importLink: (() -> Unit)?) {
-    when (id) {
-        "importer" -> importLink?.invoke()
-        "send" -> { commitTyping(); endGesture(); toolOpen = 7 }
-        else -> toolOpen = app.absentmotion.ui.home.toolInfo(id).open
-    }
+    if (id == "downloader" || id == "importer" || id == "send") return
+    toolOpen = app.absentmotion.ui.home.toolInfo(id).open
 }
 
 @Composable

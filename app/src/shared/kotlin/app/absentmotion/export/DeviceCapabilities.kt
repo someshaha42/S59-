@@ -137,22 +137,11 @@ data class DeviceReport(
         if (all.isEmpty()) {
             return Support.Unsupported(txt(R.string.export_support_no_encoder, s.codec.label), alternative(s, width, height))
         }
-        val (encodeWidth, encodeHeight) = encodeSize(s, width, height)
-        val sized = all.filter { it.fitsExport(encodeWidth, encodeHeight) }
-        if (sized.isEmpty()) {
-            return Support.Unsupported(txt(R.string.export_support_cannot_encode, s.codec.label, "${width}x$height"), alternative(s, width, height), risky = true)
-        }
         if (hasAudio && encodersFor(s.audio.codec.mime).isEmpty()) {
             return Support.Unsupported(txt(R.string.export_support_no_encoder, s.audio.codec.label), withAac(s), sound = true)
         }
         if (hasAudio && !takes(s.audio)) {
             return Support.Unsupported(txt(R.string.export_support_audio_settings, s.audio.codec.label), audioFix(s), sound = true)
-        }
-        if (sized.none { it.hardware }) {
-            return Support.SlowSoftwareOnly(txt(R.string.export_support_software_only, s.codec.label))
-        }
-        if (sized.none { it.hardware && it.fitsExport(encodeWidth, encodeHeight, s.fps) }) {
-            return Support.SlowSoftwareOnly(txt(R.string.export_support_rated_below, s.codec.label, s.fps.toString(), "${width}x$height"))
         }
         return Support.Supported
     }
@@ -272,25 +261,17 @@ class DeviceCapabilities private constructor(context: Context) {
 
     suspend fun load(): DeviceReport? = lock.withLock {
         state.value?.let { return it }
-        val stored = withContext(Dispatchers.IO) { runCatching { prefs.getString("report", null)?.let { DeviceReport.fromJson(JSONObject(it)) } }.getOrNull() }
-        (stored?.takeIf { it.key == key } ?: listing.get()?.let { DeviceReport(key, it, sdk = Build.VERSION.SDK_INT).also(::store) })
+        listing.get()?.let { DeviceReport(key, it, sdk = Build.VERSION.SDK_INT) }
             ?.copy(turns = Tier.compatible)?.also { state.value = it }
     }
 
     suspend fun runCheckNow(engine: EngineThread?, progress: (Float) -> Unit = {}): DeviceReport {
         val encoders = listing.get() ?: state.value?.encoders ?: throw IllegalStateException("the encoder list is unavailable")
-        progress(0.3f)
-        val probe = engine?.let { probeWithin(ProbeLimitMs) { probe(it) { p -> progress(0.3f + 0.7f * p) } } }
         progress(1f)
-        return lock.withLock { DeviceReport(key, encoders, probe ?: state.value?.probe, Build.VERSION.SDK_INT, Tier.compatible).also { store(it); state.value = it } }
+        return lock.withLock { DeviceReport(key, encoders, null, Build.VERSION.SDK_INT, Tier.compatible).also { state.value = it } }
     }
 
-    suspend fun confirmSize(width: Int, height: Int) {
-        val open = state.value?.unconfirmed(width, height).orEmpty().filter { confirmed.add("${it.name} ${it.mime} ${width}x$height") }
-        if (open.isEmpty()) return
-        val found = finishedWithin(ListLimitMs, "am-encoder-size") { exactSizes(open, width, height) } ?: return
-        if (found.isNotEmpty()) lock.withLock { state.value?.let { state.value = it.withSizes(found) } }
-    }
+    suspend fun confirmSize(width: Int, height: Int) {}
 
     fun check(settings: ExportSettings, width: Int, height: Int, hasAudio: Boolean = true): Support =
         state.value?.check(settings, width, height, hasAudio)

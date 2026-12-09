@@ -8,45 +8,36 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.setValue
 import app.absentmotion.R
 import app.absentmotion.i18n.AppText
-import app.absentmotion.ui.home.HOME_PAGE
-import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.awaitCancellation
-import kotlinx.coroutines.coroutineScope
-import kotlinx.coroutines.ensureActive
-import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
 import java.io.IOException
-import java.net.HttpURLConnection
-import java.net.URL
 
 internal const val CUTOUT_PARAM_768 = "absent-cutout-768.param"
 internal const val CUTOUT_PARAM_1024 = "absent-cutout-1024.param"
 
 internal class ModelFile(val name: String, val url: String, val bytes: Long, val sha256: String, val wrong: Int = R.string.ai_model_download_wrong)
 
-internal const val MODEL_RELEASE = "$HOME_PAGE/releases/download/ai-models-1/"
-internal const val MODEL_RELEASE_2 = "$HOME_PAGE/releases/download/ai-models-2/"
-internal const val MODEL_RELEASE_3 = "$HOME_PAGE/releases/download/ai-models-3/"
-internal const val MODEL_RELEASE_5 = "$HOME_PAGE/releases/download/ai-models-5/"
-internal const val MODEL_RELEASE_6 = "$HOME_PAGE/releases/download/ai-models-6/"
-internal const val MODEL_RELEASE_7 = "$HOME_PAGE/releases/download/ai-models-7/"
+internal const val MODEL_RELEASE = ""
+internal const val MODEL_RELEASE_2 = ""
+internal const val MODEL_RELEASE_3 = ""
+internal const val MODEL_RELEASE_5 = ""
+internal const val MODEL_RELEASE_6 = ""
+internal const val MODEL_RELEASE_7 = ""
 internal const val NOISE_MODEL = "deepfilternet3.amdf"
 
 internal object AddonRelease {
-    @Volatile var base = "$HOME_PAGE/releases/download/ai-models-4/"
+    @Volatile var base = ""
 }
 
-internal fun addon(name: String, bytes: Long, sha: String) = ModelFile(name, AddonRelease.base + name, bytes, sha)
-private const val RIFE_SOURCE = "https://raw.githubusercontent.com/TNTwise/rife-ncnn-vulkan/13338e38debe2e400b3eeecf6792312d01a692f9/models/"
+internal fun addon(name: String, bytes: Long, sha: String) = ModelFile(name, "", bytes, sha)
 
 private fun rife(folder: String, paramBytes: Long, paramSha: String, binBytes: Long, binSha: String) = listOf(
-    ModelFile("flownet.param", "$RIFE_SOURCE$folder/flownet.param", paramBytes, paramSha),
-    ModelFile("flownet.bin", "$RIFE_SOURCE$folder/flownet.bin", binBytes, binSha),
+    ModelFile("flownet.param", "", paramBytes, paramSha),
+    ModelFile("flownet.bin", "", binBytes, binSha),
 )
 
-private fun hosted(name: String, bytes: Long, sha: String, release: String = MODEL_RELEASE) = ModelFile(name, release + name, bytes, sha)
+private fun hosted(name: String, bytes: Long, sha: String, release: String = MODEL_RELEASE) = ModelFile(name, "", bytes, sha)
 
 internal enum class AiModel(val folder: String, @StringRes val title: Int, val licence: String, val gmacPerMegapixel: Double, val files: List<ModelFile>) {
     SmoothLow("rife-v4.25-lite", R.string.ai_model_smooth_low, "RIFE 4.25 lite (MIT)", 10.7, rife("rife-v4.25-lite",
@@ -122,11 +113,7 @@ internal enum class AiModel(val folder: String, @StringRes val title: Int, val l
             val target = file(context, f.name)
             if (target.length() != f.bytes || target.inputStream().use(CaptionModel::sha256) != f.sha256) {
                 target.delete()
-                try {
-                    fetch(f, target, { ensureActive() }) { progress((before + it * f.bytes) / total) }
-                } catch (_: IOException) {
-                    error(AppText.get(R.string.ai_model_download_failed))
-                }
+                error(AppText.get(R.string.ai_model_download_failed))
             }
             before += f.bytes
             progress(before / total)
@@ -148,28 +135,6 @@ internal enum class AiModel(val folder: String, @StringRes val title: Int, val l
     }
 }
 
-@Volatile internal var modelConnection: (String) -> HttpURLConnection = { URL(it).openConnection() as HttpURLConnection }
-
-internal suspend fun fetch(file: ModelFile, target: File, active: () -> Unit, progress: (Float) -> Unit) = coroutineScope {
-    val part = File(target.path + ".part")
-    if (part.length() >= file.bytes) part.delete()
-    val have = part.length()
-    app.absentmotion.platform.MobileData.check()
-    val connection = modelConnection(file.url)
-    val closer = launch(start = CoroutineStart.UNDISPATCHED) { try { awaitCancellation() } finally { connection.disconnect() } }
-    try {
-        connection.connectTimeout = 15_000
-        connection.readTimeout = 30_000
-        if (have > 0) connection.setRequestProperty("Range", "bytes=$have-")
-        val code = connection.responseCode
-        val resume = have > 0 && code == HttpURLConnection.HTTP_PARTIAL
-        check(code == HttpURLConnection.HTTP_OK || resume) { AppText.get(R.string.ai_download_failed_http, code.toString()) }
-        connection.inputStream.use { CaptionModel.receive(it, part, target, file.bytes, file.sha256, active, progress, resume, file.wrong) }
-    } catch (e: IOException) {
-        ensureActive()
-        throw e
-    } finally {
-        closer.cancel()
-        connection.disconnect()
-    }
+internal suspend fun fetch(file: ModelFile, target: File, active: () -> Unit, progress: (Float) -> Unit) {
+    throw IOException("Offline")
 }

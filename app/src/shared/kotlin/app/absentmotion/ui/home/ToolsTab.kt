@@ -147,9 +147,9 @@ private val installScope = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.
 private var installPercent by mutableStateOf<Int?>(null)
 private val downloader = videoDownloader()
 
-internal val DefaultToolOrder = listOf("compress", "trim", "extract", "gif", "merge", "downloader", "enhance", "convert", "importer", "send")
+internal val DefaultToolOrder = listOf("compress", "trim", "extract", "gif", "merge", "enhance", "convert")
 
-internal val DefaultHiddenTools = setOf("gif", "merge", "enhance", "convert", "importer")
+internal val DefaultHiddenTools = setOf("gif", "merge", "enhance", "convert")
 
 internal fun toolOrder(saved: List<String>): List<String> {
     val valid = DefaultToolOrder.toSet()
@@ -172,15 +172,13 @@ internal fun toolInfo(id: String): ToolInfo = when (id) {
     "extract" -> ToolInfo(HomeIcons.Audio, R.string.tools_extract, R.string.tools_extract_about, 4)
     "gif" -> ToolInfo(HomeIcons.Gif, R.string.tools_gif, R.string.tools_gif_about, 5)
     "merge" -> ToolInfo(HomeIcons.Merge, R.string.tools_merge, R.string.tools_merge_about, 9)
-    "downloader" -> ToolInfo(HomeIcons.Download, R.string.tools_downloader, R.string.tools_downloader_about, 2)
     "enhance" -> ToolInfo(HomeIcons.Compress, R.string.tools_enhance_image, R.string.tools_enhance_image_about, 6)
     "convert" -> ToolInfo(HomeIcons.ImageConvert, R.string.tools_convert_image, R.string.tools_convert_image_about, 8)
-    "importer" -> ToolInfo(HomeIcons.ProjectImporter, R.string.tools_importer, R.string.tools_importer_about, 0)
-    else -> ToolInfo(HomeIcons.Devices, R.string.tools_send, R.string.tools_send_about, 7)
+    else -> ToolInfo(HomeIcons.Compress, R.string.tools_compress, R.string.tools_compress_about, 1)
 }
 
 internal fun projectTools(settings: AppSettings, importer: Boolean): List<String> = settings.projectToolOrder.filter {
-    it !in settings.projectToolsHidden && (it != "downloader" || downloader.available) && (it != "importer" || importer)
+    it !in settings.projectToolsHidden && it != "downloader" && it != "importer" && it != "send"
 }
 
 @Composable
@@ -202,61 +200,17 @@ internal fun ToolsCustomizeButton(onCustomize: () -> Unit, modifier: Modifier = 
 
 @Composable
 internal fun ToolsTab(modifier: Modifier, store: ProjectStore, settings: AppSettings, customizing: Boolean = false, onCustomizing: (Boolean) -> Unit = {}, onImportLink: () -> Unit = {}, onOpen: (String) -> Unit) {
-    val context = LocalContext.current
-    val scope = rememberCoroutineScope()
-    val revision by downloader.revision.collectAsState()
-    var engine by remember { mutableStateOf(if (installPercent != null) Engine.Getting(installPercent!!) else if (!downloader.available) Engine.Unavailable else if (downloader.installed(context)) Engine.Ready else Engine.Missing) }
     var open by rememberSaveable { mutableIntStateOf(0) }
     var compressFrom by remember { mutableStateOf<Uri?>(null) }
-    var asking by remember { mutableStateOf(false) }
     var adding by remember { mutableStateOf(false) }
     var userOpen by remember { mutableStateOf<app.absentmotion.tools.custom.InstalledTool?>(null) }
-    val order = settings.toolOrder.filterNot { it in settings.toolsHidden }
-    val more = settings.toolOrder.filter { it in settings.toolsHidden }
-    LaunchedEffect(revision) {
-        if (engine !is Engine.Getting) engine = if (!downloader.available) Engine.Unavailable else if (downloader.installed(context)) Engine.Ready else Engine.Missing
-    }
-    LaunchedEffect(installPercent) {
-        val percent = installPercent
-        if (percent != null) engine = Engine.Getting(percent)
-        else if (engine is Engine.Getting) engine = if (downloader.installed(context)) Engine.Ready else Engine.Missing
-    }
-    fun getDownloader() {
-        if (engine is Engine.Getting || installPercent != null) return
-        engine = Engine.Getting(0)
-        installPercent = 0
-        installScope.launch {
-            engine = try {
-                downloader.install(context) { fraction ->
-                    val percent = (fraction * 100).toInt().coerceIn(0, 100)
-                    installPercent = percent
-                    if (engine != Engine.Getting(percent)) engine = Engine.Getting(percent)
-                }
-                Engine.Ready
-            } catch (e: CancellationException) {
-                engine = Engine.Missing
-                throw e
-            } catch (e: Exception) {
-                val error = problem(e).takeIf { it != R.string.downloader_error_unknown } ?: R.string.downloader_engine_failed
-                Toast.makeText(context, context.getString(error), Toast.LENGTH_LONG).show()
-                Engine.Failed(error)
-            } finally {
-                installPercent = null
-            }
-        }
-    }
+    val order = settings.toolOrder.filterNot { it in settings.toolsHidden || it == "downloader" || it == "importer" || it == "send" }
+    val more = settings.toolOrder.filter { it in settings.toolsHidden && it != "downloader" && it != "importer" && it != "send" }
     val cardFor: @Composable (String, Modifier) -> Unit = { id, m ->
         val tool = toolInfo(id)
-        ToolCard(tool.icon, stringResource(tool.title), stringResource(tool.about), engine = engine.takeIf { id == "downloader" }, modifier = m) {
-            when (id) {
-                "downloader" -> when {
-                    engine is Engine.Getting -> Unit
-                    !downloader.available || downloader.installed(context) -> open = 2
-                    else -> asking = true
-                }
-                "importer" -> onImportLink()
-                else -> { compressFrom = null; open = tool.open }
-            }
+        ToolCard(tool.icon, stringResource(tool.title), stringResource(tool.about), engine = null, modifier = m) {
+            compressFrom = null
+            open = tool.open
         }
     }
     Column(modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = if (PlatformFeatures.desktop) 28.dp else 16.dp)) {
@@ -277,24 +231,14 @@ internal fun ToolsTab(modifier: Modifier, store: ProjectStore, settings: AppSett
         }
         Spacer(Modifier.height(16.dp))
         AddedToolsSection { userOpen = it }
-        if (asking) AlertDialog(
-            onDismissRequest = { asking = false },
-            title = { Text(stringResource(R.string.tools_downloader), color = Am.Navy) },
-            text = { Text(stringResource(R.string.tools_downloader_intro, (downloader.downloadBytes / (1024f * 1024f)).roundToInt()), color = Am.Navy) },
-            confirmButton = { DialogPill(stringResource(R.string.downloader_download)) { asking = false; getDownloader() } },
-            dismissButton = { DialogPill(stringResource(R.string.home_back), primary = false) { asking = false } },
-            containerColor = Am.Card,
-        )
         Spacer(Modifier.height(28.dp))
     }
     when (open) {
         1 -> CompressScreen(compressFrom) { open = 0; compressFrom = null }
-        2 -> DownloaderScreen(store, settings, onOpen = { id -> open = 0; onOpen(id) }, onCompress = { uri -> compressFrom = uri; open = 1 }) { open = 0 }
         3 -> TrimScreen { open = 0 }
         4 -> ExtractAudioScreen { open = 0 }
         5 -> GifScreen { open = 0 }
         6 -> EnhanceImageScreen { open = 0 }
-        7 -> SendScreen(store) { open = 0 }
         8 -> ConvertImageScreen { open = 0 }
         9 -> MergeScreen { open = 0 }
     }

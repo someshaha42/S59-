@@ -72,30 +72,18 @@ internal fun EnhanceImageScreen(onClose: () -> Unit) {
     val source = picked?.source
     val fits = source != null && imageFits(source.width, source.height, options)
     val missing = options.models.filterNot { it.installed(context) }.sumOf { it.bytes }
-    var estimate by remember { mutableStateOf<String?>(null) }
-    LaunchedEffect(options, source) {
-        estimate = null
-        if (source != null && fits) {
-            val phone = AiDevice.phone(context)
-            val gmac = options.gmacPerFrame(source.width, source.height)
-            estimate = imageEstimateText(aiEstimate(phone, gmac, AiDevice.measured(options.model, phone.usesGpu)))
-            AiDevice.benchmark(context, options.model)?.let { estimate = imageEstimateText(aiEstimate(phone, gmac, it)) }
-        }
-    }
-    val download = if (missing > 0) stringResource(R.string.ai_download_once, formatBytes(missing)) else null
-    val note = listOfNotNull(AiEnhance.imageCapText(options), estimate, download).joinToString("\n")
-    val barNote = if (source != null && !fits) AiEnhance.imageCapText(options) else listOfNotNull(download, estimate).joinToString("\n")
+    val missingNote = if (missing > 0) stringResource(R.string.ai_model_not_ready_default) else null
+    val note = listOfNotNull(AiEnhance.imageCapText(options), missingNote).joinToString("\n")
+    val barNote = if (source != null && !fits) AiEnhance.imageCapText(options) else missingNote
     val done = work.step as? ToolStep.Done
     fun enhance() {
         val media = picked ?: return
         val chosen = options
-        val warning = Tier.risk(Feature.AiEnhance).takeUnless { unlocked }
-        if (warning != null) { risk = RiskAsk(listOf(warning)) { unlocked = true; enhance() }; return }
         work.start { report ->
             withContext(Dispatchers.IO) {
-                for (model in chosen.models) if (!model.installed(context)) model.download(context) { report(it * 0.1f) }
+                for (model in chosen.models) if (!model.installed(context)) error(context.getString(R.string.ai_model_not_ready_default))
                 val declaration = MediaDeclaration(XmlNode("media", mapOf("uri" to media.uri.toString(), "width" to "${media.source.width}", "height" to "${media.source.height}", "orientation" to "${media.rotation}")))
-                val output = AiEnhance.image(context, media.uri.toString(), declaration, chosen, { fraction, _ -> withContext(Dispatchers.Main) { report(0.1f + fraction * 0.9f) } }, upright = true)
+                val output = AiEnhance.image(context, media.uri.toString(), declaration, chosen, { fraction, _ -> withContext(Dispatchers.Main) { report(fraction) } }, upright = true)
                 try {
                     val target = java.io.File(compressFolder(context).apply { mkdirs() }, outputName(media, "png", "enhanced"))
                     output.file.copyTo(target, overwrite = true)
@@ -105,8 +93,8 @@ internal fun EnhanceImageScreen(onClose: () -> Unit) {
         }
     }
     ToolSheet(stringResource(R.string.tools_enhance_image), { if (work.running) work.cancel() else onClose() }, bottom = {
-        ToolBar(work, barNote, source != null && !fits, stringResource(R.string.compress_result), R.string.tools_enhance_running,
-            stringResource(if (missing > 0) R.string.ai_download_and_start else R.string.start), HomeIcons.Compress, fits,
+        ToolBar(work, barNote, (source != null && !fits) || missing > 0, stringResource(R.string.compress_result), R.string.tools_enhance_running,
+            stringResource(R.string.start), HomeIcons.Compress, fits && missing == 0L,
             onSave = if (PlatformFeatures.desktop) { result -> savePicker.launch(result.result.file.name) } else null, share = false, onStart = ::enhance)
     }, side = {
         SectionTitle(stringResource(R.string.ai_enhance))
@@ -126,7 +114,6 @@ internal fun EnhanceImageScreen(onClose: () -> Unit) {
     }) {
         Spacer(Modifier.height(20.dp))
         PickCard(picked, unreadable, !work.running, R.string.tools_enhance_pick) { picker.launch() }
-        RiskDialog(risk, Am.Navy, Am.Warning, Am.Card) { risk = null; it?.proceed?.invoke() }
         if (done != null && picked != null) {
             SectionTitle(stringResource(R.string.ai_compare))
             EnhanceCompare(CompareImages(picked!!.uri.toString(), android.net.Uri.fromFile(done.result.file).toString(), picked!!.rotation, 0))

@@ -285,11 +285,10 @@ fun HomeScreen(
                     onSelectAll = { chosen = shown.mapTo(LinkedHashSet()) { it.id } },
                     onExport = { picked.singleOrNull()?.let { chosen = emptySet(); onExport(it.id) } },
                     onDuplicate = { val ids = picked.map { it.id }; chosen = emptySet(); duplicate(ids) },
-                    onSend = { picked.singleOrNull()?.let { chosen = emptySet(); DeviceSend.scan(context, it) } },
                     onDelete = { deletingMany = picked },
-                ) else TopBar(onMenu = { scope.launch { drawer.open() } }, onSettings = { settingsOpen = true }, search, page, { search = it }, settings, onCustomizeTools = { customizingTools = true })
+                ) else TopBar(onMenu = { scope.launch { drawer.open() } }, onSettings = { settingsOpen = true }, search, page, { search = it }, onCustomizeTools = { customizingTools = true })
                 val fill = Modifier.weight(1f)
-                if (page == 2) ToolsTab(fill, store, settings, customizingTools, { customizingTools = it }, onImportLink = { onImportLink?.invoke() }) { id -> version++; onOpen(id) }
+                if (page == 2) ToolsTab(fill, store, settings, customizingTools, { customizingTools = it }) { id -> version++; onOpen(id) }
                 else if (page == 1) TemplatesTab(version + changes, onTemplate, onTemplateProject, fill, query, engine) else {
                     val assets = tab == 1
                     val drop = homeFileDropArea(dropEnabled && !drawer.isOpen && !settingsOpen && !creating && deletingMany == null && toReport.isEmpty()) {
@@ -298,7 +297,6 @@ fun HomeScreen(
                     ProjectsPane(
                         fill.then(drop), shown, loaded, tab, { tab = it }, settings, version + changes, onOpen, onExport, query,
                         onUpload = { pickerAssets = assets; picker.launch(HomeProjectFileTypes) },
-                        onImportLink = onImportLink,
                         onDuplicate = { id -> duplicate(listOf(id)) },
                         onDelete = { id -> delete(setOf(id)) },
                         onHistory = onHistory,
@@ -370,7 +368,7 @@ private val lastScroll = intArrayOf(0, 0)
 private const val SearchAnimMs = 200
 
 @Composable
-private fun TopBar(onMenu: () -> Unit, onSettings: () -> Unit, search: String?, page: Int, onSearch: (String?) -> Unit, settings: AppSettings, onCustomizeTools: () -> Unit) {
+private fun TopBar(onMenu: () -> Unit, onSettings: () -> Unit, search: String?, page: Int, onSearch: (String?) -> Unit, onCustomizeTools: () -> Unit) {
     val searching = search != null
     var shownText by remember { mutableStateOf(search.orEmpty()) }
     if (search != null) shownText = search
@@ -386,14 +384,6 @@ private fun TopBar(onMenu: () -> Unit, onSettings: () -> Unit, search: String?, 
         Box(Modifier.align(Alignment.CenterStart).size(50.dp).clickable(onClick = onMenu), contentAlignment = Alignment.Center) {
             Icon(HomeIcons.Menu, stringResource(R.string.settings), Modifier.size(24.dp), tint = Am.Navy)
             HoldName(stringResource(R.string.settings))
-        }
-        AnimatedVisibility(
-            !searching,
-            Modifier.align(Alignment.CenterStart).padding(start = 50.dp),
-            enter = fadeIn(fade),
-            exit = fadeOut(fade),
-        ) {
-            ChangelogButton(settings)
         }
         AnimatedVisibility(
             !searching,
@@ -432,7 +422,7 @@ private fun TopBar(onMenu: () -> Unit, onSettings: () -> Unit, search: String?, 
 @Composable
 private fun SelectionBar(
     count: Int, single: Boolean, healthy: Boolean, onClose: () -> Unit, onSelectAll: () -> Unit,
-    onExport: () -> Unit, onDuplicate: () -> Unit, onSend: () -> Unit, onDelete: () -> Unit,
+    onExport: () -> Unit, onDuplicate: () -> Unit, onDelete: () -> Unit,
 ) {
     Row(Modifier.fillMaxWidth().height(57.dp), verticalAlignment = Alignment.CenterVertically) {
         BarButton(HomeIcons.Close, stringResource(R.string.action_close), Modifier.size(50.dp), onClick = onClose)
@@ -443,7 +433,6 @@ private fun SelectionBar(
         BarButton(app.absentmotion.ui.editor.ChromeIcons.SelectAll, stringResource(R.string.home_select_all), onClick = onSelectAll)
         BarButton(HomeIcons.Export, stringResource(R.string.export), enabled = single && healthy, onClick = onExport)
         BarButton(HomeIcons.Duplicate, stringResource(R.string.home_duplicate), enabled = healthy, onClick = onDuplicate)
-        BarButton(HomeIcons.Devices, stringResource(R.string.send_to_device), enabled = single && healthy, onClick = onSend)
         BarButton(HomeIcons.Delete, stringResource(R.string.delete), onClick = onDelete)
         Spacer(Modifier.width(4.dp))
     }
@@ -490,7 +479,6 @@ private fun ProjectsPane(
     onExport: (String) -> Unit,
     query: String,
     onUpload: () -> Unit,
-    onImportLink: (() -> Unit)?,
     onDuplicate: (String) -> Unit,
     onDelete: (String) -> Unit,
     onHistory: (ProjectInfo) -> Unit,
@@ -514,7 +502,6 @@ private fun ProjectsPane(
             lastScroll[1] = if (wide) gridState.firstVisibleItemScrollOffset else listState.firstVisibleItemScrollOffset
         }
     }
-    val context = LocalContext.current
     var menu by remember { mutableStateOf<OpenMenu?>(null) }
     var deleting by remember { mutableStateOf<ProjectInfo?>(null) }
     var origin by remember { mutableStateOf(Offset.Zero) }
@@ -536,7 +523,6 @@ private fun ProjectsPane(
             onDelete = { menu = null; deleting = info },
             onHistory = { menu = null; onHistory(info) },
             onCollect = { menu = null; onCollect(info.id) },
-            onSend = { menu = null; DeviceSend.scan(context, info) },
             vibrate = settings.vibration,
             selecting = chosen.isNotEmpty(),
             selected = info.id in chosen,
@@ -547,13 +533,13 @@ private fun ProjectsPane(
     Box(modifier.fillMaxWidth().onGloballyPositioned { origin = it.positionInRoot() }) {
         Column(Modifier.fillMaxSize()) {
             Spacer(Modifier.height(if (wide) 8.dp else 24.dp))
-            Chips(tab, onTab, wide, onImportLink)
+            Chips(tab, onTab, wide)
             if (shown.isNotEmpty()) {
                 Spacer(Modifier.height(13.dp))
                 ListHeader(if (tab == 0) stringResource(R.string.home_your_projects) else null, byName) { settings.sortBy = if (it) "name" else "date" }
             }
-            if (settings.xmlUpload || (tab == 0 && onImportLink != null)) HomeImportRow(
-                tab == 1, onUpload.takeIf { settings.xmlUpload }, Modifier.padding(start = 16.dp, end = 16.dp, top = 8.dp).then(if (wide) WideCard else Modifier), onImportLink,
+            if (settings.xmlUpload) HomeImportRow(
+                tab == 1, onUpload, Modifier.padding(start = 16.dp, end = 16.dp, top = 8.dp).then(if (wide) WideCard else Modifier),
             )
             if (shown.isNotEmpty()) {
                 if (wide) ProjectGrid(rows, gridState, card) else LazyColumn(
@@ -665,7 +651,7 @@ internal fun listRows(list: List<ProjectInfo>, byName: Boolean, dates: DateTimeF
     }
 
 @Composable
-private fun Chips(tab: Int, onTab: (Int) -> Unit, crisp: Boolean, onImportLink: (() -> Unit)?) {
+private fun Chips(tab: Int, onTab: (Int) -> Unit, crisp: Boolean) {
     Row(
         Modifier.fillMaxWidth().padding(horizontal = 16.dp),
         horizontalArrangement = Arrangement.spacedBy(if (crisp) 8.dp else 12.dp),
@@ -720,7 +706,6 @@ private fun ProjectCard(
     onDelete: () -> Unit,
     onHistory: () -> Unit,
     onCollect: () -> Unit,
-    onSend: () -> Unit,
     vibrate: Boolean,
     selecting: Boolean = false,
     selected: Boolean = false,
@@ -771,7 +756,6 @@ private fun ProjectCard(
                     MenuRow(stringResource(R.string.home_collect_media), HomeIcons.Folder, onCollect, pick)
                 }
                 MenuRow(stringResource(R.string.version_history), ChromeIcons.Undo, onHistory, pick)
-                if (!info.damaged) MenuRow(stringResource(R.string.send_to_device), HomeIcons.Devices, onSend, pick)
                 MenuRow(stringResource(if (info.isElement) R.string.home_delete_asset else R.string.delete), HomeIcons.Delete, onDelete, pick)
             }
         }

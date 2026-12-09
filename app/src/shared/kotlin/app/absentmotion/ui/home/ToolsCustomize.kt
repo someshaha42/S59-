@@ -171,7 +171,7 @@ internal fun CustomizeToolsSheet(settings: AppSettings, onClose: () -> Unit) {
     val project = tab == 1
     val order = if (project) settings.projectToolOrder else settings.toolOrder
     val hidden = if (project) settings.projectToolsHidden else settings.toolsHidden
-    val listed = order.filter { !project || it != "downloader" || app.absentmotion.platform.videoDownloader().available }
+    val listed = order
     val shown = listed.filterNot { it in hidden }
     val off = listed.filter { it in hidden }
     fun write(next: List<String>, nextHidden: Set<String>) {

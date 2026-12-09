@@ -53,8 +53,6 @@ import java.io.File
 internal val HostCalls: Map<String, Perm?> = buildMap {
     listOf("progress", "status", "log").forEach { put(it, null) }
     listOf("info", "trim", "compress", "extractAudio", "gif", "merge", "convertImage", "stills", "keyframes", "beats", "upscale").forEach { put(it, Perm.Media) }
-    put("fetch", Perm.Network)
-    put("download", Perm.Download)
     listOf("get", "set", "remove", "keep", "file").forEach { put("storage.$it", Perm.Storage) }
     listOf("info", "layers", "keyframes", "addMedia", "frame").forEach { put("project.$it", Perm.Project) }
     put("clipboard.copy", Perm.Clipboard)
@@ -134,10 +132,7 @@ internal class ToolSession(
 ) {
     val allowed: Set<Perm> = tool.manifest.perms.intersect(tool.approvedPerms)
     val calls: List<String> = HostCalls.filter { (name, perm) -> (perm == null || perm in allowed) && (name != "ui.badge" || tool.manifest.badge) }.keys.toList()
-    private val lazyHttp = lazy { ToolHttp(tool.manifest.hosts.filter { it in tool.approvedHosts }, false, stopped = { host.stop }) }
-    private val http by lazyHttp
-
-    fun abort() { if (lazyHttp.isInitialized()) http.abort() }
+    fun abort() {}
 
     private fun used(): Long = folder.walkTopDown().filter { it.isFile }.sumOf { it.length() }
 
@@ -312,14 +307,14 @@ internal class ToolSession(
             }
         }
         "upscale" -> {
-            if (!app.absentmotion.platform.PlatformFeatures.ai || !app.absentmotion.Tier.has(app.absentmotion.Feature.AiEnhance) || app.absentmotion.Tier.risk(app.absentmotion.Feature.AiEnhance) != null)
-                throw ToolStop("AI upscaling isn't available on this device")
+            if (!app.absentmotion.platform.PlatformFeatures.ai)
+                throw ToolStop("AI upscaling isn't available")
             val p = picked(a.opt(0))
             if (p.source.video) throw ToolStop("upscale takes a picture")
             val o = options(a, 1)
             val chosen = app.absentmotion.ai.EnhanceOptions(if (o.optInt("scale", 2) >= 4) app.absentmotion.ai.EnhanceMode.Upscale4 else app.absentmotion.ai.EnhanceMode.Upscale2, cartoon = o.optBoolean("anime", false))
             if (!app.absentmotion.ai.imageFits(p.source.width, p.source.height, chosen)) throw ToolStop("the picture is too big to upscale")
-            blocking { for (model in chosen.models) if (!model.installed(context)) model.download(context) { progress(it * 0.1f) } }
+            for (model in chosen.models) if (!model.installed(context)) throw ToolStop("Required AI model is not installed")
             val declaration = app.absentmotion.model.MediaDeclaration(app.absentmotion.model.XmlNode("media", mapOf("uri" to p.uri.toString(), "width" to "${p.source.width}", "height" to "${p.source.height}", "orientation" to "${p.rotation}")))
             val out = blocking { app.absentmotion.ai.AiEnhance.image(context, p.uri.toString(), declaration, chosen, { f, _ -> progress(0.1f + f * 0.9f) }, upright = true) }
             made(Compressed(out.file, "image/png", false))
@@ -329,18 +324,7 @@ internal class ToolSession(
             val f = fileOf(a.opt(0))
             blocking { withContext(Dispatchers.IO) { fileBeats(context, f.uri) } }.map { Math.round(it) }
         }
-        "fetch" -> {
-            if (++fetches > MAX_FETCHES) throw ToolStop("too many requests")
-            val body = http.text(a.optString(0), MAX_FETCH_BYTES)
-            if (options(a, 1).optString("as") == "json") JSONTokener(body).nextValue().also { if (it is String) throw ToolStop("not JSON") } else body
-        }
-        "download" -> {
-            if (++downloads > MAX_DOWNLOADS) throw ToolStop("too many downloads")
-            val requested = options(a, 1).optString("name").takeIf { safeName(it) } ?: "download${downloads}"
-            val out = File(folder, "d${downloads}-$requested")
-            http.file(a.optString(0), minOf(tool.manifest.downloadMb.toLong() shl 20, budget()), out)
-            handleOf(ToolFile(uriOf(out), out, requested, mimeOf(requested)))
-        }
+        "fetch", "download" -> throw ToolStop("Network access is disabled")
         "storage.get" -> storedText(a.optString(0)).takeIf { it.isFile }?.readText()
         "storage.set" -> {
             val value = a.optString(1)

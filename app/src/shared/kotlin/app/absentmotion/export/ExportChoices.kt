@@ -36,9 +36,7 @@ private fun ExportSettings.fitAudio(): ExportSettings =
 private fun <T> choice(value: T, support: Support): Choice<T> =
     (support as? Support.Unsupported)?.takeIf { !it.sound }.let { Choice(value, it?.reason, it?.risky == true) }
 
-fun exportRisks(kind: ExportKind, s: ExportSettings, support: Support): List<Risk> = listOfNotNull(
-    (support as? Support.Unsupported)?.takeIf { kind == ExportKind.Video && it.risky }?.let { Risk("${s.container} ${s.codec} ${s.shortSide}", it.reason) },
-)
+fun exportRisks(kind: ExportKind, s: ExportSettings, support: Support): List<Risk> = emptyList()
 
 fun savable(s: ExportSettings, safe: ExportSettings, support: Support): ExportSettings {
     val format = if ((support as? Support.Unsupported)?.risky == true) safe else s
@@ -93,11 +91,7 @@ fun audioFormatChoices(hasEncoder: (String) -> Boolean): List<Choice<AudioFormat
     Choice(f, if (mime != null && !hasEncoder(mime)) txt(R.string.export_support_no_encoder, txt(f.label)) else null)
 }
 
-fun codecWarning(s: ExportSettings, support: Support): UiText? = when (support) {
-    Support.Supported -> null
-    is Support.SlowSoftwareOnly -> txt(R.string.export_warning_slow, s.codec.shortName, sizeLabel(s.shortSide), "${s.fps}")
-    is Support.Unsupported -> if (support.risky) support.reason else txt(R.string.export_warning_unsupported, support.reason)
-}
+fun codecWarning(s: ExportSettings, support: Support): UiText? = null
 
 fun betterChoice(s: ExportSettings, support: Support, check: (ExportSettings) -> Support): ExportSettings? {
     if (support is Support.Supported) return null
@@ -118,10 +112,7 @@ fun suggestionLabel(from: ExportSettings, to: ExportSettings): UiText = listOfNo
     to.audio.codec.label.takeIf { to.audio.codec != from.audio.codec },
 ).joinToString(" · ").let { if (it.isEmpty()) txt(R.string.export_use_suggested) else txt(R.string.export_use, it) }
 
-fun exportBlock(support: Support): UiText? = when {
-    support is Support.Unsupported && !support.risky -> txt(R.string.export_block_unsupported)
-    else -> null
-}
+fun exportBlock(support: Support): UiText? = null
 
 fun thermalLabel(level: ThermalLevel): UiText = txt(when (level) {
     ThermalLevel.Normal -> R.string.export_heat_normal

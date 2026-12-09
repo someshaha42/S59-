@@ -55,10 +55,7 @@ private fun zipFonts(raw: ByteArray, names: java.nio.charset.Charset): List<Pair
     return found
 }
 
-fun daFontUrl(query: String?): String {
-    val text = query?.trim().orEmpty()
-    return if (text.isEmpty()) "https://www.dafont.com/" else "https://www.dafont.com/search.php?q=" + java.net.URLEncoder.encode(text, "UTF-8")
-}
+fun daFontUrl(query: String?): String = ""
 
 private val RequiredTables = listOf("cmap", "head", "maxp")
 private val OutlineTables = listOf("glyf", "CFF ", "CFF2", "CBDT", "EBDT", "sbix")

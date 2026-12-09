@@ -187,20 +187,11 @@ internal object DeviceSend {
     var scanning = false
         private set
 
-    fun showCode(context: Context, project: ProjectInfo?, inline: Boolean = false) {
-        begin(context, project)
-        this.inline = inline
-        scanning = false
-        view = SendView.Code
-    }
+    fun showCode(context: Context, project: ProjectInfo?, inline: Boolean = false) { close() }
 
-    fun scan(context: Context, project: ProjectInfo?) {
-        begin(context, project)
-        scanning = true
-        view = SendView.Scan
-    }
+    fun scan(context: Context, project: ProjectInfo?) { close() }
 
-    fun retry(context: Context) = if (scanning) scan(context, project) else showCode(context, project, inline)
+    fun retry(context: Context) { close() }
 
     fun cancel() {
         stopLink()
@@ -216,59 +207,9 @@ internal object DeviceSend {
         if (id != null) opener?.invoke(id)
     }
 
-    fun scanned(context: Context, text: String): Boolean {
-        if (view != SendView.Scan) return false
-        val code = LinkCode.parse(text) ?: return false
-        when {
-            code.version != LinkVersion -> fail(problemFor(LinkFailure(LinkProblem.Version), code.name))
-            code.sends == sending -> fail(problemFor(LinkFailure(LinkProblem.SameMode), code.name))
-            else -> {
-                val app = context.applicationContext
-                enterMoving(code.name)
-                job = scope.launch {
-                    val link = try {
-                        linkConnect(code)
-                    } catch (e: CancellationException) {
-                        throw e
-                    } catch (e: Throwable) {
-                        fail(problemFor(e, code.name))
-                        return@launch
-                    }
-                    run(app, link, client = true)
-                }
-            }
-        }
-        return true
-    }
+    fun scanned(context: Context, text: String): Boolean = false
 
-    fun listen(context: Context): Listener {
-        val app = context.applicationContext
-        val listener = Listener()
-        listener.job = scope.launch {
-            val me = withContext(Dispatchers.IO) { me(app) }
-            val server = try {
-                withContext(Dispatchers.IO) { LinkServer(me.name, me.computer, me.sends, sendWifiName(app), serverHosts ?: ::lanHosts, bind = serverAddress) }
-            } catch (e: IOException) {
-                fail(problemFor(LinkFailure(LinkProblem.Unreachable), ""))
-                return@launch
-            }
-            listener.server = server
-            if (listener.stopped) { server.close(); return@launch }
-            val refresh = launch { while (true) { code = withContext(Dispatchers.IO) { server.issue() }; delay(CodeRefreshMs) } }
-            val link = try {
-                withContext(Dispatchers.IO) { server.accept() }
-            } catch (e: IOException) {
-                return@launch
-            } finally {
-                refresh.cancel()
-                server.close()
-            }
-            if (listener.stopped || view != SendView.Code) { link.close(); return@launch }
-            enterMoving("")
-            job = scope.launch { run(app, link, client = false) }
-        }
-        return listener
-    }
+    fun listen(context: Context): Listener = Listener().apply { stop() }
 
     private fun begin(context: Context, info: ProjectInfo?) {
         stopLink()
@@ -466,17 +407,7 @@ internal object DeviceSend {
 }
 
 @Composable
-internal fun DeviceSendHost() {
-    when (DeviceSend.view) {
-        SendView.Code -> if (!DeviceSend.inline) CodeScreen()
-        SendView.Scan -> ScanScreen()
-        SendView.Moving -> MovingDialog()
-        SendView.Done -> DoneDialog()
-        SendView.Problem -> ProblemDialog()
-        null -> Unit
-    }
-    if (DeviceSend.help && PlatformFeatures.desktop) HelpDialog()
-}
+internal fun DeviceSendHost() {}
 
 @Composable
 private fun factsText(): String = when {
@@ -787,42 +718,7 @@ private fun HelpDialog() {
 
 @Composable
 internal fun SendScreen(store: ProjectStore, initial: String? = null, onClose: () -> Unit) {
-    val context = LocalContext.current
-    val desk = PlatformFeatures.desktop
-    val projects by produceState(emptyList<ProjectInfo>(), DeviceSend.view) {
-        value = withContext(Dispatchers.IO) { store.list().filter { !it.isElement }.sortedByDescending { it.modified } }
-    }
-    var chosen by remember { mutableStateOf(initial) }
-    val picked = projects.firstOrNull { it.id == chosen } ?: projects.firstOrNull()
-    if (desk) {
-        LaunchedEffect(DeviceSend.view) { if (DeviceSend.view == null) DeviceSend.showCode(context, null, inline = true) }
-        DisposableEffect(Unit) { onDispose { if (DeviceSend.inline) DeviceSend.cancel() } }
-    }
-    val list: @Composable () -> Unit = {
-        if (desk) SectionTitle(stringResource(R.string.send_to_phone)) else Spacer(Modifier.height(16.dp))
-        for (info in projects) SendRow(info, info.id == picked?.id) { chosen = info.id }
-    }
-    ToolSheet(stringResource(R.string.tools_send), onClose, bottom = {
-        Row(Modifier.fillMaxWidth().background(Am.Card).padding(16.dp), Arrangement.spacedBy(12.dp)) {
-            if (desk) BigButton(stringResource(R.string.send_to_phone), Modifier.weight(1f), HomeIcons.Devices, enabled = picked != null) { DeviceSend.showCode(context, picked) }
-            else {
-                BigButton(stringResource(R.string.send_receive), Modifier.weight(1f), CameraIcons.Camera, primary = false) { DeviceSend.scan(context, null) }
-                BigButton(stringResource(R.string.send_send), Modifier.weight(1f), HomeIcons.Devices, enabled = picked != null) { DeviceSend.scan(context, picked) }
-            }
-        }
-    }, side = if (desk) { { list() } } else null) {
-        if (!desk) list()
-        else Column(Modifier.padding(top = 20.dp).fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(Am.Card).padding(20.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-            Text(stringResource(R.string.send_receive_from_phone), Modifier.fillMaxWidth(), color = Am.Navy, fontSize = 17.sp, fontWeight = FontWeight.Bold)
-            Spacer(Modifier.height(16.dp))
-            if (DeviceSend.view == SendView.Code && DeviceSend.inline) SendPermitted(onClose) {
-                CodeServer()
-                CodeBox(Modifier.width(260.dp).border(1.dp, Am.HomeLine, RoundedCornerShape(14.dp)))
-                Spacer(Modifier.height(18.dp))
-                CodeHints(dark = false, center = true)
-            } else Box(Modifier.width(260.dp).aspectRatio(1f).clip(RoundedCornerShape(14.dp)).background(Am.HomeBg))
-        }
-    }
+    LaunchedEffect(Unit) { onClose() }
 }
 
 @Composable

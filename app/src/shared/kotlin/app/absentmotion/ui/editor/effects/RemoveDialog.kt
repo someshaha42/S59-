@@ -132,20 +132,6 @@ internal fun AiRemoveDialog(tools: AiTools, scene: Scene) {
     val tooLong = !image && seconds > MAX_MATTE_SECONDS
     val missing = (if (AiModel.revision >= 0 && quality.model.installed(context)) 0L else quality.model.bytes) +
         (if (selection.taps.isEmpty()) 0L else BackgroundRemoval.missingBytes(context))
-    var estimate by remember { mutableStateOf<String?>(null) }
-    var cannot by remember { mutableStateOf(false) }
-    LaunchedEffect(quality, layer, media) {
-        estimate = null
-        cannot = false
-        if (media == null) return@LaunchedEffect
-        val phone = AiDevice.phone(context)
-        val side = if (quality == RemoveQuality.Light) REMOVE_LIGHT_SIDE else strongSide(aiRam(context), app.absentmotion.platform.PlatformFeatures.desktop)
-        val gmac = (if (image) 1.0 else seconds * (media.fps ?: 30f)) * quality.model.gmacPerMegapixel * side * side / 1e6
-        aiEstimate(phone.let { app.absentmotion.ai.AiPhone(it.runtime, it.gpu, it.ramBytes, it.speed, false) }, gmac, null).let {
-            estimate = if (image) imageEstimateText(it) else it.text
-            cannot = it.verdict == AiVerdict.Cannot
-        }
-    }
     AlertDialog(onDismissRequest = { tools.removeSetup = null },
         title = { Text(stringResource(AiAction.Remove.title), color = Am.OnDark) },
         text = {
@@ -171,19 +157,18 @@ internal fun AiRemoveDialog(tools: AiTools, scene: Scene) {
                 val note = when {
                     media == null -> stringResource(R.string.aibrowser_no_size)
                     tooLong -> pluralStringResource(R.plurals.aibrowser_too_long, MAX_MATTE_SECONDS / 60, (MAX_MATTE_SECONDS / 60).toString())
-                    else -> listOfNotNull(estimate ?: stringResource(if (image) R.string.ai_checking_device else R.string.ai_checking_phone),
-                        if (missing > 0) stringResource(R.string.ai_download_once, formatBytes(missing)) else null).joinToString("\n")
+                    missing > 0 -> stringResource(R.string.ai_model_not_ready_default)
+                    else -> ""
                 }
-                Row(Modifier.padding(top = 12.dp).heightIn(min = 40.dp)) {
-                    if (cannot && !tooLong) Icon(ExportIcons.Warning, null, Modifier.padding(end = 6.dp).size(16.dp), tint = Am.Warning)
-                    Text(note, color = if (tooLong || cannot) Am.Warning else Am.Caption, fontSize = 12.sp, lineHeight = 17.sp)
+                if (note.isNotEmpty()) Row(Modifier.padding(top = 12.dp).heightIn(min = 40.dp)) {
+                    Text(note, color = if (tooLong || missing > 0) Am.Warning else Am.Caption, fontSize = 12.sp, lineHeight = 17.sp)
                 }
             }
         },
         confirmButton = {
-            DialogPill(stringResource(if (missing > 0) R.string.ai_download_and_start else R.string.start),
-                enabled = !selection.empty && media != null && !tooLong && (!cannot || AiNative.loaded)) {
-                tools.apply(AiAction.Remove, confirmed = true, struggles = cannot)
+            DialogPill(stringResource(R.string.start),
+                enabled = !selection.empty && media != null && !tooLong && missing == 0L) {
+                tools.apply(AiAction.Remove, confirmed = true, struggles = false)
             }
         },
         dismissButton = { DialogPill(stringResource(R.string.cancel), primary = false, editor = true) { tools.removeSetup = null } },

@@ -50,7 +50,7 @@ fun googleFontFor(fileName: String, families: List<GoogleFamily>): FontName? {
 
 object GoogleFonts {
     const val MAX_AGE = 7L * 24 * 60 * 60 * 1000
-    const val URL = "https://fonts.google.com/metadata/fonts"
+    const val URL = ""
     private val categories = FontCatalog.categories.entries.associate { it.value to it.key }
 
     fun key(value: String) = value.lowercase().filter { it.isLetterOrDigit() }
@@ -73,22 +73,13 @@ object GoogleFonts {
             .put("fonts", JSONArray(family.weights.map { "$it" } + family.italics.map { "${it}i" }))
     })).toString()
 
-    fun load(cache: File, now: Long, fetch: () -> String): List<GoogleFamily> {
-        val cached = if (cache.isFile) parse(cache.readText()) else emptyList()
-        if (cached.isNotEmpty() && now - cache.lastModified() in 0 until MAX_AGE) return cached
-        val fresh = runCatching { parse(fetch()) }.getOrDefault(emptyList())
-        if (fresh.isEmpty()) return cached
-        runCatching { cache.parentFile?.mkdirs(); cache.writeText(slim(fresh)); cache.setLastModified(now) }
-        return fresh
-    }
+    fun load(cache: File, now: Long, fetch: () -> String): List<GoogleFamily> =
+        if (cache.isFile) parse(cache.readText()) else emptyList()
 
     fun arrange(imported: List<FontEntry>, app: List<FontEntry>, device: List<FontEntry>, google: List<GoogleFamily>, query: String, source: FontSource): FontResults {
         fun pick(entries: List<FontEntry>, wanted: FontSource) = if (source == FontSource.All || source == wanted) entries.filter { matchesSearch(query, it.name.label, it.name.family) } else emptyList()
         val appKeys = app.map { key(it.name.family) }.toSet()
         val deviceShown = device.filter { key(it.name.family) !in appKeys }
-        val deviceKeys = deviceShown.map { key(it.name.family) }.toSet()
-        val remote = if (query.isBlank() || source != FontSource.All && source != FontSource.Google) emptyList()
-            else google.filter { key(it.family) !in appKeys && key(it.family) !in deviceKeys && matchesSearch(query, it.family) }
-        return FontResults(pick(imported, FontSource.Imported) + pick(deviceShown, FontSource.Device) + pick(app, FontSource.App), remote)
+        return FontResults(pick(imported, FontSource.Imported) + pick(deviceShown, FontSource.Device) + pick(app, FontSource.App), emptyList())
     }
 }

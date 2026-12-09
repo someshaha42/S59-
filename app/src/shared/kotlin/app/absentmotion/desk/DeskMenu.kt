@@ -126,7 +126,6 @@ fun deskMenus(host: DeskMenuHost): List<DeskMenuItem> {
             separator,
             DeskMenuItem(t(R.string.desk_menu_import_media), editor != null) { host.importMedia() },
             DeskMenuItem(t(R.string.desk_menu_import_project), editor == null) { host.importProjects() },
-            DeskMenuItem(t(R.string.project_link_import), host.canImportLink) { host.importLink() },
             DeskMenuItem(t(R.string.desk_menu_link_folder)) { linkMediaFolder() },
             if (linked.isEmpty()) null else DeskMenuItem(t(R.string.desk_menu_unlink_folder), children = linked.map { (name, unlink) -> DeskMenuItem(name, run = unlink) }),
             separator,

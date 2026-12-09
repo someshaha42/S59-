@@ -208,15 +208,15 @@ internal fun DeskHome(
     Box(Modifier.fillMaxSize().background(Am.HomeBg).toolBackdrop()) {
         if (app.absentmotion.platform.PlatformFeatures.desktop) HomePicture(settings)
         Column(Modifier.fillMaxSize()) {
-            DeskHeader(section, { section = it; if (it == DeskSection.Templates) selected = null; if (it != DeskSection.Tools) customizingTools = false }, search, { search = it }, templates = section == DeskSection.Templates, newProject, import, onSettings, settings, onImportLink)
+            DeskHeader(section, { section = it; if (it == DeskSection.Templates) selected = null; if (it != DeskSection.Tools) customizingTools = false }, search, { search = it }, templates = section == DeskSection.Templates, newProject, import, onSettings)
             Box(Modifier.weight(1f).fillMaxWidth().then(drop), Alignment.TopCenter) {
                 Box(Modifier.widthIn(max = ContentMax).fillMaxSize()) {
                     when (section) {
                         DeskSection.Templates -> DeskTemplates(version + changes, query, onTemplate, onTemplateProject, engine)
-                        DeskSection.Tools -> ToolsTab(Modifier, store, settings, customizingTools, { customizingTools = it }, onImportLink = onImportLink) { id -> version++; onOpen(id) }
+                        DeskSection.Tools -> ToolsTab(Modifier, store, settings, customizingTools, { customizingTools = it }) { id -> version++; onOpen(id) }
                         else -> Column(Modifier.fillMaxSize()) {
                             if (app.absentmotion.platform.PlatformFeatures.desktop || settings.xmlUpload) HomeImportRow(
-                                assets, importToSection, Modifier.padding(start = GridPad, end = GridPad, top = 8.dp).then(WideCard), onImportLink,
+                                assets, importToSection, Modifier.padding(start = GridPad, end = GridPad, top = 8.dp).then(WideCard),
                             )
                             ProjectsPane(
                                 Modifier.weight(1f), shown, loaded, assets, query, settings, version, selected, { selected = it },
@@ -250,15 +250,12 @@ internal fun DeskHome(
 @Composable
 private fun DeskHeader(
     section: DeskSection, onSection: (DeskSection) -> Unit, search: String, onSearch: (String) -> Unit, templates: Boolean,
-    onNew: () -> Unit, onImport: () -> Unit, onSettings: () -> Unit, settings: AppSettings, onImportLink: () -> Unit,
+    onNew: () -> Unit, onImport: () -> Unit, onSettings: () -> Unit,
 ) = SizedBox(Modifier.fillMaxWidth()) { maxWidth, _ ->
-    val context = LocalContext.current
-    val notes = remember { WhatsNewNotes.currentName(context) != null }
-    var changelog by remember { mutableStateOf(false) }
     val compact = maxWidth < 1180.dp
     val iconNew = maxWidth < 900.dp
     val tight = maxWidth < 780.dp
-    val fixed = (if (tight) 600.dp else 566.dp + (if (compact) 72.dp else 216.dp) + (if (iconNew) 36.dp else 150.dp) + 32.dp) + (if (notes) 44.dp else 0.dp) + 30.dp
+    val fixed = (if (tight) 600.dp else 566.dp + (if (compact) 72.dp else 216.dp) + (if (iconNew) 36.dp else 150.dp) + 32.dp) + 30.dp
     val searchWidth = (maxWidth - fixed).coerceIn(if (tight) 110.dp else 140.dp, 300.dp)
     Box(Modifier.fillMaxWidth(), Alignment.TopCenter) {
         Row(Modifier.widthIn(max = ContentMax).fillMaxWidth().height(68.dp).padding(horizontal = if (tight) 16.dp else GridPad), Arrangement.spacedBy(if (tight) 6.dp else 8.dp), Alignment.CenterVertically) {
@@ -267,21 +264,13 @@ private fun DeskHeader(
             DeskTab(stringResource(R.string.home_tab_templates), section == DeskSection.Templates, tight) { onSection(DeskSection.Templates) }
             DeskTab(stringResource(R.string.home_tab_tools), section == DeskSection.Tools, tight) { onSection(DeskSection.Tools) }
             Spacer(Modifier.weight(1f))
-            if (notes) Hint(stringResource(R.string.update_changelog)) {
-                Box(Modifier.size(36.dp).clip(RoundedCornerShape(10.dp)).deskPress(10.dp).clickable(role = Role.Button) { changelog = true }, Alignment.Center) {
-                    ChangelogIcon(WhatsNewNotes.unseen(context, settings))
-                }
-            }
             SearchField(
                 search, onSearch, Modifier.width(searchWidth).height(36.dp),
                 hint = stringResource(if (searchWidth < 210.dp) R.string.home_search else if (templates) R.string.home_search_templates_hint else R.string.home_search_hint),
                 background = Am.Card, content = Am.Navy, faint = Am.HomeDim,
             )
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                if (compact) DeskIconButton(HomeIcons.Upload, stringResource(R.string.desk_import), onImport)
-                else DeskButton(stringResource(R.string.desk_import), onImport, icon = HomeIcons.Upload)
-                ImportMore(onImport, onImportLink)
-            }
+            if (compact) DeskIconButton(HomeIcons.Upload, stringResource(R.string.desk_import), onImport)
+            else DeskButton(stringResource(R.string.desk_import), onImport, icon = HomeIcons.Upload)
             Hint("${stringResource(R.string.home_new_project)} (${deskKey("N")})") {
                 if (iconNew) DeskIconButton(HomeIcons.Plus, stringResource(R.string.home_new_project), onNew, tooltip = null, tint = Am.OnAccent, modifier = Modifier.background(Am.Accent, RoundedCornerShape(10.dp)))
                 else DeskButton(stringResource(R.string.home_new_project), onNew, primary = true, icon = HomeIcons.Plus)
@@ -290,21 +279,6 @@ private fun DeskHeader(
                 if (compact) DeskIconButton(ChromeIcons.Gear, stringResource(R.string.settings), onSettings, tooltip = null)
                 else DeskButton(stringResource(R.string.settings), onSettings, icon = ChromeIcons.Gear)
             }
-        }
-    }
-    if (changelog) CurrentWhatsNew(settings) { changelog = false }
-}
-
-@Composable
-private fun ImportMore(onImport: () -> Unit, onImportLink: () -> Unit) {
-    val context = LocalContext.current
-    var open by remember { mutableStateOf(false) }
-    Box {
-        DeskIconButton(HomeIcons.ChevronDown, stringResource(R.string.desk_import), { open = true }, size = 28.dp)
-        if (open) DeskPopupMenu(BelowAnchor(true), { open = false }, width = 250.dp) {
-            DeskMenuItem(stringResource(R.string.import_a_project_file), { open = false; onImport() }, HomeIcons.Upload)
-            DeskMenuItem(stringResource(R.string.project_link_import), { open = false; onImportLink() }, HomeIcons.Link)
-            DeskMenuItem(stringResource(R.string.send_receive_from_phone), { open = false; DeviceSend.showCode(context, null) }, HomeIcons.Devices)
         }
     }
 }
@@ -432,7 +406,6 @@ private fun ProjectsPane(
                                         if (onCollect != null) DeskMenuItem(stringResource(R.string.home_collect_media), { close(); onCollect(info.id) }, HomeIcons.Folder)
                                     }
                                     DeskMenuItem(stringResource(R.string.version_history), { close(); onHistory(info) }, ChromeIcons.Undo)
-                                    if (!info.damaged) DeskMenuItem(stringResource(R.string.send_to_phone), { close(); DeviceSend.showCode(context, info) }, HomeIcons.Devices)
                                     DeskMenuDivider()
                                     DeskMenuItem(stringResource(if (info.isElement) R.string.home_delete_asset else R.string.delete), { close(); onDelete(info) }, HomeIcons.Delete, danger = true, hint = "⌫")
                                 }

@@ -299,7 +299,6 @@ internal fun ProjectsSettings(settings: AppSettings, onDemoMode: (Boolean) -> Un
     SwitchRow(stringResource(R.string.settings_keep_media_copies), settings.keepMediaCopies, enabled = true) { settings.keepMediaCopies = it }
     ExportFolderRows(settings)
     DemoModeRow(settings, onDemoMode)
-    if (!DESK) SwitchRow(stringResource(R.string.settings_ask_mobile_data), settings.askMobileData, enabled = true) { settings.askMobileData = it }
     AiRows()
     AiGpuRow()
 }
@@ -309,7 +308,6 @@ internal fun ProjectRows(settings: AppSettings) {
     if (!DESK) SwitchRow(stringResource(R.string.settings_open_xml), settings.xmlUpload, enabled = true) { settings.xmlUpload = it }
     SwitchRow(stringResource(R.string.settings_keep_media_copies), settings.keepMediaCopies, enabled = true) { settings.keepMediaCopies = it }
     ExportFolderRows(settings)
-    if (!DESK) SwitchRow(stringResource(R.string.settings_ask_mobile_data), settings.askMobileData, enabled = true) { settings.askMobileData = it }
 }
 
 @Composable
@@ -322,7 +320,6 @@ internal fun AiRows() {
     CaptionModelRow()
     CutoutRows()
     AiModelRows()
-    DownloaderRow()
 }
 
 @Composable
@@ -448,31 +445,6 @@ internal fun folderView(folder: String?): FolderView? {
 internal fun rememberBundleFolderPicker(settings: AppSettings): () -> Unit =
     rememberFolderChoice(settings, settings.bundlesFolder, stringResource(R.string.settings_bundles_folder)) { settings.bundlesFolder = it }
 
-@Composable
-private fun DownloaderRow() {
-    val context = LocalContext.current
-    var present by remember { mutableStateOf(app.absentmotion.platform.videoDownloader().installed(context)) }
-    var bytes by remember { mutableLongStateOf(-1L) }
-    androidx.compose.runtime.LaunchedEffect(present) { if (present) bytes = withContext(Dispatchers.IO) { app.absentmotion.platform.videoDownloader().storedBytes(context) } }
-    if (!present) return
-    var ask by remember { mutableStateOf(false) }
-    val name = stringResource(R.string.downloader_engine_name)
-    ActionRow(stringResource(R.string.ai_delete_model, name), if (bytes > 0L) formatBytes(bytes) else "", chevron = false) { ask = true }
-    if (ask) AlertDialog(
-        onDismissRequest = { ask = false },
-        title = { Text(stringResource(R.string.settings_delete_model_title, name), color = Am.Navy) },
-        text = { Text(stringResource(R.string.settings_delete_model_text), color = Am.Navy) },
-        confirmButton = {
-            DialogPill(stringResource(R.string.delete)) {
-                ask = false
-                app.absentmotion.platform.videoDownloader().remove(context)
-                present = false
-            }
-        },
-        dismissButton = { DialogPill(stringResource(R.string.cancel), primary = false) { ask = false } },
-        containerColor = Am.Card,
-    )
-}
 
 @Composable
 private fun AiModelRows() {
@@ -543,36 +515,25 @@ private fun CutoutRows() {
 
 @Composable
 internal fun AiGpuRow() {
-    if (!app.absentmotion.Tier.has(app.absentmotion.Feature.AiEnhance)) return
     val context = LocalContext.current
-    var state by remember { mutableStateOf<Pair<Boolean, Boolean>?>(null) }
+    var state by remember { mutableStateOf<Boolean?>(null) }
     var loaded by remember { mutableStateOf(false) }
-    var ask by remember { mutableStateOf(false) }
     LaunchedEffect(Unit) {
         state = withContext(Dispatchers.Default) {
-            if (app.absentmotion.ai.AiNative.gpu?.software == false) app.absentmotion.ai.AiDevice.gpuOn(context) to app.absentmotion.ai.AiDevice.gpuRisky(context) else null
+            if (app.absentmotion.ai.AiNative.gpu?.software == false) app.absentmotion.ai.AiDevice.gpuOn(context) else null
         }
         loaded = true
     }
-    val current = state
-    if (current == null) {
+    val on = state
+    if (on == null) {
         if (!loaded) Spacer(Modifier.height(44.dp))
         return
     }
-    val (on, risky) = current
     fun choose(value: Boolean) {
         app.absentmotion.ai.AiDevice.setGpu(context, value)
-        state = value to risky
+        state = value
     }
-    SwitchRow(stringResource(R.string.settings_ai_gpu), on, enabled = true) { if (it && risky) ask = true else choose(it) }
-    if (ask) AlertDialog(
-        onDismissRequest = { ask = false },
-        title = { Text(stringResource(R.string.settings_ai_gpu), color = Am.Navy) },
-        text = { Text(stringResource(R.string.ai_gpu_warning), color = Am.Navy) },
-        confirmButton = { DialogPill(stringResource(R.string.audiofx_turn_on)) { ask = false; choose(true) } },
-        dismissButton = { DialogPill(stringResource(R.string.cancel), primary = false) { ask = false } },
-        containerColor = Am.Card,
-    )
+    SwitchRow(stringResource(R.string.settings_ai_gpu), on, enabled = true) { choose(it) }
 }
 
 @Composable

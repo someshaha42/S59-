@@ -28,20 +28,5 @@ internal val LocalRiskAsk = staticCompositionLocalOf<(UiText, () -> Unit) -> Uni
 @Composable
 internal fun RiskDialog(ask: RiskAsk?, text: Color, warning: Color, container: Color, onClose: (RiskAsk?) -> Unit) {
     ask ?: return
-    AlertDialog(
-        onDismissRequest = { onClose(null) },
-        title = {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Icon(ExportIcons.Warning, null, Modifier.size(22.dp), tint = warning)
-                Text(stringResource(R.string.unlock_title), Modifier.padding(start = 10.dp), color = text)
-            }
-        },
-        text = {
-            Text((ask.risks.map { it.reason.text() }.distinct() + stringResource(R.string.unlock_text)).joinToString("\n\n"),
-                Modifier.verticalScroll(rememberScrollState()), color = text)
-        },
-        confirmButton = { DialogPill(stringResource(R.string.unlock_use_anyway)) { onClose(ask) } },
-        dismissButton = { DialogPill(stringResource(R.string.cancel), primary = false, editor = container != Am.Card) { onClose(null) } },
-        containerColor = container,
-    )
+    androidx.compose.runtime.LaunchedEffect(ask) { onClose(ask) }
 }
