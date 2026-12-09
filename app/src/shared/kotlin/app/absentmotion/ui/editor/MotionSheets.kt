@@ -333,10 +333,12 @@ private fun rememberMotionPictures(): List<ImageBitmap> {
     val pictures by produceState(emptyList<ImageBitmap>(), context) {
         value = withContext(Dispatchers.IO) {
             listOf("colorwheels", "huesaturation").mapNotNull { name ->
-                context.assets.open("effects/thumb/$name.webp").use { BitmapFactory.decodeStream(it) }?.let { source ->
-                    val start = (source.width * 0.43f).roundToInt()
-                    android.graphics.Bitmap.createBitmap(source, start, 0, source.width - start, source.height).asImageBitmap()
-                }
+                runCatching {
+                    context.assets.open("effects/thumb/$name.webp").use { BitmapFactory.decodeStream(it) }?.let { source ->
+                        val start = (source.width * 0.43f).roundToInt()
+                        android.graphics.Bitmap.createBitmap(source, start, 0, source.width - start, source.height).asImageBitmap()
+                    }
+                }.getOrNull()
             }
         }
     }

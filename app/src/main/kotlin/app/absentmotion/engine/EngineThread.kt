@@ -360,14 +360,60 @@ class EngineThread(private val background: Int, context: Context? = null, privat
     private val shown = ArrayList<Shown>()
 
     class Still(val bitmap: android.graphics.Bitmap, val view: PreviewView, val owner: Any?)
+    class CanvasPreview(val owner: Any, val width: Int, val height: Int, val bitmap: Bitmap, val serial: Long)
     @Volatile var still: Still? = null
     private val presentedTo = MutableStateFlow<Surface?>(null)
     val presented = presentedTo.asStateFlow()
+    private val canvasPreviews = MutableStateFlow<CanvasPreview?>(null)
+    val previewBitmap = canvasPreviews.asStateFlow()
+    private val previewSizes = java.util.concurrent.ConcurrentHashMap<Any, Pair<Int, Int>>()
     private val requestedFlow = MutableStateFlow(0L to null as PreviewView?)
     val requested = requestedFlow.asStateFlow()
     val shownView: PreviewView? get() = view
 
     private fun topSurface(): Surface? = shown.lastOrNull { it.surface?.isValid == true }?.surface
+
+    fun attachCanvas(owner: Any, width: Int, height: Int) {
+        if (width <= 0 || height <= 0) return
+        val firstAttach = synchronized(shown) {
+            val existing = shown.firstOrNull { it.owner === owner }
+            if (existing == null) {
+                shown += Shown(owner)
+                true
+            } else false
+        }
+        previewSizes[owner] = width to height
+        if (firstAttach) {
+            handler.post {
+                if (closed) return@post
+                runCatching {
+                    val native = engine()
+                    if (!attachedOnce) {
+                        attachedOnce = true
+                        gpuCheck?.trying(native.openGl)
+                        watchedFrames = 0
+                        closeWatchLater()
+                    }
+                    mediaScene?.let { videos?.update(it, requestedView?.timeMs ?: 0, playing) }
+                }
+                renderNow()
+            }
+        } else {
+            requestRender()
+        }
+    }
+
+    fun detachCanvas(owner: Any) {
+        previewSizes.remove(owner)
+        val back = synchronized(shown) {
+            val wasTop = shown.lastOrNull()?.owner === owner
+            shown.removeAll { it.owner === owner }
+            if (wasTop) shown.lastOrNull()?.view else null
+        }
+        if (canvasPreviews.value?.owner === owner) canvasPreviews.value = null
+        if (back != null) setView(back)
+        else if (synchronized(shown) { shown.isEmpty() }) videos?.suspendPreview()
+    }
 
     fun attach(owner: Any, surface: Surface? = null) {
         val top = synchronized(shown) {
@@ -379,6 +425,7 @@ class EngineThread(private val background: Int, context: Context? = null, privat
     }
 
     fun forget(owner: Any) {
+        previewSizes.remove(owner)
         val back = synchronized(shown) {
             val wasTop = shown.lastOrNull()?.owner === owner
             shown.removeAll { it.owner === owner }
@@ -670,7 +717,30 @@ class EngineThread(private val background: Int, context: Context? = null, privat
             val v = view ?: return
             val exact = mediaScene?.let { videos?.previewReady(it, v.timeMs, playing) } != false
             if (!exact && mediaScene?.let { videos?.previewShown(it, v.timeMs, playing) } == false) return pauseWatch()
-            if (target != 0L) {
+            val canvasOwner = synchronized(shown) { shown.lastOrNull { previewSizes.containsKey(it.owner) }?.owner }
+            val canvasSize = canvasOwner?.let { previewSizes[it] }
+            if (canvasOwner != null && canvasSize != null) {
+                val native = engine()
+                if (watchPaused) {
+                    watchPaused = false
+                    if (watchedFrames >= 0) { gpuCheck?.trying(native.openGl); closeWatchLater() }
+                }
+                val started = System.nanoTime()
+                val bmp = native.renderSceneBitmap(
+                    canvasSize.first, canvasSize.second, v.timeMs.toDouble(),
+                    v.scale, v.dx, v.dy, background, v.selectedId, v.handles, v,
+                )
+                if (bmp != null) {
+                    if (watchedFrames >= 0 && ++watchedFrames >= GOOD_FRAMES) {
+                        watchedFrames = -1
+                        gpuCheck?.survived()
+                    }
+                    if (RenderStats.recording) RenderStats.add((System.nanoTime() - started) / 1e6, v.timeMs)
+                    renders++
+                    canvasPreviews.value = CanvasPreview(canvasOwner, canvasSize.first, canvasSize.second, bmp, renders)
+                    if (exact) renderedView.value = RenderedView(shownSerial, v.timeMs)
+                }
+            } else if (target != 0L) {
                 val native = engine()
                 if (watchPaused) {
                     watchPaused = false

@@ -407,7 +407,7 @@ class EffectMigration(
         private const val LIFT = "com.alightcreative.effects.lift"
 
         fun read(context: Context, catalog: EffectCatalog = EffectCatalog.read(context)): EffectMigration =
-            parse(context.assets.open(ASSET).bufferedReader().use { it.readText() }, catalog) { uri ->
+            parse(runCatching { context.assets.open(ASSET).bufferedReader().use { it.readText() } }.getOrDefault("{}"), catalog) { uri ->
                 runCatching {
                     val header = context.contentResolver.openInputStream(Uri.parse(uri))?.use { it.readAtMost(256 * 1024) }
                         ?: return@runCatching null

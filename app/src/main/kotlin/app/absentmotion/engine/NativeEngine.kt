@@ -147,6 +147,24 @@ class NativeEngine(internal val backend: Backend) : AutoCloseable {
         crop: Rect? = null,
     ): Boolean = false
 
+    fun renderSceneBitmap(
+        width: Int,
+        height: Int,
+        timeMs: Double,
+        scale: Float,
+        dx: Float,
+        dy: Float,
+        background: Int,
+        selectedId: Long,
+        handles: Int,
+        view: PreviewView,
+    ): Bitmap? {
+        if (width <= 0 || height <= 0) return null
+        val bmp = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
+        drawPreviewToCanvas(Canvas(bmp), timeMs, scale, dx, dy, background, view)
+        return bmp
+    }
+
     fun renderScene(
         target: Long,
         timeMs: Double,
@@ -166,41 +184,53 @@ class NativeEngine(internal val backend: Backend) : AutoCloseable {
             return 1
         } ?: return 1
         try {
-            canvas.drawColor(background)
-            val doc = scene
-            if (doc != null) {
-                canvas.save()
-                canvas.translate(dx, dy)
-                canvas.scale(scale, scale)
-                drawSceneContent(
-                    canvas = canvas,
-                    doc = doc,
-                    timeMs = timeMs.roundToInt(),
-                    solo = view.solo,
-                    soloIds = view.soloIds.toSet(),
-                    gridSpacing = view.gridSpacing,
-                )
-                canvas.restore()
-            }
-            if (view.guides.isNotEmpty() && doc != null) {
-                val guidePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                    color = 0xFFFF7043.toInt()
-                    strokeWidth = 2f
-                }
-                for (g in view.guides) {
-                    if (g.vertical) {
-                        val x = dx + g.at * scale
-                        canvas.drawLine(x, 0f, x, canvas.height.toFloat(), guidePaint)
-                    } else {
-                        val y = dy + g.at * scale
-                        canvas.drawLine(0f, y, canvas.width.toFloat(), y, guidePaint)
-                    }
-                }
-            }
+            drawPreviewToCanvas(canvas, timeMs, scale, dx, dy, background, view)
         } finally {
             runCatching { surface.unlockCanvasAndPost(canvas) }
         }
         return 0
+    }
+
+    private fun drawPreviewToCanvas(
+        canvas: Canvas,
+        timeMs: Double,
+        scale: Float,
+        dx: Float,
+        dy: Float,
+        background: Int,
+        view: PreviewView,
+    ) {
+        canvas.drawColor(background)
+        val doc = scene
+        if (doc != null) {
+            canvas.save()
+            canvas.translate(dx, dy)
+            canvas.scale(scale, scale)
+            drawSceneContent(
+                canvas = canvas,
+                doc = doc,
+                timeMs = timeMs.roundToInt(),
+                solo = view.solo,
+                soloIds = view.soloIds.toSet(),
+                gridSpacing = view.gridSpacing,
+            )
+            canvas.restore()
+        }
+        if (view.guides.isNotEmpty() && doc != null) {
+            val guidePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                color = 0xFFFF7043.toInt()
+                strokeWidth = 2f
+            }
+            for (g in view.guides) {
+                if (g.vertical) {
+                    val x = dx + g.at * scale
+                    canvas.drawLine(x, 0f, x, canvas.height.toFloat(), guidePaint)
+                } else {
+                    val y = dy + g.at * scale
+                    canvas.drawLine(0f, y, canvas.width.toFloat(), y, guidePaint)
+                }
+            }
+        }
     }
 
     fun setCameraView(on: Boolean) {

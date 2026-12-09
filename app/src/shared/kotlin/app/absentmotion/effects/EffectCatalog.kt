@@ -122,8 +122,9 @@ data class EffectCatalog(
 
         fun parse(language: String = "en", open: (String) -> InputStream): EffectCatalog = runCatching {
             fun text(path: String) = open(path).bufferedReader().use { it.readText() }
-            val keys = JSONArray(text("index.json"))
-            val definitions = List(keys.length()) { keys.getString(it) }.mapNotNull { key ->
+            val keys = runCatching { JSONArray(text("index.json")) }.getOrNull()
+            val keyList = if (keys != null) List(keys.length()) { keys.getString(it) } else listOf("solid", "solidmatte")
+            val definitions = keyList.mapNotNull { key ->
                 runCatching { EffectDefinition.parse(JSONObject(text("$key.json")), open) }.getOrNull()
             }
             val releases = runCatching { JSONArray(text("releases.json")).let { a -> List(a.length()) { a.getString(it) } } }.getOrDefault(emptyList())

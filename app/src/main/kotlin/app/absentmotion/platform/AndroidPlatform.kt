@@ -60,58 +60,35 @@ fun appVersion(): String {
     val context = LocalContext.current
     return androidx.compose.runtime.remember { versionName(context) }
 }
+internal class PreviewHandle(val engine: app.absentmotion.engine.EngineThread, val owner: Any)
+
 @androidx.compose.runtime.Composable
 fun SceneSurface(engine: app.absentmotion.engine.EngineThread, divisor: Int, size: androidx.compose.ui.unit.IntSize, modifier: androidx.compose.ui.Modifier, stillKey: Any? = null, onView: (Any) -> Unit = {}) {
-    var surfaceView by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf<android.view.SurfaceView?>(null) }
-    val createdAt = androidx.compose.runtime.remember { engine.requested.value.first }
-    androidx.compose.foundation.layout.Box(modifier) {
-        androidx.compose.ui.viewinterop.AndroidView(modifier = if (Build.VERSION.SDK_INT < 33) androidx.compose.ui.Modifier.fillMaxSize().clipToBounds() else androidx.compose.ui.Modifier.fillMaxSize(), factory = { context ->
-            android.view.SurfaceView(context).apply {
-                surfaceView = this
-                onView(this)
-                engine.attach(this)
-                holder.addCallback(object : android.view.SurfaceHolder.Callback {
-                    override fun surfaceCreated(holder: android.view.SurfaceHolder) {}
-                    override fun surfaceChanged(holder: android.view.SurfaceHolder, format: Int, width: Int, height: Int) = engine.attach(this@apply, holder.surface)
-                    override fun surfaceDestroyed(holder: android.view.SurfaceHolder) = engine.detach(holder.surface)
-                })
-            }
-        }, onRelease = { engine.forget(it) }, update = { view ->
-            if (divisor > 1 && size.width > 0) view.holder.setFixedSize((size.width / divisor).coerceAtLeast(1), (size.height / divisor).coerceAtLeast(1))
-            else view.holder.setSizeFromLayout()
-        })
-        val presented by engine.presented.collectAsState()
-        val mine = surfaceView?.holder?.surface
-        val rendered by engine.rendered.collectAsState()
-        androidx.compose.runtime.LaunchedEffect(rendered, mine, presented === mine) {
-            val view = surfaceView ?: return@LaunchedEffect
-            if (stillKey == null || mine == null || presented !== mine) return@LaunchedEffect
-            kotlinx.coroutines.delay(300)
-            val shot = engine.shownView ?: return@LaunchedEffect
-            val frame = view.holder.surfaceFrame
-            if (frame.width() <= 0 || frame.height() <= 0 || mine.isValid.not()) return@LaunchedEffect
-            val bitmap = android.graphics.Bitmap.createBitmap(frame.width(), frame.height(), android.graphics.Bitmap.Config.ARGB_8888)
-            runCatching {
-                android.view.PixelCopy.request(view, bitmap, { result ->
-                    if (result == android.view.PixelCopy.SUCCESS) engine.still = app.absentmotion.engine.EngineThread.Still(bitmap, shot, stillKey)
-                }, android.os.Handler(android.os.Looper.getMainLooper()))
-            }
+    val owner = androidx.compose.runtime.remember { Any() }
+    val handle = androidx.compose.runtime.remember(engine, owner) { PreviewHandle(engine, owner) }
+    androidx.compose.runtime.LaunchedEffect(handle) { onView(handle) }
+    androidx.compose.runtime.DisposableEffect(owner) {
+        onDispose { engine.detachCanvas(owner) }
+    }
+    val safeDivisor = divisor.coerceAtLeast(1)
+    androidx.compose.runtime.LaunchedEffect(owner, size, safeDivisor) {
+        if (size.width > 0 && size.height > 0) {
+            engine.attachCanvas(owner, (size.width / safeDivisor).coerceAtLeast(1), (size.height / safeDivisor).coerceAtLeast(1))
         }
-        val still = engine.still?.takeIf { stillKey != null && it.owner == stillKey }
-        val requested by engine.requested.collectAsState()
-        val next = requested.second.takeIf { requested.first > createdAt } ?: still?.view
-        if (still != null && next != null && presented !== mine) {
-            val image = androidx.compose.runtime.remember(still) { still.bitmap.asImageBitmap() }
-            val background = app.absentmotion.ui.theme.Am.PreviewBg
-            androidx.compose.foundation.Canvas(androidx.compose.ui.Modifier.fillMaxSize()) {
-                val k = next.scale / still.view.scale
-                val f = if (divisor > 1) divisor.toFloat() else 1f
-                drawRect(background)
-                drawImage(image,
-                    dstOffset = androidx.compose.ui.unit.IntOffset(((next.dx - still.view.dx * k) * f).roundToInt(), ((next.dy - still.view.dy * k) * f).roundToInt()),
-                    dstSize = androidx.compose.ui.unit.IntSize((image.width * k * f).roundToInt().coerceAtLeast(1), (image.height * k * f).roundToInt().coerceAtLeast(1)),
-                    filterQuality = androidx.compose.ui.graphics.FilterQuality.Low)
-            }
+    }
+    val frame by engine.previewBitmap.collectAsState()
+    val mine = frame?.takeIf { it.owner === owner }
+    val background = app.absentmotion.ui.theme.Am.PreviewBg
+    androidx.compose.foundation.Canvas(modifier.fillMaxSize()) {
+        drawRect(background)
+        if (mine != null) {
+            val image = mine.bitmap.asImageBitmap()
+            drawImage(
+                image = image,
+                dstOffset = androidx.compose.ui.unit.IntOffset.Zero,
+                dstSize = androidx.compose.ui.unit.IntSize(this.size.width.roundToInt().coerceAtLeast(1), this.size.height.roundToInt().coerceAtLeast(1)),
+                filterQuality = androidx.compose.ui.graphics.FilterQuality.Low,
+            )
         }
     }
 }
@@ -371,17 +348,11 @@ internal fun captionTextHeight(fonts: app.absentmotion.fonts.FontLibrary, text: 
 internal fun fontPreviewStyle() = androidx.compose.ui.text.PlatformTextStyle(includeFontPadding = false)
 
 internal fun readPreviewPixel(surface: Any?, x: Float, y: Float, complete: (Int?) -> Unit) {
-    val view = surface as? android.view.SurfaceView
-    val frame = view?.holder?.surfaceFrame
-    if (view == null || frame == null || frame.width() <= 0 || frame.height() <= 0) { complete(null); return }
-    val px = (x * frame.width()).toInt().coerceIn(0, frame.width() - 1)
-    val py = (y * frame.height()).toInt().coerceIn(0, frame.height() - 1)
-    val pixel = android.graphics.Bitmap.createBitmap(1, 1, android.graphics.Bitmap.Config.ARGB_8888)
-    runCatching {
-        android.view.PixelCopy.request(view, android.graphics.Rect(px, py, px + 1, py + 1), pixel, { result ->
-            complete(if (result == android.view.PixelCopy.SUCCESS) pixel.getPixel(0, 0) else null)
-        }, android.os.Handler(android.os.Looper.getMainLooper()))
-    }.onFailure { complete(null) }
+    val bmp = (surface as? PreviewHandle)?.engine?.previewBitmap?.value?.bitmap
+    if (bmp == null || bmp.isRecycled || bmp.width <= 0 || bmp.height <= 0) { complete(null); return }
+    val px = (x * bmp.width).toInt().coerceIn(0, bmp.width - 1)
+    val py = (y * bmp.height).toInt().coerceIn(0, bmp.height - 1)
+    complete(runCatching { bmp.getPixel(px, py) }.getOrNull())
 }
 
 internal fun captionDownloadDescription(context: Context, name: String, bytes: Long) =
