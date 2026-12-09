@@ -93,7 +93,7 @@ fun TemplatesTab(version: Int, onTemplate: (String) -> Unit, onProject: (Scene) 
     var renaming by remember { mutableStateOf<Pair<String, String>?>(null) }
     var confirm by remember { mutableStateOf<Pair<Int, () -> Unit>?>(null) }
     val savedTemplates by produceState(emptyList<SavedTemplate>(), version, rev) { value = withContext(Dispatchers.IO) { templates.list() } }
-    val savedPresets by produceState(emptyList<SavedPreset>(), version, rev, app.absentmotion.ui.export.PresetSharing.revision) { value = withContext(Dispatchers.IO) { presets.list() } }
+    val savedPresets by produceState(emptyList<SavedPreset>(), version, rev) { value = withContext(Dispatchers.IO) { presets.list() } }
     val shownTemplates = remember(savedTemplates, query) { savedTemplates.filter { matchesSearch(query, it.title) } }
     val shownPresets = remember(savedPresets, query) { savedPresets.filter { matchesSearch(query, it.title) } }
     val wide = LocalWide.current || LocalTablet.current
@@ -146,7 +146,6 @@ fun TemplatesTab(version: Int, onTemplate: (String) -> Unit, onProject: (Scene) 
                                 menu == p.id, { menu = if (it) p.id else null },
                                 stringResource(R.string.rename) to HomeIcons.Pencil to { menu = null; renaming = p.id to p.title },
                                 stringResource(R.string.delete) to HomeIcons.Delete to { menu = null; confirm = R.string.template_delete_preset to { scope.launch { withContext(Dispatchers.IO) { presets.delete(p.id) }; rev++ } } },
-                                stringResource(R.string.preset_share) to HomeIcons.Export to { menu = null; app.absentmotion.ui.export.PresetSharing.preset = p },
                             )
                         }
                     }
@@ -280,13 +279,25 @@ private fun Menu(open: Boolean, onOpen: (Boolean) -> Unit, vararg rows: Pair<Pai
     }
 }
 
+internal fun decodeThumbBytes(bytes: ByteArray?, limit: Int = 512): ImageBitmap? {
+    bytes ?: return null
+    return try {
+        val bounds = android.graphics.BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
+        if (bounds.outWidth <= 0 || bounds.outHeight <= 0) null
+        else BitmapFactory.decodeByteArray(bytes, 0, bytes.size, android.graphics.BitmapFactory.Options().apply {
+            inSampleSize = app.absentmotion.media.pictureSample(maxOf(bounds.outWidth, bounds.outHeight), limit)
+        })?.asImageBitmap()
+    } catch (_: Exception) { null } catch (_: OutOfMemoryError) { null }
+}
+
 @Composable
 internal fun rememberPresetPicture(preset: SavedPreset, engine: (() -> app.absentmotion.engine.EngineThread)?): ImageBitmap? {
     val context = LocalContext.current
     val picture by produceState<ImageBitmap?>(null, preset, engine != null) {
         value = engine?.let { make ->
             try {
-                withContext(Dispatchers.IO) { decodeCommunityThumb(app.absentmotion.library.presetCardPicture(context, preset, make())) }
+                withContext(Dispatchers.IO) { decodeThumbBytes(app.absentmotion.library.presetCardPicture(context, preset, make())) }
             } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Exception) { null }
         }
     }

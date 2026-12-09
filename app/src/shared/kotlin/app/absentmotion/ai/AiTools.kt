@@ -22,7 +22,6 @@ import app.absentmotion.editor.EditorState
 import app.absentmotion.export.FrameInterpolation
 import app.absentmotion.export.Smoothing
 import app.absentmotion.export.holdingVideo
-import app.absentmotion.library.CrashLogs
 import app.absentmotion.model.Layer
 import app.absentmotion.model.MediaDeclaration
 import app.absentmotion.model.XmlNode
@@ -203,7 +202,7 @@ class AiTools(private val context: Context, private val state: EditorState, priv
             var result: AiMedia? = null
             var committed = false
             var fallback: Int? = null
-            try { CrashLogs.during("running AI ${action.name.lowercase()}") { Tier.unlocking(risks.mapNotNull { it.key as? Feature }) { holdingPreview(action) {
+            try { Tier.unlocking(risks.mapNotNull { it.key as? Feature }) { holdingPreview(action) {
                 val report: AiProgress = { fraction, text ->
                     withContext(Dispatchers.Main) { progress = fraction.coerceIn(0f, 1f); message = text }
                 }
@@ -351,7 +350,7 @@ class AiTools(private val context: Context, private val state: EditorState, priv
                     state.panel = EditorPanel.Tools
                     state.effectBrowserOpen = false
                 }
-            } } } } catch (_: CancellationException) {
+            } } } catch (_: CancellationException) {
                 message = AppText.get(R.string.ai_cancelled)
             } catch (e: ModelNotReady) {
                 message = e.message ?: AppText.get(R.string.ai_model_not_ready_default); retry = action

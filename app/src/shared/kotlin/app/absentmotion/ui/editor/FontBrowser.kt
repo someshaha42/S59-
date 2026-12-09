@@ -1,7 +1,5 @@
 package app.absentmotion.ui.editor
 
-import app.absentmotion.ui.tutorial.tutorialGuard
-
 import app.absentmotion.ui.theme.Am
 import app.absentmotion.ui.theme.Presence
 import app.absentmotion.ui.theme.presence
@@ -296,7 +294,7 @@ private val LanguageLabels = mapOf(
 
 @Composable
 internal fun FontIconButton(icon: androidx.compose.ui.graphics.vector.ImageVector, label: String, modifier: Modifier = Modifier, tint: Color = Am.OnDark, onClick: () -> Unit) {
-    Box(modifier.size(42.dp).tutorialGuard().clickable(onClick = onClick), contentAlignment = Alignment.Center) {
+    Box(modifier.size(42.dp).clickable(onClick = onClick), contentAlignment = Alignment.Center) {
         Icon(icon, label, Modifier.size(24.dp), tint = tint)
         HoldName(label)
     }

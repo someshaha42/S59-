@@ -294,7 +294,7 @@ private val QuickSlot = 44.dp
 
 @Composable
 internal fun QuickEditor(settings: AppSettings, chosen: List<String> = settings.quickSettings, onChosen: (List<String>) -> Unit = { settings.quickSettings = it }) {
-    val shown = chosen - "app"
+    val shown = chosen
     val off = QuickAll.filterNot { it in chosen }
     val board = remember { ToolBoard(shown) }
     board.order = shown
@@ -308,8 +308,7 @@ internal fun QuickEditor(settings: AppSettings, chosen: List<String> = settings.
                 Box(Modifier.matchParentSize().padding(horizontal = QuickSlot).clip(frame).background(Am.Card).border(1.dp, Am.HomeLine, frame))
                 Column(Modifier.onPlaced { board.coords = it }) {
                     QuickLine(width, null) { DrawerTitle() }
-                    QuickLine(width, false) { Inert(quickLabel("app")) { QuickItem("app", settings, {}, {}) } }
-                    var last: String? = "app"
+                    var last: String? = null
                     shown.forEach { id ->
                         if (quickGap(last, id)) Spacer(Modifier.height(CardGap))
                         last = id

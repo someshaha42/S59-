@@ -65,8 +65,6 @@ import androidx.compose.runtime.remember
 import app.absentmotion.model.mediaUris
 import androidx.compose.ui.res.stringResource
 import app.absentmotion.R
-import app.absentmotion.ui.tutorial.tutorialGuard
-import app.absentmotion.ui.tutorial.tutorialTarget
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.mutableStateOf
@@ -239,17 +237,17 @@ private fun PhoneEditorBody(state: EditorState, onExit: () -> Unit, addLibrary: 
             val shown = remember { state.bodyShown }
             SideEffect { state.bodyShown = true }
             Column(Modifier.fillMaxSize()) {
-                EditorTopBar(state, onExit, Modifier.fillMaxWidth().height(42.dp).enterFade(skip = shown).tutorialGuard(any = true))
-                Box(Modifier.fillMaxWidth().weight(1f).tutorialTarget("preview")) {
+                EditorTopBar(state, onExit, Modifier.fillMaxWidth().height(42.dp).enterFade(skip = shown))
+                Box(Modifier.fillMaxWidth().weight(1f)) {
                     Preview(state, Modifier.fillMaxSize())
                     (state.drawing as? app.absentmotion.editor.PointMode)?.let { PointOverlay(state, it, Modifier.fillMaxSize()) }
-                    Presence(state.previewPanelOpen) { PreviewModePanel(state, Modifier.align(Alignment.CenterEnd).presence(slideX = 0.4f).tutorialGuard(any = true)) }
+                    Presence(state.previewPanelOpen) { PreviewModePanel(state, Modifier.align(Alignment.CenterEnd).presence(slideX = 0.4f)) }
                     AnimateButton(state, Modifier.align(Alignment.BottomEnd))
-                    if (state.settings.transitionInPreview) TransitionButton(state, Modifier.align(Alignment.BottomStart).padding(12.dp).tutorialTarget("transition"))
+                    if (state.settings.transitionInPreview) TransitionButton(state, Modifier.align(Alignment.BottomStart).padding(12.dp))
                     HistoryNotes(state, Modifier.align(Alignment.BottomCenter))
                 }
-                Box(Modifier.fillMaxWidth().height(46.dp).enterFade(skip = shown).tutorialTarget("playbar")) {
-                    PlayBar(state, Modifier.fillMaxSize().tutorialGuard(any = true))
+                Box(Modifier.fillMaxWidth().height(46.dp).enterFade(skip = shown)) {
+                    PlayBar(state, Modifier.fillMaxSize())
                     LevelMeter(state, Modifier.align(Alignment.BottomStart).fillMaxWidth().height(2.1.dp))
                 }
                 val screen = LocalConfiguration.current
@@ -257,7 +255,7 @@ private fun PhoneEditorBody(state: EditorState, onExit: () -> Unit, addLibrary: 
                 val lower = lowerPanelHeight(available, wanted)
                 val scroll = androidx.compose.foundation.rememberScrollState()
                 LaunchedEffect(scroll) { androidx.compose.runtime.snapshotFlow { scroll.maxValue }.collect { scroll.scrollTo(it) } }
-                Box(Modifier.fillMaxWidth().height(lower).enterFade(skip = shown).background(Am.TimelineBg).tutorialTarget("timeline").verticalScroll(scroll, enabled = lower < wanted)) {
+                Box(Modifier.fillMaxWidth().height(lower).enterFade(skip = shown).background(Am.TimelineBg).verticalScroll(scroll, enabled = lower < wanted)) {
                     Box(Modifier.fillMaxWidth().height(wanted)) {
                         Timeline(state, Modifier.fillMaxSize())
                         LowerPanels(state, addLibrary)
@@ -287,20 +285,20 @@ internal fun LowerPanels(state: EditorState, addLibrary: AddLibrary, top: Boolea
         },
         Modifier.fillMaxSize(),
     ) {
-        val lower = Modifier.align(if (top) Alignment.TopCenter else Alignment.BottomCenter).fillMaxWidth().pointerInput(Unit) {}.tutorialGuard(any = true)
+        val lower = Modifier.align(if (top) Alignment.TopCenter else Alignment.BottomCenter).fillMaxWidth().pointerInput(Unit) {}
         val tall = top && !state.easingOpen && (state.panel == EditorPanel.Blending || state.panel == EditorPanel.Effects || state.panel == EditorPanel.MoveTransform)
         when {
             state.sourcePick != null -> SourcePickBar(state, lower)
-            state.drawing is app.absentmotion.editor.PointMode -> Box(lower.height(PanelHeight).background(Am.Panel).tutorialTarget("panel")) { (state.drawing as? app.absentmotion.editor.PointMode)?.let { PointPanel(state, it) } }
-            state.addOpen -> AddPopup(state, lower.height(AddPopupHeight).tutorialTarget("add_panel"), addLibrary)
+            state.drawing is app.absentmotion.editor.PointMode -> Box(lower.height(PanelHeight).background(Am.Panel)) { (state.drawing as? app.absentmotion.editor.PointMode)?.let { PointPanel(state, it) } }
+            state.addOpen -> AddPopup(state, lower.height(AddPopupHeight), addLibrary)
             MultiSelect.active -> MultiBar(state, lower.height(48.dp))
             state.selectedId == null -> {
-                if (transitionHere && !state.settings.transitionInPreview) TransitionButton(state, Modifier.align(Alignment.BottomEnd).padding(bottom = 58.dp).tutorialTarget("transition"), fromEnd = true)
-                AddButton(state, Modifier.align(Alignment.BottomEnd).tutorialTarget("add"))
+                if (transitionHere && !state.settings.transitionInPreview) TransitionButton(state, Modifier.align(Alignment.BottomEnd).padding(bottom = 58.dp), fromEnd = true)
+                AddButton(state, Modifier.align(Alignment.BottomEnd))
             }
-            state.volumeOpen && state.panel == EditorPanel.Tools -> key(state.selectedId) { app.absentmotion.ui.editor.panels.PhoneFit(lower.height(PanelHeight).tutorialTarget("panel")) { VolumePanel(state, Modifier.fillMaxSize()) } }
-            state.panel == EditorPanel.Tools -> LayerTools(state, (if (top) lower else lower.height(PanelHeight)).tutorialTarget("tools"), side = top)
-            else -> app.absentmotion.ui.editor.panels.PhoneFit((if (tall) lower.fillMaxHeight() else lower.height(PanelHeight)).tutorialTarget("panel")) { LayerPanel(state, Modifier.fillMaxSize()) }
+            state.volumeOpen && state.panel == EditorPanel.Tools -> key(state.selectedId) { app.absentmotion.ui.editor.panels.PhoneFit(lower.height(PanelHeight)) { VolumePanel(state, Modifier.fillMaxSize()) } }
+            state.panel == EditorPanel.Tools -> LayerTools(state, if (top) lower else lower.height(PanelHeight), side = top)
+            else -> app.absentmotion.ui.editor.panels.PhoneFit(if (tall) lower.fillMaxHeight() else lower.height(PanelHeight)) { LayerPanel(state, Modifier.fillMaxSize()) }
         }
     }
     Swap(state.keypad, Modifier.fillMaxSize(), rise = 0.dp) {

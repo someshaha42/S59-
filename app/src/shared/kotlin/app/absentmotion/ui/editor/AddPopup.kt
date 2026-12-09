@@ -83,8 +83,6 @@ import app.absentmotion.ui.theme.Motion
 import app.absentmotion.ui.theme.Swap
 import app.absentmotion.ui.theme.TilePress
 import app.absentmotion.ui.theme.pressScale
-import app.absentmotion.ui.tutorial.tutorialTarget
-import app.absentmotion.ui.tutorial.tutorialGuard
 import androidx.compose.foundation.LocalIndication
 import androidx.annotation.StringRes
 import androidx.compose.ui.res.stringResource
@@ -101,7 +99,7 @@ private val Disc get() = Am.Panel
 @Composable
 fun AddButton(state: EditorState, modifier: Modifier = Modifier) {
     val press = remember { MutableInteractionSource() }
-    Box(modifier.size(73.dp).tutorialGuard().clickable(interactionSource = press, indication = null) { state.addOpen = true }, contentAlignment = Alignment.Center) {
+    Box(modifier.size(73.dp).clickable(interactionSource = press, indication = null) { state.addOpen = true }, contentAlignment = Alignment.Center) {
         Box(
             Modifier.size(47.dp).pressScale(press).shadow(4.dp, CircleShape).background(Disc, CircleShape).border(1.8.dp, Am.Accent, CircleShape),
             contentAlignment = Alignment.Center,
@@ -158,7 +156,7 @@ internal fun AddPopup(state: EditorState, modifier: Modifier = Modifier, library
                 val endFade by animateFloatAsState(if (scroll.canScrollForward) 1f else 0f, Motion.fast(), label = "tabEnd")
                 val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
                 Row(Modifier.fillMaxHeight().horizontalScroll(scroll).padding(start = 6.dp)) {
-                    Tabs.forEachIndexed { i, tab -> TabButton(tab, active = i == selectedTab, enabled = true, Modifier.width(tabWidth).tutorialTarget(if (i == 1) "add_tab_media" else if (i == 2) "add_tab_audio" else null)) { selectedTab = i } }
+                    Tabs.forEachIndexed { i, tab -> TabButton(tab, active = i == selectedTab, enabled = true, Modifier.width(tabWidth)) { selectedTab = i } }
                 }
                 Box(
                     Modifier.align(Alignment.CenterStart).width(24.dp).fillMaxHeight()
@@ -172,7 +170,7 @@ internal fun AddPopup(state: EditorState, modifier: Modifier = Modifier, library
                 )
                 if (selectedTab == 1) MediaPickBar(state, library)
             }
-            val body = Modifier.weight(1f).fillMaxWidth().background(Am.Panel).tutorialTarget(if (selectedTab == 1) "add_media" else if (selectedTab == 2) "add_audio" else null)
+            val body = Modifier.weight(1f).fillMaxWidth().background(Am.Panel)
             Swap(selectedTab, body, rise = 0.dp) { TabPage(selectedTab, state, library) }
         }
         QuickBar(state, Modifier.width(64.dp).fillMaxHeight())
@@ -191,7 +189,7 @@ private fun TabPage(tab: Int, state: EditorState, library: AddLibrary) {
 private fun TabButton(tab: Tab, active: Boolean, enabled: Boolean, modifier: Modifier, onClick: () -> Unit) {
     val tint = if (active) Am.Accent else Am.OnDark
     Column(
-        modifier.tutorialGuard().fillMaxHeight().alpha(if (enabled) 1f else DimAlpha).clickable(enabled = enabled, onClick = onClick),
+        modifier.fillMaxHeight().alpha(if (enabled) 1f else DimAlpha).clickable(enabled = enabled, onClick = onClick),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         Spacer(Modifier.height(6.5.dp))
@@ -219,7 +217,7 @@ private fun ShapePages(state: EditorState, modifier: Modifier) = androidx.compos
                         for (def in row) {
                             val press = remember { MutableInteractionSource() }
                             Box(
-                                Modifier.size(cell, 61.dp).tutorialGuard().pressScale(press, TilePress).clickable(press, LocalIndication.current) {
+                                Modifier.size(cell, 61.dp).pressScale(press, TilePress).clickable(press, LocalIndication.current) {
                                     state.addShape(def)
                                     state.addOpen = false
                                 },
@@ -249,7 +247,7 @@ private fun ToolsPage(state: EditorState, modifier: Modifier) {
             val tool = app.absentmotion.ui.home.toolInfo(id)
             val press = remember { MutableInteractionSource() }
             Column(
-                Modifier.fillMaxWidth().height(96.dp).tutorialGuard().pressScale(press, TilePress).clickable(press, LocalIndication.current) { state.openTool(id, importLink) },
+                Modifier.fillMaxWidth().height(96.dp).pressScale(press, TilePress).clickable(press, LocalIndication.current) { state.openTool(id, importLink) },
                 horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center,
             ) {
                 Icon(tool.icon, null, Modifier.size(28.dp), tint = Am.OnDark)
@@ -259,7 +257,7 @@ private fun ToolsPage(state: EditorState, modifier: Modifier) {
         items(userTools, key = { app.absentmotion.ui.home.UserToolPrefix + it.key }) { tool ->
             val press = remember { MutableInteractionSource() }
             Column(
-                Modifier.fillMaxWidth().height(96.dp).tutorialGuard().pressScale(press, TilePress).clickable(press, LocalIndication.current) { state.userTool = tool.key },
+                Modifier.fillMaxWidth().height(96.dp).pressScale(press, TilePress).clickable(press, LocalIndication.current) { state.userTool = tool.key },
                 horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center,
             ) {
                 Icon(remember(tool.hash) { app.absentmotion.ui.home.toolLogo(tool) } ?: app.absentmotion.ui.home.HomeIcons.ToolsTab, null, Modifier.size(28.dp), tint = Am.OnDark)
@@ -286,7 +284,7 @@ private fun TemplatePage(state: EditorState, modifier: Modifier) {
     LazyVerticalGrid(GridCells.Adaptive(80.dp), modifier.clipToBounds()) {
         item(key = "all") {
             val press = remember { MutableInteractionSource() }
-            Column(Modifier.fillMaxWidth().height(96.dp).tutorialGuard().pressScale(press, TilePress).clickable(press, LocalIndication.current) { all = true },
+            Column(Modifier.fillMaxWidth().height(96.dp).pressScale(press, TilePress).clickable(press, LocalIndication.current) { all = true },
                 horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
                 MediaGridIcon(Modifier.size(24.dp))
                 Text(stringResource(R.string.view_all), color = Am.OnDark, fontSize = 16.sp, maxLines = 1)
@@ -302,7 +300,7 @@ private fun TemplatePage(state: EditorState, modifier: Modifier) {
             } else LazyVerticalGrid(GridCells.Fixed(3), Modifier.weight(1f)) {
                 items(saved, key = { it.id }) { t -> TemplateCell(t, Modifier.fillMaxWidth().height(140.dp)) { open(t) } }
             }
-            Box(Modifier.fillMaxWidth().height(48.dp).tutorialGuard().clickable { all = false }, Alignment.Center) { Text(stringResource(R.string.action_close), color = Am.Accent, fontSize = 18.sp) }
+            Box(Modifier.fillMaxWidth().height(48.dp).clickable { all = false }, Alignment.Center) { Text(stringResource(R.string.action_close), color = Am.Accent, fontSize = 18.sp) }
         }
     }
 }
@@ -310,7 +308,7 @@ private fun TemplatePage(state: EditorState, modifier: Modifier) {
 @Composable
 private fun TemplateCell(template: SavedTemplate, modifier: Modifier, onClick: () -> Unit) {
     val press = remember { MutableInteractionSource() }
-    Box(modifier.tutorialGuard().padding(horizontal = 2.5.dp, vertical = 10.dp).pressScale(press, TilePress).background(Color.Black).clickable(press, LocalIndication.current, onClick = onClick)) {
+    Box(modifier.padding(horizontal = 2.5.dp, vertical = 10.dp).pressScale(press, TilePress).background(Color.Black).clickable(press, LocalIndication.current, onClick = onClick)) {
         rememberFileBitmap(template.thumbnail, template.modified)?.let { Image(it, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop) }
         Text(
             template.title, Modifier.align(Alignment.BottomCenter).fillMaxWidth().background(Color(0x66000000)).padding(horizontal = 3.dp),
@@ -324,16 +322,16 @@ private fun QuickBar(state: EditorState, modifier: Modifier, close: Boolean = tr
     Column(modifier) {
         QuickItem(R.string.add_quick_freehand_brush, ChromeIcons.Freehand, height = 61.dp, iconTop = 7.dp, labelTop = 35.dp, onClick = { state.startFreehand() })
         QuickItem(R.string.add_quick_pen_tool, ChromeIcons.VectorDrawing, height = 61.dp, iconTop = 6.5.dp, labelTop = 35.dp, onClick = { state.startVectorDrawing() })
-        QuickItem(R.string.add_quick_text, ChromeIcons.TextTool, height = 48.dp, iconTop = 4.dp, labelTop = 31.dp, target = "add_text", onClick = { state.addText() })
+        QuickItem(R.string.add_quick_text, ChromeIcons.TextTool, height = 48.dp, iconTop = 4.dp, labelTop = 31.dp, onClick = { state.addText() })
         QuickItem(R.string.add_quick_captions, ChromeIcons.Captions, height = 48.dp, iconTop = 4.dp, labelTop = 31.dp, onClick = { state.addOpen = false; state.captionsOpen = true })
         if (close) BarButton(ChromeIcons.CloseThick, stringResource(R.string.action_close), Modifier.fillMaxWidth().weight(1f)) { state.addOpen = false }
     }
 }
 
 @Composable
-private fun QuickItem(@StringRes label: Int, icon: ImageVector, height: Dp, iconTop: Dp, labelTop: Dp, target: String? = null, onClick: () -> Unit) {
+private fun QuickItem(@StringRes label: Int, icon: ImageVector, height: Dp, iconTop: Dp, labelTop: Dp, onClick: () -> Unit) {
     val press = remember { MutableInteractionSource() }
-    Column(Modifier.fillMaxWidth().height(height).tutorialTarget(target).tutorialGuard().pressScale(press, TilePress).clickable(press, LocalIndication.current, onClick = onClick), horizontalAlignment = Alignment.CenterHorizontally) {
+    Column(Modifier.fillMaxWidth().height(height).pressScale(press, TilePress).clickable(press, LocalIndication.current, onClick = onClick), horizontalAlignment = Alignment.CenterHorizontally) {
         Spacer(Modifier.height(iconTop))
         Icon(icon, null, Modifier.size(24.dp), tint = Am.OnDark)
         Spacer(Modifier.height(labelTop - iconTop - 24.dp))

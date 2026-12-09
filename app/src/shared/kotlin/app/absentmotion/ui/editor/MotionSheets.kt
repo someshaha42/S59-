@@ -1,8 +1,6 @@
 package app.absentmotion.ui.editor
 
-import app.absentmotion.ui.tutorial.tutorialTarget
 import app.absentmotion.ui.adaptive.deskLayout
-import app.absentmotion.ui.tutorial.tutorialGuard
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
@@ -127,7 +125,7 @@ internal fun TransitionButton(state: EditorState, modifier: Modifier, compact: B
         val hide = stringResource(R.string.transition_hide)
         val press = remember { MutableInteractionSource() }
         val desk = deskLayout
-        Box(modifier.size(if (desk) 36.dp else if (compact) 46.dp else 73.dp).tutorialGuard()
+        Box(modifier.size(if (desk) 36.dp else if (compact) 46.dp else 73.dp)
             .semantics { customActions = listOf(CustomAccessibilityAction(hide) { state.transitionButtonDismissed = true; true }) }
             .pointerInput(state) {
                 detectHorizontalDragGestures(
@@ -157,13 +155,12 @@ internal fun AnimateButton(state: EditorState, modifier: Modifier) {
     Presence(shown) {
         val press = remember { MutableInteractionSource() }
         Box(
-            (if (deskLayout) modifier.presence(scaleFrom = 0.6f).size(30.dp) else modifier.offset { IntOffset(-clear.value.roundToPx(), 0) }.padding(12.dp).presence(scaleFrom = 0.6f).size(48.dp)).tutorialTarget("animate").tutorialGuard().pressScale(press)
+            (if (deskLayout) modifier.presence(scaleFrom = 0.6f).size(30.dp) else modifier.offset { IntOffset(-clear.value.roundToPx(), 0) }.padding(12.dp).presence(scaleFrom = 0.6f).size(48.dp)).pressScale(press)
                 .shadow(if (deskLayout) 0.dp else 4.dp, CircleShape).background(Am.Panel, CircleShape).border(if (deskLayout) 1.2.dp else 1.8.dp, Am.Accent, CircleShape)
                 .clickable(press, null) {
                     state.selectedId?.let {
                         state.playing = false
-                        if (deskLayout && app.absentmotion.ui.tutorial.Tutorial.running && state.projectId == state.settings.tutorialProject) state.tutorialAnimation = it
-                        else open = it
+                        open = it
                     }
                 },
             contentAlignment = Alignment.Center,
@@ -242,11 +239,11 @@ internal fun AnimationChoices(state: EditorState, ids: Set<Long>, onPick: (() ->
         if (ids.size > 1 && key == null) Toast.makeText(context, context.resources.getQuantityString(R.plurals.multi_applied_count, count, count.toString()), Toast.LENGTH_SHORT).show()
         if (motionId != null && key == null) onPick?.invoke()
     }
-    Row(Modifier.fillMaxWidth().height(40.dp).tutorialTarget("animation_tabs".takeIf { onPick != null }), verticalAlignment = Alignment.CenterVertically) {
+    Row(Modifier.fillMaxWidth().height(40.dp), verticalAlignment = Alignment.CenterVertically) {
         Choices(listOf(stringResource(R.string.animation_in), stringResource(R.string.animation_out), stringResource(R.string.animation_loop)), tab) { tab = it }
     }
     val ids = if (loop) Animations.Loops else Animations.InOut.map { it.id to it.label }
-    TileGrid(listOf<Pair<String, Int>?>(null) + ids, Modifier.tutorialTarget("animation_choices".takeIf { onPick != null })) { item, modifier ->
+    TileGrid(listOf<Pair<String, Int>?>(null) + ids) { item, modifier ->
         if (item == null) Tile(stringResource(R.string.none), record == null, modifier, { apply(null) }, null)
         else Tile(stringResource(item.second), item.first == chosen, modifier, { apply(item.first) }) {
             if (loop) drawLoop(item.first, clock.value, picture) else drawAnimation(Animations.find(item.first)!!, slot == MotionSlot.In, clock.value, picture)

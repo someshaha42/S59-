@@ -246,7 +246,6 @@ class EditorState(
     var panel by mutableStateOf(EditorPanel.Tools)
 
     var exportOpen by mutableStateOf(false)
-    internal var tutorialAnimation by mutableStateOf<Long?>(null)
 
     var toolPage: Pair<Long?, Int> = null to 0
 

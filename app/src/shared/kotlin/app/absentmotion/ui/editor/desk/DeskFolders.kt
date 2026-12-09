@@ -1,7 +1,5 @@
 package app.absentmotion.ui.editor
 
-import app.absentmotion.ui.tutorial.tutorialTarget
-
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -52,7 +50,7 @@ internal fun homeShortPath(path: String): String {
 @Composable
 internal fun <T> ColumnScope.DeskFolderContent(
     items: List<T>, query: String, clearQuery: () -> Unit, library: AddLibrary, file: (T) -> File, texts: (T) -> Array<String>, key: (T) -> Any,
-    tutorialSection: String, tile: @Composable (T) -> Unit,
+    tile: @Composable (T) -> Unit,
 ) {
     var opened by remember { mutableStateOf<String?>(null) }
     BackHandler(opened != null) { opened = null }
@@ -62,14 +60,11 @@ internal fun <T> ColumnScope.DeskFolderContent(
     val searching = query.isNotBlank()
     val current = opened?.takeIf { !searching }
     if (current != null) Row(Modifier.fillMaxWidth().height(36.dp).padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-        Box(Modifier.tutorialTarget("${tutorialSection}_folder_back")) {
-            DeskIcon(ChromeIcons.Back, stringResource(R.string.desk_folder_back)) { opened = null }
-        }
+        DeskIcon(ChromeIcons.Back, stringResource(R.string.desk_folder_back)) { opened = null }
         Image(rememberDeskFolderIcon(current in pinned), null, Modifier.size(24.dp))
         Text(File(current).name.ifEmpty { current }, Modifier.padding(start = 8.dp), color = Am.OnDark, fontSize = 13.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
-    val gridTarget = "${tutorialSection}_grid".takeIf { items.isNotEmpty() || paths.isNotEmpty() }
-    DeskGrid(Modifier.fillMaxWidth().weight(1f).tutorialTarget(gridTarget), top = query to current) {
+    DeskGrid(Modifier.fillMaxWidth().weight(1f), top = query to current) {
         when {
             searching && (!app.absentmotion.platform.PlatformFeatures.desktop || !app.absentmotion.platform.PlatformFeatures.linkFolders) -> items(items.filter { matchesSearch(query, *texts(it)) }, key = key) { tile(it) }
             searching -> {

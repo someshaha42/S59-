@@ -38,9 +38,6 @@ import app.absentmotion.brushes.CustomBrush
 import app.absentmotion.editor.FreehandMode
 import app.absentmotion.engine.EngineThread
 import app.absentmotion.i18n.AppText
-import app.absentmotion.library.CommunityClient
-import app.absentmotion.library.CommunityItem
-import app.absentmotion.library.CommunityKind
 import app.absentmotion.model.BrushLook
 import app.absentmotion.model.BrushPreset
 import app.absentmotion.model.DrawTool
@@ -55,24 +52,21 @@ import app.absentmotion.platform.BackHandler
 import app.absentmotion.platform.asImageBitmap
 import app.absentmotion.platform.rememberLauncherForActivityResult
 import app.absentmotion.ui.home.DialogPill
-import app.absentmotion.ui.home.sessionAllowed
 import app.absentmotion.ui.adaptive.deskLayout
 import app.absentmotion.ui.theme.Am
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.runInterruptible
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlin.math.PI
 import kotlin.math.sin
 
-private enum class BrushSource(val label: Int) { All(R.string.font_source_all), BuiltIn(R.string.brushes_builtin), Installed(R.string.brushes_installed), Community(R.string.home_tab_community) }
+private enum class BrushSource(val label: Int) { All(R.string.font_source_all), BuiltIn(R.string.brushes_builtin), Installed(R.string.brushes_installed) }
 
 private sealed class BrushEntry(val key: String) {
     class BuiltIn(val preset: BrushPreset) : BrushEntry("preset:${preset.name}")
     class Installed(val brush: CustomBrush) : BrushEntry("brush:${brush.id}")
-    class Shared(val item: CommunityItem) : BrushEntry("community:${item.name}")
 }
 
 private val Reasons = mapOf(
@@ -118,21 +112,8 @@ internal fun BrushBrowser(engine: EngineThread, mode: FreehandMode, onClose: () 
     var deleting by remember { mutableStateOf<CustomBrush?>(null) }
     var failure by remember { mutableStateOf<Failure?>(null) }
     var importing by remember { mutableStateOf(false) }
-    var allowed by remember { mutableStateOf(sessionAllowed) }
-    var community by remember { mutableStateOf<List<CommunityItem>?>(null) }
-    var communityFailed by remember { mutableStateOf(false) }
-    var attempt by remember { mutableIntStateOf(0) }
-    var adding by remember { mutableStateOf<String?>(null) }
-    val client = remember(context) { CommunityClient(context.cacheDir) }
     val installed by produceState(emptyList<CustomBrush>(), revision) { value = withContext(Dispatchers.IO) { library.installed() } }
     BackHandler { onClose() }
-    val wantsCommunity = source == BrushSource.Community || source == BrushSource.All
-    LaunchedEffect(allowed, wantsCommunity, attempt) {
-        if (!allowed || !wantsCommunity || community != null) return@LaunchedEffect
-        communityFailed = false
-        community = runCatching { runInterruptible(Dispatchers.IO) { client.index().items.filter { it.kind == CommunityKind.Brush } } }.getOrNull()
-        communityFailed = community == null
-    }
     val importer = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
         if (uris.isEmpty()) return@rememberLauncherForActivityResult
         scope.launch {
@@ -149,23 +130,8 @@ internal fun BrushBrowser(engine: EngineThread, mode: FreehandMode, onClose: () 
     val entries = buildList {
         if (source == BrushSource.All || source == BrushSource.BuiltIn) BrushPreset.entries.forEach { add(BrushEntry.BuiltIn(it)) }
         if (source == BrushSource.All || source == BrushSource.Installed) installed.forEach { add(BrushEntry.Installed(it)) }
-        if (source == BrushSource.All || source == BrushSource.Community) community.orEmpty().filter { item -> installed.none { it.name == item.title } }.forEach { add(BrushEntry.Shared(it)) }
     }
     val ink = Am.OnDark.toArgb()
-    fun pickShared(item: CommunityItem) {
-        if (adding != null) return
-        adding = item.name
-        scope.launch {
-            val brush = runCatching {
-                runInterruptible(Dispatchers.IO) { CustomBrush.decode(client.download(item).readBytes()).copy(name = item.title.ifEmpty { item.name }, creator = item.creator) }
-            }.getOrNull()
-            adding = null
-            if (brush == null) { failure = Failure(R.string.brushes_import_failed_title, AppText.get(R.string.font_import_reason_line, item.title, AppText.get(R.string.brush_reason_unreadable))); return@launch }
-            val problems = withContext(Dispatchers.IO) { if (library.has(brush)) emptyList() else library.add(listOf(brush)) }
-            if (problems.isNotEmpty()) failure = Failure(R.string.brushes_import_failed_title, brushFailureLines(problems))
-            else { mode.choose(brush); onClose() }
-        }
-    }
     Box(Modifier.fillMaxSize().background(Am.PanelInset)) {
         Column(Modifier.fillMaxSize()) {
             Row(Modifier.fillMaxWidth().height(42.dp).border(0.5.dp, Am.Line), verticalAlignment = Alignment.CenterVertically) {
@@ -185,22 +151,17 @@ internal fun BrushBrowser(engine: EngineThread, mode: FreehandMode, onClose: () 
                     val chosen = when (entry) {
                         is BrushEntry.BuiltIn -> mode.custom == null && !mode.smart && mode.preset == entry.preset
                         is BrushEntry.Installed -> mode.custom?.id == entry.brush.id
-                        is BrushEntry.Shared -> false
                     }
-                    val shared = entry as? BrushEntry.Shared
-                    val brush by produceState<CustomBrush?>((entry as? BrushEntry.Installed)?.brush, entry.key) {
-                        if (shared != null) value = runCatching { runInterruptible(Dispatchers.IO) { CustomBrush.decode(client.download(shared.item).readBytes()) } }.getOrNull()
-                    }
+                    val brush = (entry as? BrushEntry.Installed)?.brush
                     val preview by produceState<ImageBitmap?>(null, entry.key, brush, ink) {
                         value = when (entry) {
                             is BrushEntry.BuiltIn -> brushPreview(engine, entry.key, entry.preset.look, entry.preset.hardness, emptyMap(), ink)
-                            else -> brush?.let { brushPreview(engine, entry.key, it.look, it.hardness, it.images, ink) }
+                            is BrushEntry.Installed -> brushPreview(engine, entry.key, entry.brush.look, entry.brush.hardness, entry.brush.images, ink)
                         }
                     }
                     val label = when (entry) {
                         is BrushEntry.BuiltIn -> stringResource(entry.preset.labelRes())
                         is BrushEntry.Installed -> entry.brush.name
-                        is BrushEntry.Shared -> entry.item.title.ifEmpty { entry.item.name }
                     }
                     Box(Modifier.fillMaxWidth().height(104.dp).border(if (chosen) 2.dp else .5.dp, if (chosen) Am.Accent else Am.Line)
                         .rightClick { (entry as? BrushEntry.Installed)?.let { deleting = it.brush } }
@@ -208,36 +169,15 @@ internal fun BrushBrowser(engine: EngineThread, mode: FreehandMode, onClose: () 
                             when (entry) {
                                 is BrushEntry.BuiltIn -> { mode.choose(entry.preset); onClose() }
                                 is BrushEntry.Installed -> { mode.choose(entry.brush); onClose() }
-                                is BrushEntry.Shared -> pickShared(entry.item)
                             }
                         }) {
                         preview?.let { Image(it, label, Modifier.align(Alignment.TopCenter).padding(top = 10.dp, start = 8.dp, end = 8.dp).fillMaxWidth().height(52.dp), contentScale = ContentScale.Fit) }
                         Text(label, Modifier.align(Alignment.BottomCenter).padding(start = 22.dp, end = 22.dp, bottom = 10.dp), color = Am.OnDark, fontSize = 12.sp, maxLines = 1, textAlign = TextAlign.Center)
                         if (entry is BrushEntry.Installed) Icon(TextIcons.Import, stringResource(R.string.brushes_installed), Modifier.padding(8.dp).size(13.dp), tint = Am.OnDark.copy(alpha = .38f))
-                        if (shared != null) Box(Modifier.align(Alignment.TopEnd).padding(6.dp).size(18.dp), Alignment.Center) {
-                            if (adding == shared.item.name) CircularProgressIndicator(Modifier.size(14.dp), color = Am.Gold, strokeWidth = 2.dp)
-                            else Icon(TextIcons.Cloud, stringResource(R.string.home_tab_community), Modifier.size(15.dp), tint = Am.OnDark.copy(alpha = .38f))
-                        }
                     }
                 }
                 if (source == BrushSource.Installed && installed.isEmpty()) item(key = "none", span = { GridItemSpan(maxLineSpan) }) {
                     Text(stringResource(R.string.brushes_none_installed), Modifier.fillMaxWidth().padding(16.dp), color = Am.Caption, fontSize = 13.sp, textAlign = TextAlign.Center)
-                }
-                if (wantsCommunity) item(key = "community", span = { GridItemSpan(maxLineSpan) }) {
-                    Column(Modifier.fillMaxWidth().padding(16.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                        when {
-                            !allowed -> {
-                                Text(stringResource(R.string.brushes_community_note), color = Am.Caption, fontSize = 13.sp, textAlign = TextAlign.Center)
-                                DialogPill(stringResource(R.string.community_ask_button)) { sessionAllowed = true; allowed = true }
-                            }
-                            communityFailed -> {
-                                Text(stringResource(R.string.brushes_community_failed), color = Am.Caption, fontSize = 13.sp, textAlign = TextAlign.Center)
-                                DialogPill(stringResource(R.string.brushes_retry), primary = false, editor = true) { attempt++ }
-                            }
-                            community == null -> CircularProgressIndicator(Modifier.size(22.dp), color = Am.Gold, strokeWidth = 2.dp)
-                            community.orEmpty().isEmpty() -> Text(stringResource(R.string.brushes_community_empty), color = Am.Caption, fontSize = 13.sp, textAlign = TextAlign.Center)
-                        }
-                    }
                 }
                 item(key = "formats", span = { GridItemSpan(maxLineSpan) }) {
                     Text(stringResource(R.string.brushes_formats), Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp), color = Am.Caption, fontSize = 12.sp)

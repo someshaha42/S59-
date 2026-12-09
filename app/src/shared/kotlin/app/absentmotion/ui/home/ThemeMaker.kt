@@ -124,7 +124,6 @@ internal fun ThemeMaker(settings: AppSettings, onClose: () -> Unit) {
     val colors = remember { mutableStateMapOf<String, Color>().apply { putAll(Themes.palette(context, settings.theme, settings.systemDark).toMap()) } }
     var name by remember { mutableStateOf(if (settings.theme == Themes.CUSTOM) Themes.custom(context)?.name.orEmpty() else "") }
     var editing by remember { mutableStateOf<String?>(null) }
-    var help by remember { mutableStateOf(false) }
     var saved by remember { mutableStateOf(false) }
     fun show() { Am.palette = Palette.from(colors) }
     DisposableEffect(Unit) { onDispose { if (!saved) settings.restoreLook() } }
@@ -159,7 +158,6 @@ internal fun ThemeMaker(settings: AppSettings, onClose: () -> Unit) {
     }) {
         BigButton(stringResource(R.string.settings_import_theme), Modifier.fillMaxWidth().padding(top = 12.dp), primary = false) { load.launch() }
         Text(stringResource(R.string.theme_maker_about), Modifier.padding(top = 12.dp), color = Am.HomeDim, fontSize = 14.sp, lineHeight = 19.sp)
-        Text(stringResource(R.string.theme_maker_help), Modifier.padding(top = 4.dp).clickable { help = true }.padding(vertical = 6.dp), color = Am.HomeAccent, fontSize = 14.sp, fontWeight = FontWeight.Bold)
         SectionTitle(stringResource(R.string.theme_maker_name))
         Box(Modifier.fillMaxWidth().heightIn(min = 44.dp).clip12().background(Am.Card).padding(horizontal = 12.dp), contentAlignment = Alignment.CenterStart) {
             BasicTextField(name, { name = it.take(40) }, Modifier.fillMaxWidth(), textStyle = TextStyle(color = Am.HomeInk, fontSize = 16.sp).withUiFont(), singleLine = true, cursorBrush = SolidColor(Am.Navy))
@@ -199,7 +197,6 @@ internal fun ThemeMaker(settings: AppSettings, onClose: () -> Unit) {
             app.absentmotion.ui.editor.PhoneScreen { app.absentmotion.ui.editor.panels.FullColorPicker(settings, request, { editing = null }, {}) }
         }
     }
-    if (help) HelpScreen("themes.html") { help = false }
 }
 
 private fun Modifier.clip12() = clip(RoundedCornerShape(12.dp))

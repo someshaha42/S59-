@@ -2,7 +2,6 @@ package app.absentmotion.ui.editor
 
 import app.absentmotion.model.withEdgeMotions
 import app.absentmotion.ui.adaptive.deskLayout
-import app.absentmotion.ui.tutorial.tutorialGuard
 import app.absentmotion.model.Scene
 import app.absentmotion.model.XmlNode
 import app.absentmotion.model.shownName
@@ -171,9 +170,6 @@ import app.absentmotion.model.KeyScope
 import app.absentmotion.model.withKeyframesMoved
 import app.absentmotion.ui.theme.Am
 import app.absentmotion.ui.theme.Motion
-import app.absentmotion.ui.tutorial.TourFacts
-import app.absentmotion.ui.tutorial.kindOf
-import app.absentmotion.ui.tutorial.tutorialRegion
 import kotlin.math.abs
 import kotlin.math.ceil
 import kotlin.math.floor
@@ -383,9 +379,6 @@ fun Timeline(state: EditorState, modifier: Modifier = Modifier) {
             })
             .onSizeChanged { view.resizeViewport(it) }
             .then(if (deskLayout) Modifier.onGloballyPositioned { view.coordinates = it } else Modifier)
-            .tutorialRegion("ruler") { listOf(Rect(0f, 0f, view.size.width.toFloat(), view.rulerH)) }
-            .tutorialRegion("clip") { view.clipRows(media = false) }
-            .tutorialRegion("clip_media") { view.clipRows(media = true) }
             .pointerInput(view) {
                 if (deskLayout) desktopTimelineGestures(view, focus)
                 else timelineGestures(view) { if (state.settings.vibration) haptic.performHapticFeedback(HapticFeedbackType.LongPress) }
@@ -557,12 +550,12 @@ private fun RowSemantics(view: TimelineView) {
             val layer = view.layerAt(row) ?: continue
             key(layer.id) {
                 val chosen = layer.id == view.state.selectedId || layer.id in MultiSelect.ids
-                Box(Modifier.offset { IntOffset(0, (view.rowTop(row) - view.rulerH).roundToInt()) }.fillMaxWidth().height(RowHeight).tutorialGuard(any = true).semantics {
+                Box(Modifier.offset { IntOffset(0, (view.rowTop(row) - view.rulerH).roundToInt()) }.fillMaxWidth().height(RowHeight).semantics {
                     contentDescription = layer.shownName()
                     selected = chosen
                     listOfNotNull(hidden.takeIf { layer.hidden }, if (layer.locked) locked else timingLocked.takeIf { layer.timingLocked }).takeIf { it.isNotEmpty() }?.let { stateDescription = it.joinToString(", ") }
                     onClick(select) { view.tap(Hit.Header(layer.id)); true }
-                    customActions = if (app.absentmotion.ui.tutorial.Tutorial.running || view.state.lookOnly) emptyList() else listOf(
+                    customActions = if (view.state.lookOnly) emptyList() else listOf(
                         CustomAccessibilityAction(if (layer.hidden) show else hide) { view.state.toggleHidden(layer.id); true },
                         CustomAccessibilityAction(if (layer.node["lock"] == null) lock else unlock) { view.state.toggleLock(layer.id); true },
                     )
@@ -1179,21 +1172,6 @@ private class TimelineView(val state: EditorState, density: Density, private val
     private fun rowAt(y: Float): Int = floor((y - rulerH + scroll) / rowH).toInt()
 
     fun visibleRows(): IntRange = TimelineMath.visibleRows(layers.size, rowH, rulerH, rowsBottom, scroll)
-
-    fun clipRows(media: Boolean): List<Rect> {
-        val time = timeScale()
-        val from = headerWidth
-        val to = size.width.toFloat()
-        return visibleRows().mapNotNull { row ->
-            val layer = layerAt(row) ?: return@mapNotNull null
-            val kind = kindOf(layer)
-            val top = maxOf(rowTop(row), rulerH)
-            val bottom = minOf(rowTop(row) + rowH, rowsBottom)
-            val left = maxOf(time.x(layer.startTime.toFloat()), from)
-            val right = minOf(time.x(layer.endTime + 1f), to)
-            if (bottom > top && right > left && (kind == TourFacts.MEDIA || !media && kind == TourFacts.TEXT)) Rect(left, top, right, bottom) else null
-        }
-    }
 
     fun stripWindow(): StripWindow {
         val time = timeScale()

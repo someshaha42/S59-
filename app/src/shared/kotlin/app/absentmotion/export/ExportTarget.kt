@@ -4,8 +4,6 @@ import app.absentmotion.R
 import app.absentmotion.i18n.AppText
 import app.absentmotion.i18n.UiText
 import app.absentmotion.i18n.txt
-import app.absentmotion.library.CrashReason
-import app.absentmotion.library.crashReason
 import app.absentmotion.platform.PlatformFeatures
 import app.absentmotion.platform.Uri
 import java.io.File
@@ -107,10 +105,14 @@ internal fun ExportSpace.requireStorage() {
 }
 
 internal fun isStorageFailure(error: Throwable): Boolean =
-    error !is kotlinx.coroutines.CancellationException && (crashReason(error, "") == CrashReason.Storage ||
-        generateSequence(error) { it.cause }.take(16).any {
-            it.message.orEmpty().let { text -> "ENOSPC" in text || text.contains("no space left on device", ignoreCase = true) }
-        })
+    error !is kotlinx.coroutines.CancellationException &&
+        generateSequence(error) { it.cause }.take(16).any { cause ->
+            (cause as? android.system.ErrnoException)?.let {
+                it.errno == android.system.OsConstants.ENOSPC || it.errno == android.system.OsConstants.EDQUOT
+            } == true || cause.message.orEmpty().let { text ->
+                "ENOSPC" in text || text.contains("no space left on device", ignoreCase = true) || text.contains("not enough space", ignoreCase = true)
+            }
+        }
 
 internal inline fun storageFailure(error: Throwable, space: () -> ExportSpace): StorageFullException? {
     if (!isStorageFailure(error)) return null

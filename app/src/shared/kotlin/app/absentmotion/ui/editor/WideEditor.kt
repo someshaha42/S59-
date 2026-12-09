@@ -44,8 +44,6 @@ import app.absentmotion.ui.theme.Am
 import app.absentmotion.ui.theme.Presence
 import app.absentmotion.ui.theme.enterFade
 import app.absentmotion.ui.theme.presence
-import app.absentmotion.ui.tutorial.tutorialGuard
-import app.absentmotion.ui.tutorial.tutorialTarget
 
 val LocalWide = compositionLocalOf { false }
 val LocalTablet = compositionLocalOf { false }
@@ -84,25 +82,25 @@ internal fun WideEditorBody(state: EditorState, onExit: () -> Unit, addLibrary: 
         val side = textEdit || (state.selectedId != null && !state.addOpen && !MultiSelect.active)
         val reserve = if (side) SideWidth else 0.dp
         Column(Modifier.fillMaxSize().then(if (side) Modifier else Modifier.imePadding())) {
-            EditorTopBar(state, onExit, Modifier.fillMaxWidth().height(42.dp).enterFade().tutorialGuard(any = true))
+            EditorTopBar(state, onExit, Modifier.fillMaxWidth().height(42.dp).enterFade())
             Box(Modifier.fillMaxWidth().weight(1f)) {
-                Preview(state, Modifier.fillMaxSize().tutorialTarget("preview"), reserveEnd = reserve)
+                Preview(state, Modifier.fillMaxSize(), reserveEnd = reserve)
                 (state.drawing as? app.absentmotion.editor.PointMode)?.let { PointOverlay(state, it, Modifier.fillMaxSize().padding(end = reserve), reserve) }
                 MasterMeter(state, reserve)
                 Box(Modifier.fillMaxSize().padding(end = reserve)) {
-                    Presence(state.previewPanelOpen) { PreviewModePanel(state, Modifier.align(Alignment.CenterEnd).presence(slideX = 0.4f).tutorialGuard(any = true)) }
+                    Presence(state.previewPanelOpen) { PreviewModePanel(state, Modifier.align(Alignment.CenterEnd).presence(slideX = 0.4f)) }
                     AnimateButton(state, Modifier.align(Alignment.BottomEnd))
-                    if (state.settings.transitionInPreview) TransitionButton(state, Modifier.align(Alignment.BottomStart).padding(12.dp).tutorialTarget("transition"))
+                    if (state.settings.transitionInPreview) TransitionButton(state, Modifier.align(Alignment.BottomStart).padding(12.dp))
                     HistoryNotes(state, Modifier.align(Alignment.BottomCenter))
                 }
                 if (side) SidePanels(state, addLibrary, textEdit, textUi, Modifier.align(Alignment.CenterEnd))
             }
             Box(Modifier.fillMaxWidth().height(46.dp).background(Am.TimelineBg)) {
-                PlayBar(state, Modifier.align(Alignment.Center).widthIn(max = 560.dp).fillMaxSize().tutorialTarget("playbar").tutorialGuard(any = true))
-                if (!state.settings.transitionInPreview) TransitionButton(state, Modifier.align(Alignment.CenterEnd).padding(end = 12.dp).tutorialTarget("transition"), compact = true)
+                PlayBar(state, Modifier.align(Alignment.Center).widthIn(max = 560.dp).fillMaxSize())
+                if (!state.settings.transitionInPreview) TransitionButton(state, Modifier.align(Alignment.CenterEnd).padding(end = 12.dp), compact = true)
                 LevelMeter(state, Modifier.align(Alignment.BottomStart).fillMaxWidth().height(2.1.dp))
             }
-            Box(Modifier.fillMaxWidth().height(timeline).background(Am.TimelineBg).tutorialTarget("timeline")) {
+            Box(Modifier.fillMaxWidth().height(timeline).background(Am.TimelineBg)) {
                 Timeline(state, Modifier.fillMaxSize())
                 if (!side) LowerPanels(state, addLibrary, transitionHere = false)
             }
@@ -124,36 +122,36 @@ private fun RailEditorBody(state: EditorState, onExit: () -> Unit, addLibrary: A
     SideEffect { if (state.previewPanelOpen) state.previewPanelOpen = false }
     Box(Modifier.fillMaxSize()) {
         Row(Modifier.fillMaxSize().padding(end = if (dock == null) SideWidth + SideRailWidth else SideRailWidth)) {
-            Column(Modifier.width(LeftRailWidth).fillMaxHeight().background(Am.TopBar).tutorialGuard(any = true)) {
+            Column(Modifier.width(LeftRailWidth).fillMaxHeight().background(Am.TopBar)) {
                 BarButton(ChromeIcons.Exit, stringResource(R.string.topbar_exit_to_project_list), Modifier.fillMaxWidth().height(42.dp)) { onExit() }
                 PreviewModePanel(state, Modifier.weight(1f))
-                BarButton(ChromeIcons.Undo, stringResource(R.string.play_undo), Modifier.fillMaxWidth().height(46.dp).tutorialTarget("undo"), enabled = state.canUndo) { state.undo() }
-                BarButton(ChromeIcons.Redo, stringResource(R.string.play_redo), Modifier.fillMaxWidth().height(46.dp).tutorialTarget("redo"), enabled = state.canRedo) { state.redo() }
+                BarButton(ChromeIcons.Undo, stringResource(R.string.play_undo), Modifier.fillMaxWidth().height(46.dp), enabled = state.canUndo) { state.undo() }
+                BarButton(ChromeIcons.Redo, stringResource(R.string.play_redo), Modifier.fillMaxWidth().height(46.dp), enabled = state.canRedo) { state.redo() }
             }
             Column(Modifier.weight(1f).fillMaxHeight().padding(bottom = dock ?: 0.dp)) {
-                EditorTopBar(state, onExit, Modifier.fillMaxWidth().height(42.dp).enterFade().tutorialGuard(any = true), BarPlace.Project)
+                EditorTopBar(state, onExit, Modifier.fillMaxWidth().height(42.dp).enterFade(), BarPlace.Project)
                 Box(Modifier.fillMaxWidth().weight(1f)) {
-                    Preview(state, Modifier.fillMaxSize().tutorialTarget("preview"))
+                    Preview(state, Modifier.fillMaxSize())
                     (state.drawing as? app.absentmotion.editor.PointMode)?.let { PointOverlay(state, it, Modifier.fillMaxSize()) }
                     if (dock == null) MasterMeter(state, 0.dp)
                     AnimateButton(state, Modifier.align(Alignment.BottomEnd))
-                    if (state.settings.transitionInPreview) TransitionButton(state, Modifier.align(Alignment.BottomStart).padding(12.dp).tutorialTarget("transition"))
+                    if (state.settings.transitionInPreview) TransitionButton(state, Modifier.align(Alignment.BottomStart).padding(12.dp))
                     HistoryNotes(state, Modifier.align(Alignment.BottomCenter))
                 }
                 Box(Modifier.fillMaxWidth().height(46.dp).background(Am.TimelineBg)) {
-                    PlayBar(state, Modifier.align(Alignment.Center).widthIn(max = 360.dp).fillMaxSize().tutorialTarget("playbar").tutorialGuard(any = true), transportOnly = true)
-                    if (!state.settings.transitionInPreview) TransitionButton(state, Modifier.align(Alignment.CenterEnd).padding(end = 12.dp).tutorialTarget("transition"), compact = true)
+                    PlayBar(state, Modifier.align(Alignment.Center).widthIn(max = 360.dp).fillMaxSize(), transportOnly = true)
+                    if (!state.settings.transitionInPreview) TransitionButton(state, Modifier.align(Alignment.CenterEnd).padding(end = 12.dp), compact = true)
                     LevelMeter(state, Modifier.align(Alignment.BottomStart).fillMaxWidth().height(2.1.dp))
                 }
-                Box(Modifier.fillMaxWidth().height(timeline).background(Am.TimelineBg).tutorialTarget("timeline")) {
+                Box(Modifier.fillMaxWidth().height(timeline).background(Am.TimelineBg)) {
                     CompositionLocalProvider(LocalRail provides true) { Timeline(state, Modifier.fillMaxSize()) }
                 }
             }
         }
-        if (!layerSide) AddPopup(state, library = addLibrary) { content, rail -> SideFrame(dock, "add", content, rail) }
-        else SideFrame(dock, "side_panel", {
+        if (!layerSide) AddPopup(state, library = addLibrary) { content, rail -> SideFrame(dock, content, rail) }
+        else SideFrame(dock, {
             Column(Modifier.fillMaxSize()) {
-                EditorTopBar(state, onExit, Modifier.fillMaxWidth().height(42.dp).tutorialGuard(any = true), BarPlace.Layer)
+                EditorTopBar(state, onExit, Modifier.fillMaxWidth().height(42.dp), BarPlace.Layer)
                 BoxWithConstraints(Modifier.fillMaxWidth().weight(1f)) {
                     CompositionLocalProvider(LocalSideHeight provides maxHeight) {
                         if (textEdit) TextEditor(state, textUi, embedded = true)
@@ -167,17 +165,17 @@ private fun RailEditorBody(state: EditorState, onExit: () -> Unit, addLibrary: A
 }
 
 @Composable
-private fun androidx.compose.foundation.layout.BoxScope.SideFrame(dock: Dp?, target: String, content: @Composable () -> Unit, rail: @Composable () -> Unit) {
+private fun androidx.compose.foundation.layout.BoxScope.SideFrame(dock: Dp?, content: @Composable () -> Unit, rail: @Composable () -> Unit) {
     val solid = Modifier.background(Am.Panel).pointerInput(Unit) {}
     val place = if (dock == null) Modifier.align(Alignment.CenterEnd).padding(end = SideRailWidth).width(SideWidth).fillMaxHeight()
         else Modifier.align(Alignment.BottomStart).imePadding().padding(start = LeftRailWidth, end = SideRailWidth).fillMaxWidth().height(dock)
-    Box(place.then(solid).tutorialTarget(target)) { content() }
+    Box(place.then(solid)) { content() }
     Box(Modifier.align(Alignment.CenterEnd).width(SideRailWidth).fillMaxHeight().then(solid)) { rail() }
 }
 
 @Composable
 private fun SidePanels(state: EditorState, addLibrary: AddLibrary, textEdit: Boolean, textUi: TextEditUi, modifier: Modifier) {
-    BoxWithConstraints(modifier.width(SideWidth).fillMaxHeight().background(Am.Panel).pointerInput(Unit) {}.tutorialTarget("side_panel")) {
+    BoxWithConstraints(modifier.width(SideWidth).fillMaxHeight().background(Am.Panel).pointerInput(Unit) {}) {
         CompositionLocalProvider(LocalSideHeight provides maxHeight) {
             if (textEdit) TextEditor(state, textUi, embedded = true)
             else LowerPanels(state, addLibrary, top = true)

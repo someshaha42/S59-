@@ -15,36 +15,7 @@ internal interface UpdateSource {
     fun allows(url: URI, first: Boolean): Boolean
 }
 
-internal val GitHubReleaseAssetHosts = setOf("objects.githubusercontent.com", "release-assets.githubusercontent.com")
-
-internal object GitHubSource : UpdateSource {
-    private val repository = HOME_PAGE.removePrefix("https://github.com/").lowercase(Locale.ROOT)
-    override val releases = "https://api.github.com/repos/" + HOME_PAGE.removePrefix("https://github.com/") + "/releases?per_page=10"
-    override val signers = setOf(RELEASE_SIGNER)
-
-    override fun asset(tag: String, name: String) = "$HOME_PAGE/releases/download/$tag/$name"
-
-    override fun allows(url: URI, first: Boolean): Boolean {
-        if (!url.isAbsolute || url.isOpaque || !url.scheme.equals("https", ignoreCase = true)) return false
-        if (url.rawUserInfo != null || url.rawFragment != null || (url.port != -1 && url.port != 443)) return false
-        val host = url.host?.lowercase(Locale.ROOT) ?: return false
-        val path = url.rawPath.orEmpty().lowercase(Locale.ROOT)
-        if (path.split('/').any { it == ".." || it == "." } || path.contains('\\')) return false
-        val releaseFile = host == "github.com" && path.startsWith("/$repository/releases/download/")
-        val listing = host == "api.github.com" && (path == "/repos/$repository/releases" || (!first && path.matches(Regex("/repositories/[0-9]+/releases"))))
-        return releaseFile || listing || (!first && host in GitHubReleaseAssetHosts)
-    }
-}
-
-internal const val RELEASE_SIGNER = "5faf34792b681e8806a143e8a71c3cc550b4e5edd388ba292a46dc09cdb7e964"
-
-internal val STORE_INSTALLERS = setOf("com.android.vending")
-
-internal fun updatesInApp(installer: String?, signers: Set<String>, history: Set<String>, trusted: Set<String>?): Boolean {
-    if (installer in STORE_INSTALLERS) return false
-    if (trusted == null) return true
-    return signers.size == 1 && (signers.first() in trusted || history.any { it in trusted })
-}
+internal enum class UpdateFailure { Untrusted, Connection }
 
 internal const val MAX_REDIRECTS = 5
 
@@ -102,16 +73,3 @@ internal class TrustedHttp(private val source: UpdateSource, private val connect
         val REDIRECTS = setOf(301, 302, 303, 307, 308)
     }
 }
-
-internal fun parseDigest(value: String?): String? =
-    value?.trim()?.takeIf { it.startsWith("sha256:", ignoreCase = true) }?.substring(7)?.lowercase(Locale.ROOT)?.takeIf(::isSha256)
-
-internal fun parseSums(text: String, name: String): String? {
-    val found = text.lineSequence().mapNotNull { line ->
-        val match = Regex("^([0-9a-fA-F]{64}) [ *]?(.+)$").find(line.trimEnd('\r', ' ')) ?: return@mapNotNull null
-        match.groupValues[1].lowercase(Locale.ROOT).takeIf { match.groupValues[2] == name }
-    }.toSet()
-    return found.singleOrNull()
-}
-
-internal fun isSha256(text: String) = text.length == 64 && text.all { it in '0'..'9' || it in 'a'..'f' }

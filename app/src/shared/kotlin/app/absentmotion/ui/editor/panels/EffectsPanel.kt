@@ -14,8 +14,6 @@ import androidx.compose.runtime.rememberUpdatedState
 import app.absentmotion.ui.editor.DeskDrop
 import app.absentmotion.platform.PlatformFeatures
 import app.absentmotion.ui.editor.effects.Thumbnail
-import app.absentmotion.ui.tutorial.tutorialGuard
-import app.absentmotion.ui.tutorial.tutorialTarget
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -59,7 +57,6 @@ import app.absentmotion.ui.editor.RecordingKeyframeButton
 import app.absentmotion.ui.editor.Reorder
 import app.absentmotion.ui.editor.rememberReorder
 import app.absentmotion.ui.export.ExportIcons
-import app.absentmotion.ui.home.HelpScreen
 import app.absentmotion.ui.editor.reorderGrip
 import app.absentmotion.ui.editor.reorderLift
 import app.absentmotion.ui.editor.reorderSlot
@@ -147,7 +144,7 @@ internal fun EffectsPanel(state: EditorState, modifier: Modifier) {
     }
     Row(modifier.background(Am.Panel)) {
         Column(Modifier.width(168.px).heightIn(max = PanelHeight).fillMaxHeight()) {
-            EffectFrameButton(PanelIcons.Back, stringResource(R.string.topbar_back), Modifier.weight(1f).tutorialTarget("back".takeIf { deskLayout })) { state.stepBack() }
+            EffectFrameButton(PanelIcons.Back, stringResource(R.string.topbar_back), Modifier.weight(1f)) { state.stepBack() }
             val onKeyframe = target != null && layer.onKeyframe(target.ref)
             RecordingKeyframeButton(state, Modifier.weight(1f).fillMaxWidth(), target != null, { state.toggleKeyframe() }) {
                 val description = stringResource(if (onKeyframe) R.string.a11y_remove_keyframe else R.string.a11y_add_keyframe)
@@ -185,7 +182,7 @@ internal fun EffectsPanel(state: EditorState, modifier: Modifier) {
                     }
                 }
                 Box(Modifier.cardAway(cards, Int.MAX_VALUE).padding(6.5.dp).fillMaxWidth().height(37.dp).clip(RowShape).background(Am.Button)
-                    .tutorialTarget("effect_add".takeIf { deskLayout && instance == null }).tutorialGuard().clickable { state.playing = false; state.effectBrowserOpen = true }, contentAlignment = Alignment.Center) {
+                    .clickable { state.playing = false; state.effectBrowserOpen = true }, contentAlignment = Alignment.Center) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Icon(EffectIcons.Add, null, Modifier.size(18.dp), tint = Am.OnDark)
                         Spacer(Modifier.width(6.dp))
@@ -203,7 +200,7 @@ internal fun EffectsPanel(state: EditorState, modifier: Modifier) {
                 Column(Modifier.fillMaxSize().padding(6.5.dp).cardBounds(cards, cardKey(at, shown)).clip(RowShape).background(Am.Field)) {
                     EffectHeader(state, at, shown, shownDefinition)
                     val settingsScroll = androidx.compose.foundation.rememberScrollState()
-                    Column(Modifier.weight(1f).fillMaxWidth().tutorialTarget("effect_adjust".takeIf { deskLayout && current }).tutorialGuard(any = true).deskVerticalScroll(settingsScroll)) {
+                    Column(Modifier.weight(1f).fillMaxWidth().deskVerticalScroll(settingsScroll)) {
                         if (shownDefinition != null) EffectSettings(state, layer, shown, shownDefinition, if (current) active else null, { active = it; pin = null }, settingsScroll)
                         else Text(shown["id"] ?: "", Modifier.padding(12.dp).dimmed(), color = Am.OnDark, fontSize = 12.sp)
                         if (current && puppet) PuppetSection(state, layer, index, shown, pin, pinField, { pinField = it }, adding, { pin = it; pinField = "position"; if (it != null) active = null }) { adding = it }
@@ -247,7 +244,6 @@ private fun CopyEffectsDialog(names: List<String>, onDismiss: () -> Unit, onCopy
 @Composable
 private fun EffectHeader(state: EditorState, index: Int, effect: XmlNode, definition: EffectDefinition?) {
     var menu by remember { mutableStateOf(false) }
-    var help by remember { mutableStateOf(false) }
     var presets by remember { mutableStateOf(false) }
     Row(Modifier.fillMaxWidth().height(37.dp).background(Am.CardHeader).deleteWhenHovered { state.editSelected { it.removeEffect(index) }; state.effectIndex = -1 }.clickable { state.effectIndex = -1 }.padding(start = 3.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
         Icon(EffectIcons.Expanded, null, Modifier.padding(start = 8.dp).size(18.dp).alpha(0.9f), tint = Am.OnDark)
@@ -278,10 +274,6 @@ private fun EffectHeader(state: EditorState, index: Int, effect: XmlNode, defini
                 }
             }
         }
-        if (definition != null) Box(Modifier.size(36.dp).clickable { help = true }, contentAlignment = Alignment.Center) {
-            DeskTip(stringResource(R.string.effect_help)) { Icon(ExportIcons.Help, stringResource(R.string.effect_help), Modifier.size(22.dp), tint = Am.OnDark) }
-            HoldName(stringResource(R.string.effect_help))
-        }
         Box(Modifier.size(36.dp).clickable { menu = true }, contentAlignment = Alignment.Center) {
             DeskTip(stringResource(R.string.effects_more)) { Icon(EffectIcons.MoreVert, stringResource(R.string.effects_more), Modifier.size(24.dp), tint = Am.OnDark) }
             HoldName(stringResource(R.string.effects_more))
@@ -310,7 +302,6 @@ private fun EffectHeader(state: EditorState, index: Int, effect: XmlNode, defini
             HoldName(stringResource(R.string.delete))
         }
     }
-    if (help && definition != null) HelpScreen("effects/${definition.page}.html") { help = false }
 }
 
 @Composable
@@ -402,7 +393,7 @@ private fun Modifier.deleteWhenHovered(remove: () -> Unit): Modifier {
 
 @Composable
 private fun EffectFrameButton(icon: ImageVector, description: String, modifier: Modifier, enabled: Boolean = true, onClick: () -> Unit) {
-    Box(modifier.fillMaxWidth().tutorialGuard().alpha(if (enabled) 1f else 0.35f).clickable(enabled = enabled, onClick = onClick), contentAlignment = Alignment.Center) {
+    Box(modifier.fillMaxWidth().alpha(if (enabled) 1f else 0.35f).clickable(enabled = enabled, onClick = onClick), contentAlignment = Alignment.Center) {
         Icon(icon, description, Modifier.size(24.dp), tint = Am.OnDark)
         HoldName(description)
     }

@@ -37,7 +37,6 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -48,7 +47,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
@@ -57,18 +55,14 @@ import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.graphics.vector.addPathNodes
-import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.absentmotion.R
-import app.absentmotion.i18n.currentLanguage
 import app.absentmotion.library.AppSettings
 import app.absentmotion.platform.BackHandler
-import app.absentmotion.platform.LocalContext
-import app.absentmotion.ui.adaptive.AppLogo
 import app.absentmotion.ui.theme.Am
 import kotlinx.coroutines.delay
 
@@ -80,15 +74,10 @@ private val iconPaths = mapOf(
     "ai" to "M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9zM19 16l.8 2.2L22 19l-2.2.8L19 22l-.8-2.2L16 19l2.2-.8z",
     "tools" to "M4.5,3.0h4.0a1.5,1.5 0 0 1 1.5,1.5v4.0a1.5,1.5 0 0 1 -1.5,1.5h-4.0a1.5,1.5 0 0 1 -1.5,-1.5v-4.0a1.5,1.5 0 0 1 1.5,-1.5z M15.5,3.0h4.0a1.5,1.5 0 0 1 1.5,1.5v4.0a1.5,1.5 0 0 1 -1.5,1.5h-4.0a1.5,1.5 0 0 1 -1.5,-1.5v-4.0a1.5,1.5 0 0 1 1.5,-1.5z M4.5,14.0h4.0a1.5,1.5 0 0 1 1.5,1.5v4.0a1.5,1.5 0 0 1 -1.5,1.5h-4.0a1.5,1.5 0 0 1 -1.5,-1.5v-4.0a1.5,1.5 0 0 1 1.5,-1.5z M15.5,14.0h4.0a1.5,1.5 0 0 1 1.5,1.5v4.0a1.5,1.5 0 0 1 -1.5,1.5h-4.0a1.5,1.5 0 0 1 -1.5,-1.5v-4.0a1.5,1.5 0 0 1 1.5,-1.5z",
     "backup" to "M20 16.5A4.5 4.5 0 0 0 17.5 8H16A6 6 0 1 0 4 14.3 M12 12v8M9 15l3-3 3 3",
-    "globe" to "M3.0,12.0a9.0,9.0 0 1,0 18.0,0a9.0,9.0 0 1,0 -18.0,0 M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18",
-    "help" to "M3.0,12.0a9.0,9.0 0 1,0 18.0,0a9.0,9.0 0 1,0 -18.0,0 M9.5 9.5a2.5 2.5 0 1 1 3.5 2.3c-.7.4-1 1-1 1.7M12 17h.01",
     "info" to "M3.0,12.0a9.0,9.0 0 1,0 18.0,0a9.0,9.0 0 1,0 -18.0,0 M12 11v6M12 7.5h.01",
     "chev" to "M9 6l6 6-6 6",
     "back" to "M19 12H5M11 6l-6 6 6 6",
     "alert" to "M12 8v5M12 16h.01 M10.3 3.9L2.4 18a2 2 0 0 0 1.7 3h15.8a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z",
-    "bulb" to "M9 18h6M10 21h4M12 3a6 6 0 0 0-3.5 10.9c.6.5 1 1.2 1 2.1h5c0-.9.4-1.6 1-2.1A6 6 0 0 0 12 3z",
-    "chat" to "M21 12a8 8 0 0 1-11.6 7.1L4 20l1-4.6A8 8 0 1 1 21 12z",
-    "flag" to "M5 21V4M5 4h11l-2 4 2 4H5",
 )
 
 private val icons = HashMap<String, ImageVector>()
@@ -108,8 +97,6 @@ internal enum class SettingsSection(@StringRes val title: Int, @StringRes val su
     Ai(R.string.settings_section_ai, R.string.settings_summary_ai, "ai", Color(0xFF8B5CF6)),
     Backup(R.string.settings_group_backup, R.string.settings_summary_backup, "backup", Color(0xFF6366F1)),
     Tools(R.string.home_tab_tools, R.string.settings_summary_tools, "tools", Color(0xFF0EA5A5)),
-    Language(R.string.settings_language, 0, "globe", Color(0xFFE0508F)),
-    Help(R.string.settings_help, R.string.settings_summary_help, "help", Color(0xFF64748B)),
     Advanced(R.string.settings_section_advanced, R.string.settings_summary_advanced, "alert", Color(0xFFE0A100)),
 }
 
@@ -119,20 +106,12 @@ private val Ease = tween<Float>(280, easing = FastOutSlowInEasing)
 internal fun SettingsPage(settings: AppSettings, onRestored: () -> Unit, onClose: () -> Unit) {
     var open by remember { mutableStateOf<SettingsSection?>(null) }
     var about by remember { mutableStateOf(false) }
-    var help by remember { mutableStateOf(false) }
-    var crashLogs by remember { mutableStateOf(false) }
-    var language by remember { mutableStateOf(false) }
     var demoNote by remember { mutableStateOf(false) }
-    var whatsNew by remember { mutableStateOf(false) }
     var tools by remember { mutableStateOf(false) }
     val mainScroll = rememberScrollState()
     BackHandler { if (open != null) open = null else onClose() }
     fun choose(section: SettingsSection) {
-        when (section) {
-            SettingsSection.Tools -> tools = true
-            SettingsSection.Language -> language = true
-            else -> open = section
-        }
+        if (section == SettingsSection.Tools) tools = true else open = section
     }
     Box(Modifier.fillMaxSize().background(Am.HomeBg).clickable(interactionSource = null, indication = null) {}.systemBarsPadding(), contentAlignment = Alignment.TopCenter) {
         Box(Modifier.widthIn(max = 640.dp).fillMaxSize()) {
@@ -141,17 +120,13 @@ internal fun SettingsPage(settings: AppSettings, onRestored: () -> Unit, onClose
                 (slideInHorizontally(tween(300, easing = FastOutSlowInEasing)) { if (forward) it / 5 else -it / 5 } + fadeIn(tween(240, 60))) togetherWith
                     (slideOutHorizontally(tween(300, easing = FastOutSlowInEasing)) { if (forward) -it / 5 else it / 5 } + fadeOut(tween(160)))
             }, label = "settings") { page ->
-                if (page == null) Main(settings, mainScroll, ::choose, { whatsNew = true }, { about = true }, { crashLogs = true }, onClose)
-                else Page(page, settings, onRestored, { help = true }, { demoNote = it }) { open = null }
+                if (page == null) Main(mainScroll, ::choose, { about = true }, onClose)
+                else Page(page, settings, onRestored, { demoNote = it }) { open = null }
             }
         }
     }
-    if (language) app.absentmotion.ui.onboarding.LanguageDialog { language = false }
     if (tools) CustomizeToolsSheet(settings) { tools = false }
-    if (help) HelpScreen { help = false }
     if (about) AboutScreen(settings) { about = false }
-    if (crashLogs) CrashLogsScreen { crashLogs = false }
-    if (whatsNew) CurrentWhatsNew(settings) { whatsNew = false }
     if (demoNote) AlertDialog(
         onDismissRequest = { demoNote = false },
         title = { Text(stringResource(R.string.demo_mode_is_on), color = Am.Navy) },
@@ -199,22 +174,17 @@ private fun Badge(name: String, tint: Color, size: Int) {
 }
 
 @Composable
-private fun summary(section: SettingsSection): String =
-    if (section == SettingsSection.Language) currentLanguage(LocalContext.current).nativeName else stringResource(section.summary)
+private fun summary(section: SettingsSection): String = stringResource(section.summary)
 
 @Composable
-private fun Main(
-    settings: AppSettings, scroll: ScrollState, onOpen: (SettingsSection) -> Unit, onWhatsNew: () -> Unit,
-    onAbout: () -> Unit, onCrashLogs: () -> Unit, onClose: () -> Unit,
-) {
+private fun Main(scroll: ScrollState, onOpen: (SettingsSection) -> Unit, onAbout: () -> Unit, onClose: () -> Unit) {
     Column(Modifier.fillMaxSize()) {
         Header(stringResource(R.string.settings), scroll, onClose)
         Column(Modifier.fillMaxSize().verticalScroll(scroll).padding(horizontal = 16.dp).padding(top = 8.dp, bottom = 28.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             var i = 0
-            Appear(i++) { AppCard(settings, onWhatsNew) }
             Appear(i++) { WideTile(SettingsSection.Customization, swatches = true) { onOpen(SettingsSection.Customization) } }
             listOf(SettingsSection.Editor, SettingsSection.Playback, SettingsSection.Projects, SettingsSection.Ai, SettingsSection.Backup,
-                SettingsSection.Tools, SettingsSection.Language, SettingsSection.Help).chunked(2).forEach { pair ->
+                SettingsSection.Tools).chunked(2).forEach { pair ->
                 Appear(i++) {
                     Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                         pair.forEach { section -> Tile(section, Modifier.weight(1f)) { onOpen(section) } }
@@ -222,8 +192,6 @@ private fun Main(
                 }
             }
             Appear(i++) { WideTile(SettingsSection.Advanced) { onOpen(SettingsSection.Advanced) } }
-            Appear(i++) { Text(stringResource(R.string.settings_section_support), Modifier.padding(start = 4.dp, top = 8.dp), color = Am.HomeDim, fontSize = 13.sp, fontWeight = FontWeight.SemiBold) }
-            Appear(i++) { SupportCard(onCrashLogs) }
             Appear(i) {
                 Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(Am.Card).pressable(onAbout).padding(horizontal = 16.dp, vertical = 14.dp),
                     verticalAlignment = Alignment.CenterVertically) {
@@ -236,38 +204,6 @@ private fun Main(
                 }
             }
         }
-    }
-}
-
-@Composable
-private fun AppCard(settings: AppSettings, onWhatsNew: () -> Unit) {
-    val context = LocalContext.current
-    val version = app.absentmotion.platform.appVersion().trim()
-    val notes = remember { WhatsNewNotes.currentName(context) != null }
-    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(22.dp)).background(Am.Card).padding(16.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            AppLogo(56.dp)
-            Spacer(Modifier.width(14.dp))
-            Column(Modifier.weight(1f)) {
-                Text("AbsentMotion", color = Am.HomeInk, fontSize = 19.sp, fontWeight = FontWeight.SemiBold)
-                if (version.isNotEmpty()) Text(stringResource(R.string.about_version, version), color = Am.HomeDim, fontSize = 14.sp)
-            }
-        }
-        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            CardButton(stringResource(R.string.update_check_now), Modifier.weight(1f), primary = true, busy = Updates.checking) { Updates.check(context, settings, manual = true) }
-            if (notes) CardButton(stringResource(R.string.settings_whats_new), Modifier.weight(1f), primary = false, onClick = onWhatsNew)
-        }
-    }
-}
-
-@Composable
-private fun CardButton(label: String, modifier: Modifier, primary: Boolean, busy: Boolean = false, onClick: () -> Unit) {
-    Box(modifier.heightIn(min = 46.dp).clip(RoundedCornerShape(23.dp)).background(if (primary) Am.Navy else Am.HomePanel).pressable(onClick).padding(horizontal = 10.dp, vertical = 6.dp),
-        contentAlignment = Alignment.Center) {
-        val ink = if (primary) Am.OnNavy else Am.HomeInk
-        Text(label, Modifier.alpha(if (busy) 0f else 1f), color = ink, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 2,
-            textAlign = androidx.compose.ui.text.style.TextAlign.Center)
-        if (busy) CircularProgressIndicator(Modifier.size(18.dp), color = ink, strokeWidth = 2.dp)
     }
 }
 
@@ -297,32 +233,8 @@ private fun Tile(section: SettingsSection, modifier: Modifier, onClick: () -> Un
 }
 
 @Composable
-private fun SupportCard(onCrashLogs: () -> Unit) {
-    val links = LocalUriHandler.current
-    val found = rememberReportLinks()
-    val rows = listOf(
-        Triple("flag", R.string.settings_report_issue, Color(0xFFE5484D)) to { runCatching { links.openUri(found.form) }; Unit },
-        Triple("bulb", R.string.settings_suggest_feature, Color(0xFFE0A100)) to { runCatching { links.openUri(found.feature) }; Unit },
-        Triple("chat", R.string.join_discord, Color(0xFF5865F2)) to { runCatching { links.openUri(found.discord) }; Unit },
-        Triple("alert", R.string.crash_logs, Color(0xFF8A8F98)) to onCrashLogs,
-    )
-    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(Am.Card)) {
-        rows.forEachIndexed { i, (row, action) ->
-            val (name, label, tint) = row
-            if (i > 0) Box(Modifier.fillMaxWidth().padding(start = 66.dp, end = 16.dp).height(1.dp).background(Am.HomeLine))
-            Row(Modifier.fillMaxWidth().clickable(onClick = action).padding(horizontal = 16.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-                Badge(name, tint, 36)
-                Spacer(Modifier.width(14.dp))
-                Text(stringResource(label), Modifier.weight(1f), color = Am.HomeInk, fontSize = 15.sp)
-                Icon(icon("chev"), null, Modifier.size(18.dp), tint = Am.HomeMid)
-            }
-        }
-    }
-}
-
-@Composable
 private fun Page(
-    section: SettingsSection, settings: AppSettings, onRestored: () -> Unit, onHelp: () -> Unit, onDemoMode: (Boolean) -> Unit, onBack: () -> Unit,
+    section: SettingsSection, settings: AppSettings, onRestored: () -> Unit, onDemoMode: (Boolean) -> Unit, onBack: () -> Unit,
 ) {
     val scroll = rememberScrollState()
     Column(Modifier.fillMaxSize()) {
@@ -348,18 +260,12 @@ private fun Page(
                         SettingsSection.Projects -> ProjectRows(settings)
                         SettingsSection.Ai -> AiRows()
                         SettingsSection.Backup -> BackupRows(settings, onRestored)
-                        SettingsSection.Help -> {
-                            LinkRow(stringResource(R.string.settings_help), onClick = onHelp)
-                            app.absentmotion.ui.tutorial.TutorialRows(settings)
-                        }
                         SettingsSection.Advanced -> {
-                            SwitchRow(stringResource(R.string.update_check_on_open), settings.autoUpdateCheck, enabled = true) { settings.chooseUpdates(it) }
-                            Divider(10.dp)
                             PlaybackAdvancedRows(settings)
                             DemoModeRow(settings, onDemoMode)
                             AiGpuRow()
                         }
-                        SettingsSection.Tools, SettingsSection.Language -> Unit
+                        SettingsSection.Tools -> Unit
                     }
                 }
             }

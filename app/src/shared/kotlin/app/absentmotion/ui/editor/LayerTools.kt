@@ -3,8 +3,6 @@ package app.absentmotion.ui.editor
 import app.absentmotion.editor.openEasing
 import app.absentmotion.ui.theme.pressShape
 import app.absentmotion.ui.adaptive.deskLayout
-import app.absentmotion.ui.tutorial.tutorialTarget
-import app.absentmotion.ui.tutorial.tutorialGuard
 import app.absentmotion.model.finiteFloat
 import app.absentmotion.platform.BackHandler
 import androidx.annotation.StringRes
@@ -188,7 +186,7 @@ fun LayerTools(state: EditorState, modifier: Modifier = Modifier, side: Boolean 
                     if (before) state.moveClipEdges(false, true) else state.trimStart()
                 }
                 val middle = if (past || before) ToolShape.copy(topStart = Square, bottomStart = Square) else RoundedCornerShape(0.dp)
-                SmallTool(if (past) ChromeIcons.SkipForward else if (before) ChromeIcons.SkipBack else PanelIcons.Split, stringResource(if (past || before) R.string.a11y_move_to_playhead else R.string.a11y_split), Modifier.weight(1f).tutorialTarget("tool_split"), middle) {
+                SmallTool(if (past) ChromeIcons.SkipForward else if (before) ChromeIcons.SkipBack else PanelIcons.Split, stringResource(if (past || before) R.string.a11y_move_to_playhead else R.string.a11y_split), Modifier.weight(1f), middle) {
                     if (past || before) state.moveClipEdges(past, false) else state.split()
                 }
                 if (!before && !past) SmallTool(PanelIcons.TrimRight, stringResource(R.string.a11y_trim_end), Modifier.weight(1f), ToolShape.copy(topStart = Square, bottomStart = Square)) {
@@ -199,7 +197,7 @@ fun LayerTools(state: EditorState, modifier: Modifier = Modifier, side: Boolean 
             val sound = still?.let { it.kind == "audio" || it.mediaFill?.video == true } == true
             val silent by remember(state) { derivedStateOf { (state.selected?.gain ?: 1f) <= 0f } }
             val muted = !sound || silent
-            SmallTool(if (muted) PanelIcons.AudioMuted else AudioIcons.Speaker, stringResource(R.string.volume_volume), Modifier.width(183.px).tutorialTarget("tool_volume"), ToolShape,
+            SmallTool(if (muted) PanelIcons.AudioMuted else AudioIcons.Speaker, stringResource(R.string.volume_volume), Modifier.width(183.px), ToolShape,
                 enabled = sound, iconSize = if (muted) 24.dp else 32.dp) { state.volumeOpen = true }
         }
         Spacer(Modifier.height(28.px))
@@ -352,7 +350,7 @@ internal fun PanelRail(state: EditorState, modifier: Modifier) {
 @Composable
 private fun RailButton(icon: ImageVector, label: String, active: Boolean, onClick: () -> Unit) {
     val tint = if (active) Am.Accent else Am.OnDark
-    Column(Modifier.fillMaxWidth().height(58.dp).tutorialGuard().clickable(onClick = onClick), horizontalAlignment = Alignment.CenterHorizontally) {
+    Column(Modifier.fillMaxWidth().height(58.dp).clickable(onClick = onClick), horizontalAlignment = Alignment.CenterHorizontally) {
         Spacer(Modifier.height(6.5.dp))
         androidx.compose.material3.Icon(icon, null, Modifier.size(24.dp), tint = tint)
         Spacer(Modifier.height(5.dp))
@@ -372,7 +370,7 @@ private fun TileRows(rows: List<List<Tile>>, columns: Int?) {
     rows.forEachIndexed { i, row ->
         if (i > 0) Spacer(Modifier.height(17.px))
         Row(Modifier.fillMaxWidth().height(if (deskLayout) 68.dp else 160.px), Arrangement.spacedBy(17.px)) {
-            for (tile in row) ToolButton(tile.tool, Modifier.weight(1f).tutorialTarget(if (tile.tool === MoveTransform) "tool_transform" else if (tile.tool === Effects) "tool_effects" else null), tile.enabled, tile.active, tile.onLongClick, tile.menu, tile.onClick)
+            for (tile in row) ToolButton(tile.tool, Modifier.weight(1f), tile.enabled, tile.active, tile.onLongClick, tile.menu, tile.onClick)
             if (columns != null) repeat(columns - row.size) { Spacer(Modifier.weight(1f)) }
         }
     }
@@ -434,7 +432,7 @@ private fun SmallTool(icon: ImageVector, description: String, modifier: Modifier
     val press = remember { MutableInteractionSource() }
     val hovered = if (deskLayout) press.collectIsHoveredAsState().value else false
     Box(
-        modifier.tutorialGuard().fillMaxHeight().pressScale(press, TilePress).then(if (enabled) Modifier else Modifier.dimmed()).clip(shape)
+        modifier.fillMaxHeight().pressScale(press, TilePress).then(if (enabled) Modifier else Modifier.dimmed()).clip(shape)
             .background(if (deskLayout && hovered) Am.Field else Am.Button)
             .then(if (deskLayout && enabled) Modifier.hoverable(press).pointerHoverIcon(PointerIcon.Hand) else Modifier)
             .then(if (enabled) Modifier.clickable(press, LocalIndication.current, onClick = onClick) else Modifier),
@@ -450,7 +448,7 @@ private fun ToolButton(tool: Tool, modifier: Modifier, enabled: Boolean = true, 
     val press = remember { MutableInteractionSource() }
     val hovered = if (deskLayout) press.collectIsHoveredAsState().value else false
     Box(
-        modifier.tutorialGuard().fillMaxHeight().pressScale(press, TilePress).then(if (enabled) Modifier else Modifier.dimmed()).clip(ToolShape)
+        modifier.fillMaxHeight().pressScale(press, TilePress).then(if (enabled) Modifier else Modifier.dimmed()).clip(ToolShape)
             .background(if (deskLayout && hovered) Am.Field else Am.Button)
             .then(if (deskLayout && enabled) Modifier.hoverable(press).pointerHoverIcon(PointerIcon.Hand) else Modifier)
             .then(if (deskLayout && onLongClick != null) Modifier.pointerInput(onLongClick) {
@@ -519,18 +517,18 @@ fun LayerPanel(state: EditorState, modifier: Modifier = Modifier) {
     }
     val target = if (named) known else state.keyTarget
     val buttons: @Composable (Modifier) -> Unit = { cell ->
-        FrameButton(PanelIcons.Back, stringResource(R.string.topbar_back), cell.tutorialTarget(if (deskLayout) "back" else null)) { state.stepBack() }
+        FrameButton(PanelIcons.Back, stringResource(R.string.topbar_back), cell) { state.stepBack() }
         if (target == null) {
             FrameButton(PanelIcons.Keyframe, stringResource(R.string.a11y_add_keyframe), cell.dimmed(), enabled = false)
             FrameButton(PanelIcons.Easing, stringResource(R.string.a11y_easing), cell.dimmed(), enabled = false)
         } else {
             val onKeyframe = layer.onKeyframe(target.ref)
-            RecordingKeyframeButton(state, cell.tutorialGuard().tutorialTarget("keyframe"), onClick = { state.toggleKeyframe() }) {
+            RecordingKeyframeButton(state, cell, onClick = { state.toggleKeyframe() }) {
                 val description = stringResource(if (onKeyframe) R.string.a11y_remove_keyframe else R.string.a11y_add_keyframe)
                 PanelIcon(if (onKeyframe) PanelIcons.KeyframeRemove else PanelIcons.Keyframe, Am.OnDark, description = description)
                 HoldName(description)
             }
-            FrameButton(PanelIcons.Easing, stringResource(R.string.a11y_easing), cell.tutorialTarget("easing")) {
+            FrameButton(PanelIcons.Easing, stringResource(R.string.a11y_easing), cell) {
                 val elsewhere = if (move && layer.keyframes(target.ref).size < 2) TransformTargets.indexOfFirst { layer.keyframes(it.ref).size >= 2 }.takeIf { it >= 0 }?.let { TransformTabNames[it] } else null
                 state.openEasing(layer, target.ref, elsewhere)
             }
@@ -555,7 +553,7 @@ fun LayerPanel(state: EditorState, modifier: Modifier = Modifier) {
     val pad: @Composable androidx.compose.foundation.layout.BoxScope.() -> Unit = {
         if (panel == EditorPanel.BorderShadow) BorderShadowTabs(Modifier.align(if (deskLayout) Alignment.TopEnd else Alignment.CenterEnd).width(168.px).then(if (deskLayout) Modifier.height(PanelHeight) else Modifier.fillMaxHeight()).background(Am.Panel))
         when (panel) {
-            EditorPanel.MoveTransform -> Swap(shown, Modifier.fillMaxSize().tutorialTarget("pad"), rise = 0.dp) { MoveTransformPanel(state, layer, shown, turn, Modifier.fillMaxSize(), if (canPivot) { { pivotMode = !pivotMode } } else null) }
+            EditorPanel.MoveTransform -> Swap(shown, Modifier.fillMaxSize(), rise = 0.dp) { MoveTransformPanel(state, layer, shown, turn, Modifier.fillMaxSize(), if (canPivot) { { pivotMode = !pivotMode } } else null) }
             EditorPanel.ColorFill -> ColorFillPanel(state, layer, fillMedia, { fillMedia = it }, Modifier.fillMaxSize())
             EditorPanel.EditShape -> EditShapePanel(state, layer, Modifier.fillMaxSize())
             EditorPanel.Speed -> SpeedPanel(state, layer, Modifier.fillMaxSize())
@@ -606,7 +604,7 @@ fun LayerPanel(state: EditorState, modifier: Modifier = Modifier) {
         }
     }
     val sideHeight = LocalSideHeight.current
-    if (move && !desk && sideHeight != androidx.compose.ui.unit.Dp.Infinity) androidx.compose.foundation.layout.BoxWithConstraints(modifier.tutorialGuard(any = true).background(Am.Panel)) {
+    if (move && !desk && sideHeight != androidx.compose.ui.unit.Dp.Infinity) androidx.compose.foundation.layout.BoxWithConstraints(modifier.background(Am.Panel)) {
         val beside = maxWidth >= PhoneWidth + 200.dp
         val padWidth = PhoneWidth - 168.px * 2
         val scale = minOf(PhoneWidth / padWidth, (maxHeight - 98.dp - if (beside) 0.dp else 150.dp) / PanelHeight)
@@ -618,7 +616,7 @@ fun LayerPanel(state: EditorState, modifier: Modifier = Modifier) {
                     Box(Modifier.fillMaxWidth().height(PanelHeight * scale).background(Am.PanelInset), Alignment.Center) {
                         val density = androidx.compose.ui.platform.LocalDensity.current
                         androidx.compose.runtime.CompositionLocalProvider(androidx.compose.ui.platform.LocalDensity provides androidx.compose.ui.unit.Density(density.density * scale, density.fontScale)) {
-                            Box(Modifier.width(padWidth).height(PanelHeight).tutorialGuard(), content = pad)
+                            Box(Modifier.width(padWidth).height(PanelHeight), content = pad)
                         }
                     }
                     Row(Modifier.fillMaxWidth().height(52.dp)) { tabs(Modifier.weight(1f).fillMaxHeight()) }
@@ -630,13 +628,13 @@ fun LayerPanel(state: EditorState, modifier: Modifier = Modifier) {
         }
         Row(Modifier.fillMaxWidth().height(PanelHeight)) {
             Column(Modifier.width(168.px).fillMaxHeight()) { buttons(Modifier.weight(1f).fillMaxWidth()) }
-            Box(Modifier.weight(1f).fillMaxHeight().tutorialGuard().background(Am.PanelInset), content = pad)
-            Column(Modifier.width(168.px).fillMaxHeight().tutorialGuard()) { tabs(Modifier.weight(1f).fillMaxWidth()) }
+            Box(Modifier.weight(1f).fillMaxHeight().background(Am.PanelInset), content = pad)
+            Column(Modifier.width(168.px).fillMaxHeight()) { tabs(Modifier.weight(1f).fillMaxWidth()) }
         }
-    } else Row(modifier.tutorialGuard(any = true).background(Am.Panel)) {
+    } else Row(modifier.background(Am.Panel)) {
         Column(Modifier.width(168.px).heightIn(max = PanelHeight).fillMaxHeight()) { buttons(Modifier.weight(1f).fillMaxWidth()) }
-        Box(Modifier.weight(1f).fillMaxHeight().tutorialGuard().background(if (move) Am.PanelInset else Am.Panel), content = pad)
-        if (move) Column(Modifier.width(168.px).then(if (deskLayout) Modifier.height(PanelHeight) else Modifier.fillMaxHeight()).tutorialGuard()) { tabs(Modifier.weight(1f).fillMaxWidth()) }
+        Box(Modifier.weight(1f).fillMaxHeight().background(if (move) Am.PanelInset else Am.Panel), content = pad)
+        if (move) Column(Modifier.width(168.px).then(if (deskLayout) Modifier.height(PanelHeight) else Modifier.fillMaxHeight())) { tabs(Modifier.weight(1f).fillMaxWidth()) }
     }
 }
 
@@ -664,7 +662,7 @@ internal const val PIVOT_TAB = 5
 
 @Composable
 private fun FrameButton(icon: ImageVector, description: String, modifier: Modifier, enabled: Boolean = true, onClick: () -> Unit = {}) {
-    Box(modifier.tutorialGuard().then(if (enabled) Modifier.clickable(onClick = onClick) else Modifier), contentAlignment = Alignment.Center) {
+    Box(modifier.then(if (enabled) Modifier.clickable(onClick = onClick) else Modifier), contentAlignment = Alignment.Center) {
         PanelIcon(icon, Am.OnDark, description = description)
         HoldName(description)
     }

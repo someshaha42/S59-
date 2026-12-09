@@ -26,10 +26,8 @@ data class ExportRecord(
 )
 
 internal fun codecCost(codec: Codec): Double = when (codec) {
-    Codec.H264, Codec.Apv -> 1.0
+    Codec.H264 -> 1.0
     Codec.Hevc -> 1.3
-    Codec.Vp9 -> 2.0
-    Codec.Av1 -> 2.5
 }
 
 internal fun estimateExportMs(

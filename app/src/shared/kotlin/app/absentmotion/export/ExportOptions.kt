@@ -31,16 +31,10 @@ val GifFrameRates = listOf(5, 10, 12, 15, 20, 25, 30)
 enum class Codec(val label: String, val mime: String, val bitsVsH264: Double) {
     H264("H.264/AVC", "video/avc", 1.0),
     Hevc("H.265/HEVC", "video/hevc", 0.6),
-    Av1("AV1", "video/av01", 0.5),
-    Vp9("VP9", "video/x-vnd.on2.vp9", 0.65),
-    Apv("APV", "video/apv", 8.0),
 }
 
 enum class Container(val label: String, val ext: String, val mime: String) {
     Mp4("MP4", "mp4", "video/mp4"),
-    Mov("MOV", "mov", "video/quicktime"),
-    WebM("WebM", "webm", "video/webm"),
-    Mkv("MKV", "mkv", "video/x-matroska"),
 }
 
 enum class AudioCodec(val label: String, val mime: String) {
@@ -71,25 +65,14 @@ enum class AudioFormat(@StringRes val label: Int, val ext: String, val mime: Str
 }
 
 fun videoCodecsFor(container: Container): List<Codec> = when (container) {
-    Container.Mp4 -> listOf(Codec.H264, Codec.Hevc, Codec.Av1, Codec.Apv)
-    Container.Mov -> listOf(Codec.H264, Codec.Hevc)
-    Container.WebM -> listOf(Codec.Vp9, Codec.Av1)
-    Container.Mkv -> listOf(Codec.H264, Codec.Hevc, Codec.Av1, Codec.Vp9)
+    Container.Mp4 -> listOf(Codec.H264, Codec.Hevc)
 }
 
 fun audioCodecsFor(container: Container): List<AudioCodec> = when (container) {
     Container.Mp4 -> listOf(AudioCodec.Aac)
-    Container.Mov -> listOf(AudioCodec.Pcm, AudioCodec.Aac)
-    Container.WebM -> listOf(AudioCodec.Opus)
-    Container.Mkv -> listOf(AudioCodec.Aac, AudioCodec.Opus)
 }
 
-fun platformAndroid(container: Container, codec: Codec): Int = when {
-    container != Container.Mp4 && container != Container.Mov -> 0
-    codec == Codec.Av1 -> 34
-    codec == Codec.Apv -> 36
-    else -> 0
-}
+fun platformAndroid(container: Container, codec: Codec): Int = 0
 
 private fun androidName(sdk: Int): String = when (sdk) { 29 -> "10"; 34 -> "14"; 36 -> "16"; else -> sdk.toString() }
 
@@ -111,7 +94,7 @@ fun audioFormatProblem(format: AudioFormat, sdk: Int): UiText? =
 fun imageProblem(kind: ImageKind, sdk: Int): UiText? = if (kind == ImageKind.WebpLossless && sdk < 29) txt(R.string.export_reason_webp_lossless) else null
 
 internal fun turnsToLandscape(width: Int, height: Int, container: Container, hardwarePortrait: Boolean, hardwareLandscape: Boolean, canTurn: Boolean): Boolean =
-    canTurn && width < height && (container == Container.Mp4 || container == Container.Mov) && !hardwarePortrait && hardwareLandscape
+    canTurn && width < height && container == Container.Mp4 && !hardwarePortrait && hardwareLandscape
 
 internal fun stillFits(width: Int, height: Int, heapBytes: Long = Runtime.getRuntime().maxMemory()): Boolean =
     width > 0 && height > 0 && width.toLong() * height * 4 <= heapBytes / 2

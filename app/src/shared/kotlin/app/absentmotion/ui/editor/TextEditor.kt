@@ -3,9 +3,6 @@ package app.absentmotion.ui.editor
 import app.absentmotion.ui.editor.panels.typeOnDoubleTap
 import app.absentmotion.ui.editor.panels.buttonLabel
 import androidx.compose.ui.draw.clip
-import app.absentmotion.ui.tutorial.tutorialGuard
-
-import app.absentmotion.ui.tutorial.tutorialTarget
 import app.absentmotion.platform.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -160,47 +157,47 @@ internal fun TextEditor(state: EditorState, ui: TextEditUi = remember { TextEdit
             Column(Modifier.fillMaxSize().padding(bottom = imeNow)) {
                 Row(Modifier.fillMaxWidth().height(42.dp).background(Am.Deepest), verticalAlignment = Alignment.CenterVertically) {
                     val alignIcon = when (layer.textAlign) { "center" -> TextIcons.Centre; "right" -> TextIcons.Right; "justify" -> TextIcons.Justify; else -> TextIcons.Left }
-                    Box(Modifier.padding(1.5.dp).width(38.dp).fillMaxHeight().clip(RoundedCornerShape(2.dp)).background(TextControl).tutorialGuard().clickable {
+                    Box(Modifier.padding(1.5.dp).width(38.dp).fillMaxHeight().clip(RoundedCornerShape(2.dp)).background(TextControl).clickable {
                         val alignments = listOf("left", "center", "right", "justify")
                         state.editSelected { it.withTextAlign(alignments[(alignments.indexOf(it.textAlign) + 1) % alignments.size]) }
                     }, contentAlignment = Alignment.Center) {
                         DeskTip(stringResource(R.string.text_alignment)) { Icon(alignIcon, stringResource(R.string.text_alignment), Modifier.size(24.dp), tint = Am.OnDark) }
                         HoldName(stringResource(R.string.text_alignment))
                     }
-                    Row(Modifier.padding(1.5.dp).weight(1f).fillMaxHeight().background(TextControl).tutorialGuard().clickable { popup = if (popup == "font") "" else "font" },
+                    Row(Modifier.padding(1.5.dp).weight(1f).fillMaxHeight().background(TextControl).clickable { popup = if (popup == "font") "" else "font" },
                         verticalAlignment = Alignment.CenterVertically) {
                         Text(FontName.parse(layer.font).label, Modifier.weight(1f).padding(start = 6.dp), fontSize = 16.sp, fontFamily = rememberFontFamily(library, layer.font),
                             color = if (popup == "font") Am.Accent else Am.OnDark, maxLines = 1)
                         Icon(if (popup == "font") TextIcons.Up else TextIcons.Down, null, Modifier.padding(horizontal = 6.dp).size(16.dp),
                             tint = if (popup == "font") Am.Accent else Am.OnDark)
                     }
-                    Row(Modifier.padding(1.5.dp).width(80.dp).fillMaxHeight().background(TextControl).tutorialGuard().clickable {
+                    Row(Modifier.padding(1.5.dp).width(80.dp).fillMaxHeight().background(TextControl).clickable {
                         popup = if (popup == "size") "" else "size"
                     }, verticalAlignment = Alignment.CenterVertically) {
                         Text("${layer.textSize.roundToInt()}pt", Modifier.weight(1f).padding(start = 6.dp), color = if (popup == "size") Am.Accent else Am.OnDark, fontSize = 16.sp)
                         Icon(if (popup == "size") TextIcons.DownOutline else TextIcons.Down, null, Modifier.padding(horizontal = 6.dp).size(16.dp),
                             tint = if (popup == "size") Am.Accent else Am.OnDark)
                     }
-                    Box(Modifier.padding(1.5.dp).width(38.dp).fillMaxHeight().background(TextControl).tutorialGuard().buttonLabel(stringResource(R.string.color)).clickable { popup = if (popup == "color") "" else "color" }, contentAlignment = Alignment.Center) {
+                    Box(Modifier.padding(1.5.dp).width(38.dp).fillMaxHeight().background(TextControl).buttonLabel(stringResource(R.string.color)).clickable { popup = if (popup == "color") "" else "color" }, contentAlignment = Alignment.Center) {
                         ColourSwatch(layer.fillColor, 24.dp)
                         HoldName(stringResource(R.string.color))
                     }
-                    FontIconButton(TextIcons.Tick, stringResource(R.string.done), Modifier.tutorialTarget("text_done"), tint = Am.Accent,
+                    FontIconButton(TextIcons.Tick, stringResource(R.string.done), tint = Am.Accent,
                         onClick = { if (popup.isNotEmpty()) popup = "" else finish() })
                 }
                 if (!embedded) {
                     Preview(state, Modifier.fillMaxWidth().height(previewHeight))
                     Spacer(Modifier.weight(1f))
                 }
-                TextContent(state, layer, ui, Modifier.fillMaxWidth().height(if (embedded) 132.dp else 60.dp).tutorialTarget("text_field"))
+                TextContent(state, layer, ui, Modifier.fillMaxWidth().height(if (embedded) 132.dp else 60.dp))
             }
-            if (popup.isNotEmpty() && state.eyedropper == null) Box(Modifier.fillMaxSize().padding(top = 42.dp).tutorialGuard().clickable(interactionSource = null, indication = null) { popup = "" })
+            if (popup.isNotEmpty() && state.eyedropper == null) Box(Modifier.fillMaxSize().padding(top = 42.dp).clickable(interactionSource = null, indication = null) { popup = "" })
             Swap(popup, Modifier.fillMaxSize(), rise = (-8).dp) {
                 when (popup) {
                     "size" -> {
                         val index = TextSizes.indexOfFirst { it >= layer.textSize.roundToInt() }.let { if (it < 0) TextSizes.lastIndex else it }
                         Row(Modifier.padding(top = 42.dp).fillMaxWidth().height(40.dp).background(TextControl), verticalAlignment = Alignment.CenterVertically) {
-                            Box(Modifier.padding(start = 6.dp).width(54.dp).height(30.dp).clip(RoundedCornerShape(4.dp)).background(Am.Field).tutorialGuard().typeOnDoubleTap {
+                            Box(Modifier.padding(start = 6.dp).width(54.dp).height(30.dp).clip(RoundedCornerShape(4.dp)).background(Am.Field).typeOnDoubleTap {
                                 state.askNumber("", layer.textSize, "", 1f, 1000f) { v -> state.editSelected { it.withTextSize(v) } }
                             }, contentAlignment = Alignment.Center) {
                                 Text(app.absentmotion.ui.editor.panels.formatPlain(layer.textSize), color = Am.Accent, fontSize = 14.sp, maxLines = 1, softWrap = false)
@@ -280,7 +277,7 @@ private fun FontStrip(library: FontLibrary, current: String, modifier: Modifier,
                     if (header != null) Icon(header, null, Modifier.width(20.dp).fillMaxHeight().padding(2.dp), tint = if (header == TextIcons.FilledStar) Am.Favorite else Am.OnDark)
                     Column(Modifier.width(65.dp).fillMaxHeight().padding(3.dp).clip(RoundedCornerShape(5.dp))
                         .border(if (active) 1.dp else 0.dp, if (active) Am.Accent else Color.Transparent, RoundedCornerShape(5.dp))
-                        .tutorialGuard().clickable { onPick(name) }.padding(horizontal = 2.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                        .clickable { onPick(name) }.padding(horizontal = 2.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                         FontPreview(library, name, "Abc", Modifier.fillMaxWidth().height(35.dp))
                         Text(FontName.parse(name).label, color = if (active) Am.Accent else Am.OnDark, fontSize = deskSp(9f), lineHeight = 10.sp, maxLines = 2,
                             overflow = androidx.compose.ui.text.style.TextOverflow.MiddleEllipsis, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
@@ -288,7 +285,7 @@ private fun FontStrip(library: FontLibrary, current: String, modifier: Modifier,
                 }
             }
         }
-        Row(Modifier.height(33.dp).background(TextControl).tutorialGuard().clickable(onClick = onViewAll).padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.height(33.dp).background(TextControl).clickable(onClick = onViewAll).padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
             Icon(TextIcons.ViewAll, null, Modifier.size(20.dp), tint = Am.OnDark)
             Spacer(Modifier.width(5.dp))
             Text(stringResource(R.string.show_all_fonts), color = Am.OnDark, fontSize = 16.sp)
@@ -332,7 +329,7 @@ private fun FontStyleRows(state: EditorState, layer: Layer, library: FontLibrary
             }
         }
         if (others.isNotEmpty()) {
-            Row(Modifier.fillMaxWidth().height(34.dp).tutorialGuard().clickable { advanced = !advanced }.padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+            Row(Modifier.fillMaxWidth().height(34.dp).clickable { advanced = !advanced }.padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                 Text(stringResource(R.string.shape_param_advanced), Modifier.weight(1f), color = if (advanced) Am.Accent else Am.OnDark, fontSize = 14.sp, maxLines = 1)
                 Icon(if (advanced) TextIcons.Up else TextIcons.Down, null, Modifier.padding(horizontal = 6.dp).size(16.dp), tint = if (advanced) Am.Accent else Am.OnDark)
             }
@@ -358,7 +355,7 @@ private fun AxisName(text: String) = Text(text, Modifier.padding(start = 8.dp).w
 
 @Composable
 private fun AxisValue(text: String, type: () -> Unit) {
-    Box(Modifier.width(54.dp).height(30.dp).clip(RoundedCornerShape(4.dp)).background(Am.Field).tutorialGuard().typeOnDoubleTap(onType = type), contentAlignment = Alignment.Center) {
+    Box(Modifier.width(54.dp).height(30.dp).clip(RoundedCornerShape(4.dp)).background(Am.Field).typeOnDoubleTap(onType = type), contentAlignment = Alignment.Center) {
         Text(text, color = Am.Accent, fontSize = 14.sp, maxLines = 1, softWrap = false)
     }
 }
@@ -375,7 +372,7 @@ private fun AxisRow(state: EditorState, layer: Layer, label: String, ref: PropRe
             valueRange = min..max, onValueChangeFinished = { state.endGesture() })
         val keyed = layer.onKeyframe(ref)
         val description = stringResource(if (keyed) R.string.a11y_remove_keyframe else R.string.a11y_add_keyframe)
-        Box(Modifier.size(36.dp).tutorialGuard().clickable {
+        Box(Modifier.size(36.dp).clickable {
             state.editSelected { l -> (if (l.element(ref) == null) set(l, step(shown)) else l).withKeyframeToggled(ref, formatFloats(floatArrayOf(step(shown)))) }
         }, contentAlignment = Alignment.Center) {
             Icon(if (keyed) PanelIcons.KeyframeRemove else PanelIcons.Keyframe, description, Modifier.size(20.dp), tint = if (layer.keyframes(ref).isNotEmpty()) Am.Accent else Am.OnDark)

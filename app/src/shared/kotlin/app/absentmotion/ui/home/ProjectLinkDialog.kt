@@ -110,7 +110,7 @@ internal fun ProjectLinkDialog(onDismiss: () -> Unit, initialValue: String = "",
             delay(450)
             val result = runInterruptible(Dispatchers.IO) {
                 val card = alightLinkPreview(share, previewHttp)
-                card to decodeCommunityThumb(card?.thumbnail)
+                card to decodeThumbBytes(card?.thumbnail)
             }
             preview = result.first
             picture = result.second
@@ -132,7 +132,7 @@ internal fun ProjectLinkDialog(onDismiss: () -> Unit, initialValue: String = "",
             try {
                 val result = runInterruptible(Dispatchers.IO) {
                     val card = alightLinkPreview(candidate, qrPreviewHttp) ?: return@runInterruptible null
-                    card to decodeCommunityThumb(card.thumbnail)
+                    card to decodeThumbBytes(card.thumbnail)
                 }
                 if (result != null) qrPreviews[candidate] = result
             } catch (e: CancellationException) {

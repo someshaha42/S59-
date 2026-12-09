@@ -3,7 +3,7 @@ package app.absentmotion.export
 import java.io.ByteArrayOutputStream
 
 internal fun cropAvcParameterSets(data: ByteArray, width: Int, height: Int): ByteArray? {
-    val units = NalUnits.split(data)
+    val units = splitNalUnits(data)
     if (units.none { it[0].toInt() and 31 == 7 }) return null
     return ByteArrayOutputStream().apply {
         for (unit in units) {
@@ -11,6 +11,26 @@ internal fun cropAvcParameterSets(data: ByteArray, width: Int, height: Int): Byt
             write(if (unit[0].toInt() and 31 == 7) cropAvcSps(unit, width, height) else unit)
         }
     }.toByteArray()
+}
+
+private fun splitNalUnits(data: ByteArray): List<ByteArray> {
+    val units = ArrayList<ByteArray>()
+    var start = -1
+    var i = 0
+    while (i < data.size) {
+        val len = when {
+            i + 2 < data.size && data[i] == 0.toByte() && data[i + 1] == 0.toByte() && data[i + 2] == 1.toByte() -> 3
+            i + 3 < data.size && data[i] == 0.toByte() && data[i + 1] == 0.toByte() && data[i + 2] == 0.toByte() && data[i + 3] == 1.toByte() -> 4
+            else -> 0
+        }
+        if (len > 0) {
+            if (start >= 0 && i > start) units += data.copyOfRange(start, i)
+            i += len
+            start = i
+        } else i++
+    }
+    if (start in 0 until data.size) units += data.copyOfRange(start, data.size)
+    return units
 }
 
 private val extendedProfiles = setOf(44, 83, 86, 100, 110, 118, 122, 128, 134, 135, 138, 139, 144, 244)

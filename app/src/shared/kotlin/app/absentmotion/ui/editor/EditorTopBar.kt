@@ -3,8 +3,6 @@ package app.absentmotion.ui.editor
 import app.absentmotion.model.shownName
 import app.absentmotion.ui.editor.panels.buttonLabel
 import app.absentmotion.ui.adaptive.deskLayout
-import app.absentmotion.ui.tutorial.tutorialTarget
-import app.absentmotion.ui.tutorial.tutorialGuard
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
@@ -109,7 +107,7 @@ fun EditorTopBar(state: EditorState, onExit: () -> Unit, modifier: Modifier = Mo
         if (place == BarPlace.Project && !crumbs) Spacer(Modifier.width(8.dp))
         else if (!crumbs) BarButton(
             if (layer == null) ChromeIcons.Exit else ChromeIcons.Back,
-            stringResource(if (layer == null) R.string.topbar_exit_to_project_list else R.string.topbar_back), cell.tutorialTarget(if (layer == null) null else "back"),
+            stringResource(if (layer == null) R.string.topbar_exit_to_project_list else R.string.topbar_back), cell,
         ) {
             act { if (layer == null) onExit() else state.stepBack() }
         }
@@ -140,15 +138,15 @@ fun EditorTopBar(state: EditorState, onExit: () -> Unit, modifier: Modifier = Mo
         }
         if (layer == null) {
             ToolBadges()
-            BarButton(ChromeIcons.Gear, stringResource(R.string.topbar_project_settings), cell.enterFade().tutorialTarget("gear")) { act { settingsOpen = true } }
+            BarButton(ChromeIcons.Gear, stringResource(R.string.topbar_project_settings), cell.enterFade()) { act { settingsOpen = true } }
             val exportPress = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
-            if (place == BarPlace.Project) Box(Modifier.width(52.dp).fillMaxHeight().enterFade().tutorialTarget("export").tutorialGuard().clickable(exportPress, null) { act { state.playing = false; state.exportOpen = true } }, contentAlignment = Alignment.Center) {
+            if (place == BarPlace.Project) Box(Modifier.width(52.dp).fillMaxHeight().enterFade().clickable(exportPress, null) { act { state.playing = false; state.exportOpen = true } }, contentAlignment = Alignment.Center) {
                 Box(Modifier.size(40.dp, 28.dp).pressScale(exportPress).background(Am.Accent, RoundedCornerShape(7.dp)), contentAlignment = Alignment.Center) {
                     Icon(ChromeIcons.Share, stringResource(R.string.topbar_export_share), Modifier.size(18.dp), tint = Am.OnAccent)
                 }
                 HoldName(stringResource(R.string.topbar_export_share))
             }
-            else BarButton(ChromeIcons.Share, stringResource(R.string.topbar_export_share), cell.enterFade().tutorialTarget("export")) { act { state.playing = false; state.exportOpen = true } }
+            else BarButton(ChromeIcons.Share, stringResource(R.string.topbar_export_share), cell.enterFade()) { act { state.playing = false; state.exportOpen = true } }
         } else if (!inPanel) {
             Spacer(Modifier.width(5.dp))
             Box(cell.enterFade().buttonLabel(stringResource(R.string.structure_link_parent)).clickable { act { parentMenuOpen = true } }, contentAlignment = Alignment.Center) {

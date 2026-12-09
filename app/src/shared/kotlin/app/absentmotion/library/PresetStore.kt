@@ -98,6 +98,28 @@ suspend fun presetCardPicture(context: Context, preset: SavedPreset, engine: Eng
     picture
 }
 
+private suspend fun renderPresetPicture(engine: EngineThread, scene: Scene): ByteArray? {
+    val temp = File.createTempFile("preset-", ".png")
+    return try {
+        val longSide = maxOf(scene.width, scene.height, 1)
+        val w = (240 * scene.width / longSide).coerceAtLeast(1)
+        val h = (240 * scene.height / longSide).coerceAtLeast(1)
+        val timeMs = (scene.layers.firstOrNull()?.let { (it.startTime + it.endTime) / 2 } ?: (scene.totalTime / 2)).coerceIn(0, maxOf(scene.totalTime - 1, 0))
+        if (engine.stillPng(scene, timeMs, w, h, temp) && temp.isFile && temp.length() > 0) temp.readBytes() else null
+    } finally {
+        temp.delete()
+    }
+}
+
+private fun keepCached(target: File, bytes: ByteArray) {
+    runCatching {
+        target.parentFile?.mkdirs()
+        val part = File(target.parentFile, "${target.name}.part")
+        part.writeBytes(bytes)
+        if (!part.renameTo(target)) part.delete()
+    }
+}
+
 fun addPresetBundle(context: Context, file: File): String {
     val projects = ProjectStore(context)
     return PresetStore(context).addBundle(projects, Importer.forApp(context, projects), TemplateStore(context)::localize) { file.inputStream() }
@@ -181,3 +203,9 @@ class PresetStore(private val dir: File) {
 
     private fun file(id: String) = File(dir, "$id.xml")
 }
+
+internal fun sha256String(text: String): String =
+    java.security.MessageDigest.getInstance("SHA-256")
+        .digest(text.toByteArray(Charsets.UTF_8))
+        .joinToString("") { "%02x".format(it) }
+

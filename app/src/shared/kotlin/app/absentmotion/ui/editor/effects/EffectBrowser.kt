@@ -1,8 +1,5 @@
 package app.absentmotion.ui.editor.effects
 
-import app.absentmotion.ui.tutorial.tutorialGuard
-import app.absentmotion.ui.tutorial.tutorialTarget
-
 import app.absentmotion.platform.asImageBitmap
 import app.absentmotion.ui.adaptive.deskLayout
 import app.absentmotion.editor.addEffectToChosen
@@ -88,7 +85,6 @@ import app.absentmotion.ui.editor.MenuPopup
 import app.absentmotion.ui.editor.MenuRow
 import app.absentmotion.ui.editor.matchesSearch
 import app.absentmotion.ui.export.ExportIcons
-import app.absentmotion.ui.home.HelpScreen
 import app.absentmotion.ui.theme.Am
 import app.absentmotion.ui.theme.Presence
 import app.absentmotion.ui.theme.Swap
@@ -125,7 +121,6 @@ import app.absentmotion.ui.theme.Motion
 import app.absentmotion.ui.theme.withUiFont
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
-import app.absentmotion.library.coverContent
 import kotlin.math.abs
 import kotlin.math.sign
 import app.absentmotion.ui.HoldName
@@ -194,11 +189,7 @@ private fun BrowserBody(state: EditorState, pickFile: () -> Unit) {
     var category by remember { mutableStateOf<String?>(state.effectCategory ?: if (audio) "audio" else null) }
     var creator by remember { mutableStateOf<String?>(null) }
     var packCategory by remember { mutableStateOf<String?>(null) }
-    var askPack by remember { mutableStateOf<app.absentmotion.library.CommunityItem?>(null) }
-    var openPack by remember { mutableStateOf<app.absentmotion.library.CommunityItem?>(null) }
-    val officialPacks = remember(context) { officialEffectPacks(context) }
     var searching by remember { mutableStateOf(false) }
-    var helpPage by remember { mutableStateOf<String?>(null) }
     var captionClip by remember { mutableStateOf<Long?>(null) }
     var query by remember { mutableStateOf("") }
     var detail by remember { mutableStateOf(state.effectDetail?.let(catalog::find)) }
@@ -252,7 +243,6 @@ private fun BrowserBody(state: EditorState, pickFile: () -> Unit) {
     }
     fun add(effect: EffectDefinition, preset: EffectPreset? = null) {
         if (!effect.usable(blocked)) return
-        app.absentmotion.library.CrashLogs.note("added effect ${effect.id}")
         val targets = state.effectTargets
         if (targets != null) {
             val added = state.addEffectToChosen(targets, skip = { !effect.usable(blockedCategory(it)) }) { layer: app.absentmotion.model.Layer -> effect.instance(preset, layer.endTime - layer.startTime) }
@@ -382,17 +372,14 @@ private fun BrowserBody(state: EditorState, pickFile: () -> Unit) {
     } else emptyList()
     if (recommended.isNotEmpty()) shownRecommended[0] = recommended.map { it.id }
     Column(Modifier.fillMaxSize().background(BrowserBg).systemBarsPadding().then(if (deskLayout) Modifier.focusRequester(rootFocus).onKeyEvent(::browserKey).focusable() else Modifier)) {
-        helpPage?.let { page -> HelpScreen(page) { helpPage = null } }
         if (deskLayout) Row(Modifier.fillMaxWidth().height(52.dp).padding(start = 8.dp, end = 6.dp), verticalAlignment = Alignment.CenterVertically) {
             if (stepping) DeskIcon(ChromeIcons.Back, stringResource(R.string.topbar_back), action = ::back)
             Text(if (searching) stringResource(R.string.effectbrowser_title) else heading, Modifier.weight(1f).padding(start = if (stepping) 4.dp else 12.dp, end = 12.dp), color = Am.OnDark, fontSize = 15.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
             if (!audio) SearchField(query, {
                 query = it
                 if (it.isNotEmpty() && !searching) { state.effectDetail = null; detail = null; searching = true } else if (it.isEmpty() && searching) searching = false
-            }, Modifier.width(260.dp).height(36.dp).tutorialTarget("effect_search").tutorialGuard(), hint = stringResource(R.string.home_search), background = Am.Panel)
-            Box(Modifier.tutorialTarget("effect_browser_close")) {
-                DeskIcon(ChromeIcons.Close, deskShortcut(R.string.action_close, "Esc")) { close() }
-            }
+            }, Modifier.width(260.dp).height(36.dp), hint = stringResource(R.string.home_search), background = Am.Panel)
+            DeskIcon(ChromeIcons.Close, deskShortcut(R.string.action_close, "Esc")) { close() }
         } else Row(Modifier.fillMaxWidth().height(44.dp).background(BrowserBg), verticalAlignment = Alignment.CenterVertically) {
             BrowserButton(if (stepping) PanelIcons.Back else EffectIcons.Close, stringResource(if (stepping) R.string.topbar_back else R.string.action_close), ::back)
             if (searching) {
@@ -415,10 +402,6 @@ private fun BrowserBody(state: EditorState, pickFile: () -> Unit) {
                 Column(Modifier.fillMaxSize().background(BrowserBg).pointerInput(Unit) {}.deskVerticalScroll()) {
                     EffectHero(catalog, effect)
                     Column(Modifier.padding(start = 16.dp, end = 16.dp, bottom = 16.dp)) {
-                    if (!effect.isAdded) Row(Modifier.fillMaxWidth().height(48.dp).clickable { helpPage = "effects/${effect.page}.html" }.padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Icon(ExportIcons.Help, null, Modifier.size(22.dp), tint = Am.OnDark)
-                        Text(stringResource(R.string.effect_help), Modifier.padding(start = 12.dp), color = Am.OnDark, fontSize = 15.sp)
-                    }
                     if (state.effectDetail == null) Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                         Text(stringResource(R.string.standard_settings), Modifier.weight(1f).height(48.dp).alpha(if (effect.usable(blocked)) 1f else 0.35f)
                             .clickable(enabled = effect.usable(blocked)) { add(effect) }.padding(12.dp), color = Am.OnDark, fontSize = 15.sp)
@@ -489,19 +472,15 @@ private fun BrowserBody(state: EditorState, pickFile: () -> Unit) {
                     }
                 }
                 if (addedPage && creator == null) {
-                    items(officialPacks, key = { "pack-${it.name}" }) { pack ->
-                        OfficialPackTile(pack, 100f) { if (app.absentmotion.ui.home.sessionAllowed) openPack = pack else askPack = pack }
-                    }
                     item(key = "add-effect") { AddEffectTile(100f, pickFile) }
                     items(creatorTiles, key = { "creator-${it.key}" }) { (slug, effects) ->
-                        AddedCreatorTile(catalog, slug, creatorName(effects), creatorPicture(effects, packCovers()), 100f) { creator = slug }
+                        AddedCreatorTile(catalog, slug, creatorName(effects), creatorPicture(effects), 100f) { creator = slug }
                     }
                     if (creators.isEmpty()) item(key = "added-empty", span = { androidx.compose.foundation.lazy.grid.GridItemSpan(maxLineSpan) }) { AddedEffectsEmpty() }
                 }
                 items(actions, key = { "ai-${it.name}" }) { action -> AiTile(action, layer, ai) }
                 items(results, key = { it.shortcut ?: it.id }) { effect ->
-                    EffectTile(catalog, effect, 100f, { if (effect in byPreset) detail = effect else pick(effect) }, { detail = effect }, effect.id in favourites,
-                        target = "effect_choice".takeIf { deskLayout && searching && effect.key == "vignette" && effect !in byPreset })
+                    EffectTile(catalog, effect, 100f, { if (effect in byPreset) detail = effect else pick(effect) }, { detail = effect }, effect.id in favourites)
                 }
             }
         } else if (deskLayout) {
@@ -569,29 +548,6 @@ private fun BrowserBody(state: EditorState, pickFile: () -> Unit) {
             detailPane()
         }
         }
-    }
-    askPack?.let { pack ->
-        androidx.compose.material3.AlertDialog(
-            onDismissRequest = { askPack = null },
-            title = { Text(stringResource(R.string.community_ask_title), color = Am.Navy) },
-            text = { Text(stringResource(R.string.community_ask_note), color = Am.HomeMid) },
-            confirmButton = { app.absentmotion.ui.home.DialogPill(stringResource(R.string.community_ask_button)) { app.absentmotion.ui.home.sessionAllowed = true; askPack = null; openPack = pack } },
-            dismissButton = { app.absentmotion.ui.home.DialogPill(stringResource(R.string.cancel), primary = false) { askPack = null } },
-            containerColor = Am.Card,
-        )
-    }
-    openPack?.let { pack ->
-        val importer = LocalAddedEffectImport.current
-        val client = remember(context) { app.absentmotion.library.CommunityClient(context.cacheDir) }
-        val live by androidx.compose.runtime.produceState(pack, pack.name) {
-            value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
-                runCatching { client.index().items.firstOrNull { it.official && it.kind == pack.kind && it.name == pack.name } }.getOrNull()
-            }?.let { it.copy(cover = it.cover ?: pack.cover) } ?: pack
-        }
-        app.absentmotion.ui.home.CommunityItemSheet(
-            item = live, thumb = null, client = client, engine = { state.engine }, count = null, onDismiss = { openPack = null }, onImport = {},
-            onEffect = importer?.let { i -> { file -> scope.launch { i.pickCommunity(file, live) } } }, onPresetBundle = null,
-        )
     }
     AiVideoDialog(ai, state.scene)
     AiNoiseDialog(ai)
@@ -700,7 +656,7 @@ private fun EffectsCategoryTile(
     }
     Box(modifier.then(style).then(interaction), Alignment.Center) {
         when {
-            slug != null -> Thumbnail(catalog, creators[slug]?.let { creatorPicture(it, packCovers()) }, Modifier.fillMaxSize(), ContentScale.Crop)
+            slug != null -> Thumbnail(catalog, creators[slug]?.let { creatorPicture(it) }, Modifier.fillMaxSize(), ContentScale.Crop)
             key == "ai" -> AiBackdrop(Modifier.fillMaxSize())
             key == "audio" -> AudioBackdrop(Modifier.fillMaxSize())
             else -> Thumbnail(catalog, catalog.listed(key).firstOrNull { (!it.isAdded || key == AddedEffectCategory) && key !in it.alsoIn }?.thumbnail, Modifier.fillMaxSize(), ContentScale.Crop)
@@ -726,13 +682,13 @@ private fun DeskTab(label: String, selected: Boolean, onClick: () -> Unit) {
 }
 
 @Composable
-private fun EffectTile(catalog: EffectCatalog, effect: EffectDefinition, width: Float, onClick: () -> Unit, onLongClick: () -> Unit, favourite: Boolean, preset: EffectPreset? = null, recommended: Boolean = false, target: String? = null) {
+private fun EffectTile(catalog: EffectCatalog, effect: EffectDefinition, width: Float, onClick: () -> Unit, onLongClick: () -> Unit, favourite: Boolean, preset: EffectPreset? = null, recommended: Boolean = false) {
     val press = remember { MutableInteractionSource() }
     val importer = LocalAddedEffectImport.current
     val scope = rememberCoroutineScope()
     var menu by remember(effect.id) { mutableStateOf(false) }
     val hold: () -> Unit = if (effect.isAdded && importer != null) ({ menu = true }) else onLongClick
-    Column(Modifier.width(width.dp).tutorialTarget(target).tutorialGuard().pressScale(press, TilePress).alpha(if (effect.usable(LocalBlockedCategory.current)) 1f else 0.35f).clip(RoundedCornerShape(6.dp)).hoverFill(6.dp, Am.Field).handCursor()
+    Column(Modifier.width(width.dp).pressScale(press, TilePress).alpha(if (effect.usable(LocalBlockedCategory.current)) 1f else 0.35f).clip(RoundedCornerShape(6.dp)).hoverFill(6.dp, Am.Field).handCursor()
         .rightClick(hold).combinedClickable(press, LocalIndication.current, onClick = onClick, onLongClick = hold).padding(5.dp), horizontalAlignment = Alignment.CenterHorizontally) {
         Box {
             Thumbnail(catalog, preset?.let(effect::thumbnail) ?: effect.thumbnail, Modifier.size((width - 7).dp).clip(RoundedCornerShape(5.dp)))
@@ -767,39 +723,8 @@ private fun EffectTile(catalog: EffectCatalog, effect: EffectDefinition, width: 
 
 private const val FolderCategoryMin = 24
 
-@Composable
-private fun packCovers(): Set<String> {
-    val context = LocalContext.current
-    return remember(context) { officialEffectPacks(context).mapNotNullTo(hashSetOf()) { pack -> pack.coverContent()?.let { AddedEffectPrefix + it.id } } }
-}
-
-internal fun creatorPicture(effects: List<EffectDefinition>, covers: Set<String>): String? =
-    (effects.firstOrNull { it.id in covers && it.addedPicture != null } ?: effects.firstOrNull { it.addedPicture != null })?.addedPicture
-
-internal fun officialEffectPacks(context: app.absentmotion.platform.Context): List<app.absentmotion.library.CommunityItem> = runCatching {
-    val text = context.assets.open("effect-packs.json").use { it.readBytes().toString(Charsets.UTF_8) }
-    app.absentmotion.library.parseCommunityIndex(text, app.absentmotion.BuildConfig.VERSION_CODE).items.filter { it.official }
-}.getOrDefault(emptyList())
-
-@Composable
-private fun OfficialPackTile(pack: app.absentmotion.library.CommunityItem, width: Float, onOpen: () -> Unit) {
-    val context = LocalContext.current
-    val logo by androidx.compose.runtime.produceState<androidx.compose.ui.graphics.ImageBitmap?>(null, pack.name) {
-        value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
-            runCatching { context.assets.open("effect-packs/${pack.name}.png").use { it.readBytes() } }.getOrNull()
-                ?.let { runCatching { app.absentmotion.platform.BitmapFactory.decodeByteArray(it, 0, it.size)?.asImageBitmap() }.getOrNull() }
-        }
-    }
-    Column(Modifier.width(width.dp).clip(RoundedCornerShape(6.dp)).hoverFill(6.dp, Am.Field).handCursor().clickable(onClick = onOpen).padding(5.dp),
-        horizontalAlignment = Alignment.CenterHorizontally) {
-        Box(Modifier.size((width - 7).dp).clip(RoundedCornerShape(5.dp)).background(RecommendedBg), Alignment.Center) {
-            logo?.let { androidx.compose.foundation.Image(it, pack.title, Modifier.fillMaxSize(), contentScale = ContentScale.Crop) }
-                ?: Icon(app.absentmotion.ui.home.HomeIcons.Folder, null, Modifier.size(30.dp), tint = Am.OnDark)
-        }
-        Text(pack.title, Modifier.fillMaxWidth().padding(top = 4.dp), color = Am.OnDark, fontSize = if (deskLayout) 12.sp else 8.sp,
-            lineHeight = if (deskLayout) 14.sp else 9.sp, textAlign = TextAlign.Center, maxLines = 2, overflow = TextOverflow.Ellipsis)
-    }
-}
+internal fun creatorPicture(effects: List<EffectDefinition>): String? =
+    effects.firstNotNullOfOrNull { it.addedPicture }
 
 @Composable
 private fun FolderCategoryTile(catalog: EffectCatalog, name: String, count: Int, picture: String?, width: Float, onClick: () -> Unit) {
@@ -875,14 +800,10 @@ private fun AddEffectTile(width: Float, onClick: () -> Unit) {
 
 @Composable
 private fun AddedEffectsEmpty() {
-    val links = androidx.compose.ui.platform.LocalUriHandler.current
     Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Text(stringResource(R.string.added_effect_empty_title), color = Am.OnDark, fontSize = 16.sp, fontWeight = FontWeight.Bold)
         Text(stringResource(R.string.added_effect_empty_body), color = Am.OnDarkDim, fontSize = 14.sp)
         Text(stringResource(R.string.added_effect_safety), color = Am.OnDarkDim, fontSize = 14.sp)
-        Text(stringResource(R.string.added_effect_guide), Modifier.handCursor().clickable {
-            runCatching { links.openUri("https://github.com/Comett1225/AbsentMotion-Community/blob/main/effects/README.md") }
-        }.padding(vertical = 8.dp), color = Am.Accent, fontSize = 14.sp)
     }
 }
 

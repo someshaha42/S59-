@@ -32,8 +32,6 @@ import app.absentmotion.media.mediaThumbnail
 import app.absentmotion.platform.LocalContext
 import app.absentmotion.ui.home.hoverFill
 import app.absentmotion.ui.theme.Am
-import app.absentmotion.ui.tutorial.tutorialGuard
-import app.absentmotion.ui.tutorial.tutorialTarget
 import kotlinx.coroutines.launch
 import java.io.File
 
@@ -53,14 +51,14 @@ internal fun DeskMedia(state: EditorState, library: AddLibrary) {
     Column(Modifier.fillMaxSize().libraryDropZone()) {
         Column(Modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, top = 4.dp, bottom = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                DeskFileAction(stringResource(R.string.sounds_from_files), Modifier.weight(1f).tutorialTarget("lib_media_files")) { MediaPicks.openFiles() }
-                if (app.absentmotion.platform.PlatformFeatures.linkFolders) DeskFileAction(app.absentmotion.platform.linkFolderLabel(), Modifier.weight(1f).tutorialTarget("lib_media_link")) { app.absentmotion.platform.linkMediaFolder() }
+                DeskFileAction(stringResource(R.string.sounds_from_files), Modifier.weight(1f)) { MediaPicks.openFiles() }
+                if (app.absentmotion.platform.PlatformFeatures.linkFolders) DeskFileAction(app.absentmotion.platform.linkFolderLabel(), Modifier.weight(1f)) { app.absentmotion.platform.linkMediaFolder() }
             }
             if (app.absentmotion.platform.PlatformFeatures.camera) DeskFileAction(stringResource(R.string.camera), Modifier.fillMaxWidth()) { state.playing = false; state.cameraOpen = true }
-            SearchField(query, { query = it }, Modifier.fillMaxWidth().height(36.dp).tutorialTarget("lib_media_search").tutorialGuard(), hint = stringResource(R.string.mediatab_search_hint))
+            SearchField(query, { query = it }, Modifier.fillMaxWidth().height(36.dp), hint = stringResource(R.string.mediatab_search_hint))
         }
         if (library.media.isEmpty() && query.isEmpty() && app.absentmotion.platform.libraryFolders().isEmpty()) Text(stringResource(R.string.desk_media_empty), Modifier.padding(12.dp), color = Am.OnDarkDim, fontSize = 13.sp)
-        DeskFolderContent(library.media, settled, { query = "" }, library, { File(app.absentmotion.platform.libraryFilePath(it.uri)) }, { arrayOf(it.name, it.album) }, { it.uri.toString() }, "lib_media") { file ->
+        DeskFolderContent(library.media, settled, { query = "" }, library, { File(app.absentmotion.platform.libraryFilePath(it.uri)) }, { arrayOf(it.name, it.album) }, { it.uri.toString() }) { file ->
             val bitmap by produceState<android.graphics.Bitmap?>(cachedMediaThumbnail(file.uri), file.uri, file.modified, library.mediaRevision) { value = mediaThumbnail(context, file.uri, file.video) }
             val add = { if (!state.addingMedia) scope.launch { state.addingMedia = true; try { state.addPicked(context, file.uri, video = file.video, svg = file.svg) } finally { state.addingMedia = false } }; Unit }
             DeskTile(state, file.name, {
@@ -89,17 +87,17 @@ internal fun DeskAudio(state: EditorState, library: AddLibrary) {
     Column(Modifier.fillMaxSize().libraryDropZone()) {
         Column(Modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, top = 4.dp, bottom = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                DeskFileAction(stringResource(R.string.sounds_from_files), Modifier.weight(1f).tutorialTarget("lib_audio_files")) { MediaPicks.openSounds() }
-                if (app.absentmotion.platform.PlatformFeatures.linkFolders) DeskFileAction(app.absentmotion.platform.linkFolderLabel(), Modifier.weight(1f).tutorialTarget("lib_audio_link")) { app.absentmotion.platform.linkMediaFolder() }
+                DeskFileAction(stringResource(R.string.sounds_from_files), Modifier.weight(1f)) { MediaPicks.openSounds() }
+                if (app.absentmotion.platform.PlatformFeatures.linkFolders) DeskFileAction(app.absentmotion.platform.linkFolderLabel(), Modifier.weight(1f)) { app.absentmotion.platform.linkMediaFolder() }
             }
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 DeskFileAction(stringResource(R.string.view_all), Modifier.weight(1f)) { browsing = true }
                 DeskFileAction(stringResource(R.string.audio_record), Modifier.weight(1f)) { preview.stop(); state.recordOpen = true }
             }
-            SearchField(query, { query = it }, Modifier.fillMaxWidth().height(36.dp).tutorialTarget("lib_audio_search").tutorialGuard(), hint = stringResource(R.string.audiotab_search_hint))
+            SearchField(query, { query = it }, Modifier.fillMaxWidth().height(36.dp), hint = stringResource(R.string.audiotab_search_hint))
         }
         if (library.audio.isEmpty() && query.isEmpty() && app.absentmotion.platform.libraryFolders().isEmpty()) Text(stringResource(R.string.sounds_empty), Modifier.padding(12.dp), color = Am.OnDarkDim, fontSize = 13.sp)
-        DeskFolderContent(library.audio, settled, { query = "" }, library, { File(app.absentmotion.platform.libraryFilePath(android.net.Uri.parse(it.uri))) }, { arrayOf(it.title, it.name) }, { it.uri }, "lib_audio") { file ->
+        DeskFolderContent(library.audio, settled, { query = "" }, library, { File(app.absentmotion.platform.libraryFilePath(android.net.Uri.parse(it.uri))) }, { arrayOf(it.title, it.name) }, { it.uri }) { file ->
             val label = file.title.ifBlank { file.name }
             val add = { if (!state.addingMedia) scope.launch { state.addingMedia = true; try { state.addPicked(context, android.net.Uri.parse(file.uri)) } finally { state.addingMedia = false } }; Unit }
             DeskTile(state, label, {
@@ -149,7 +147,7 @@ private fun AskOnce(permissions: List<String>, key: String, needed: ((String) ->
 
 @Composable
 private fun DeskFileAction(label: String, modifier: Modifier, action: () -> Unit) {
-    Box(modifier.height(36.dp).tutorialGuard().clip(RoundedCornerShape(6.dp)).background(Am.Field).hoverFill(6.dp, androidx.compose.ui.graphics.Color.White.copy(alpha = .08f)).pointerHoverIcon(PointerIcon.Hand).clickable(onClick = action), Alignment.Center) {
+    Box(modifier.height(36.dp).clip(RoundedCornerShape(6.dp)).background(Am.Field).hoverFill(6.dp, androidx.compose.ui.graphics.Color.White.copy(alpha = .08f)).pointerHoverIcon(PointerIcon.Hand).clickable(onClick = action), Alignment.Center) {
         Text(label, color = Am.OnDark, fontSize = 12.sp, maxLines = 1)
     }
 }

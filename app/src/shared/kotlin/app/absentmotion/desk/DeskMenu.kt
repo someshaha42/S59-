@@ -102,10 +102,7 @@ interface DeskMenuHost {
     fun importProjects()
     fun importLink()
     fun closeProject()
-    fun openHelp()
-    fun openShortcuts()
     fun openAbout()
-    fun openCrashLogs()
 }
 
 val LocalDeskMenu = staticCompositionLocalOf<@Composable () -> Unit> { {} }
@@ -162,12 +159,7 @@ fun deskMenus(host: DeskMenuHost): List<DeskMenuItem> {
             DeskMenuItem(t(R.string.desk_menu_previous_bookmark), editor != null, menuKey(Shortcut.PreviousBookmark), action = Shortcut.PreviousBookmark) { editor?.let { DeskJump.previous(it) } },
             DeskMenuItem(t(R.string.desk_menu_next_bookmark), editor != null, menuKey(Shortcut.NextBookmark), action = Shortcut.NextBookmark) { editor?.let { DeskJump.next(it) } },
         )),
-        DeskMenuItem(t(R.string.settings_help), children = listOf(
-            DeskMenuItem(t(R.string.desk_menu_help)) { host.openHelp() },
-            DeskMenuItem(t(R.string.desk_shortcuts)) { host.openShortcuts() },
-            DeskMenuItem(t(R.string.desk_menu_about)) { host.openAbout() },
-            DeskMenuItem(t(R.string.desk_menu_crash_logs)) { host.openCrashLogs() },
-        )),
+        DeskMenuItem(t(R.string.desk_menu_about), run = { host.openAbout() }),
     )
 }
 

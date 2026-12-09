@@ -82,15 +82,10 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.onPlaced
 import androidx.compose.ui.platform.LocalView
-import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.text.TextStyle
-import androidx.compose.ui.text.LinkAnnotation
-import androidx.compose.ui.text.SpanStyle
-import androidx.compose.ui.text.TextLinkStyles
-import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
@@ -282,8 +277,6 @@ internal fun ToolsTab(modifier: Modifier, store: ProjectStore, settings: AppSett
         }
         Spacer(Modifier.height(16.dp))
         AddedToolsSection { userOpen = it }
-        Spacer(Modifier.height(28.dp))
-        ToolsFooter()
         if (asking) AlertDialog(
             onDismissRequest = { asking = false },
             title = { Text(stringResource(R.string.tools_downloader), color = Am.Navy) },
@@ -401,27 +394,6 @@ private fun ToolCard(
         }
         Icon(HomeIcons.ChevronRight, null, Modifier.size(24.dp).alpha(if (missing) 0.45f else 1f), tint = Am.HomeMid)
     }
-}
-
-@Composable
-private fun ToolsFooter() {
-    val links = LocalUriHandler.current
-    val found = rememberReportLinks()
-    val github = stringResource(R.string.tools_github)
-    val form = stringResource(R.string.tools_form)
-    val discord = "Discord"
-    val message = stringResource(R.string.tools_suggestions, github, form, discord)
-    val style = TextLinkStyles(style = SpanStyle(color = Am.Navy, textDecoration = TextDecoration.Underline))
-    val text = buildAnnotatedString {
-        append(message)
-        listOf(github to "$HOME_PAGE/issues/new/choose", form to found.feature, discord to found.discord).forEach { (label, url) ->
-            val start = message.indexOf(label)
-            if (start >= 0) addLink(LinkAnnotation.Clickable(url, style) { runCatching { links.openUri(url) } }, start, start + label.length)
-        }
-    }
-    Text(stringResource(R.string.tools_more), color = Am.HomeDim, fontSize = 13.sp, lineHeight = 18.sp)
-    Spacer(Modifier.height(6.dp))
-    Text(text, color = Am.HomeDim, fontSize = 13.sp, lineHeight = 18.sp)
 }
 
 @Composable

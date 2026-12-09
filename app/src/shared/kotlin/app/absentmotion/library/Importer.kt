@@ -18,7 +18,6 @@ import app.absentmotion.effects.AddedEffectMaxBytes
 import app.absentmotion.effects.AddedEffectPrefix
 import app.absentmotion.effects.addedEffectKey
 import app.absentmotion.effects.EffectCatalog
-import app.absentmotion.export.CommunityThumbnail
 import app.absentmotion.fonts.FontImportError
 import app.absentmotion.fonts.FontLibrary
 import app.absentmotion.fonts.FontName
@@ -68,29 +67,8 @@ data class ImportReport(
     val element: Boolean,
     val sections: List<Pair<UiText, List<UiText>>>,
     val template: Boolean = false,
-    val community: CommunityInfo? = null,
     val bundledEffects: Map<String, ByteArray> = emptyMap(),
 ) : Serializable
-
-class CommunityInfo(
-    val title: String,
-    val creator: String,
-    val description: String,
-    val tags: List<String>,
-    val thumbnail: ByteArray?,
-    val preset: Boolean = false,
-) : Serializable {
-    companion object {
-        internal fun read(json: JSONObject, entries: Map<String, ByteArray>) = CommunityInfo(
-            json.optString("title").trim().take(80),
-            json.optString("creator").trim().take(80),
-            json.optString("description").trim().take(500),
-            json.optJSONArray("tags")?.let { list -> List(list.length()) { list.optString(it).trim().take(30) }.filter { it.isNotEmpty() }.take(8) }.orEmpty(),
-            entries[json.optString("thumbnail")],
-            json.optString("kind") == "preset",
-        )
-    }
-}
 
 data class ImportLimits(
     val entries: Int = 2_000,
@@ -113,7 +91,6 @@ class Importer(
     private val asElement: Boolean? = null,
 ) {
     fun import(open: () -> InputStream?): List<ImportReport> = try {
-        CrashLogs.note("import")
         fun stream() = open() ?: throw ImportFailed(txt(R.string.library_err_no_data))
         val head = stream().use { it.readAtMost(4096) }
         if (head.size >= 2 && head[0] == 'P'.code.toByte() && head[1] == 'K'.code.toByte()) fromPackage(::stream)
@@ -143,8 +120,6 @@ class Importer(
         var projectEntry: String? = null
         var ours = false
         var bare = false
-        var community: JSONObject? = null
-        val communityFiles = HashMap<String, ByteArray>()
         val bundledEffects = linkedMapOf<String, ByteArray>()
         var effectBytes = 0
         var sceneText = 0
@@ -155,14 +130,12 @@ class Importer(
             eachEntry(open, limits) { name, input ->
                 files += name
                 when {
-                    name == CommunityThumbnail -> input.readAtMost(MaxThumb + 1).takeIf { it.size <= MaxThumb }?.let { communityFiles[name] = it }
                     leaf(name) == "manifest.txt" -> sigs = readText(input, MaxXml).lineSequence().map { it.trim().split(':', limit = 3) }.filter { it.size >= 2 }
                         .associate { p -> p[0] to p.last() }
                     leaf(name) == "manifest.json" -> {
                         val manifest = JSONObject(readText(input, MaxXml))
                         projectEntry = manifest.optString("project").takeIf { it.isNotBlank() }
                         ours = manifest.optString("format") == "absentmotion-package"
-                        community = manifest.optJSONObject("community")
                         val listed = manifest.optJSONArray("media")?.let { list -> (0 until list.length()).map { list.getJSONObject(it) }.filter { it.has("entry") } }.orEmpty()
                         links = listed.associate { m -> m.getString("uri") to m.getString("entry") }
                         companions = listed.filter { it.has("companions") }.associate { m ->
@@ -242,9 +215,8 @@ class Importer(
             val renamedFonts = localFonts.filter { (old, new) -> old != new }
             scenes.indices.mapTo(saved) { add(ids[it], check(scenes[it], ours).let { root -> if (renamedFonts.isEmpty()) root else root.mapFonts(renamedFonts) }, moved[it]) }
             ids.forEach { File(store.mediaDir(it), ImportMarker).delete(); store.mediaDir(it).delete() }
-            val shared = community?.takeIf { saved.size == 1 }?.let { CommunityInfo.read(it, communityFiles) }
             return if (!ours) saved.map { if (asElement != null || it.element || bare) it else it.copy(template = true) }
-                else saved.map { it.copy(community = shared, bundledEffects = bundledEffects) }
+                else saved.map { it.copy(bundledEffects = bundledEffects) }
         } catch (t: Throwable) {
             ids.forEach { store.mediaDir(it).deleteRecursively() }
             saved.forEach { store.delete(it.id) }
@@ -373,7 +345,6 @@ class Importer(
         const val OwnXml = 64 shl 20
         private const val OwnMark = " am=\"app.absentmotion\""
         private const val MaxFlaMedia = 256 shl 20
-        private const val MaxThumb = 2 shl 20
         private const val MaxSide = 16384
         private const val MaxFps = 240
         private const val MaxHours = 24

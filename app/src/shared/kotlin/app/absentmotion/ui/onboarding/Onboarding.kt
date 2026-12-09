@@ -16,17 +16,13 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.systemBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
-import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
@@ -46,61 +42,47 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.luminance
-import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.compose.ui.window.Dialog
 import app.absentmotion.R
 import app.absentmotion.export.Codec
-import app.absentmotion.i18n.AppLanguage
-import app.absentmotion.i18n.applyLanguage
-import app.absentmotion.i18n.currentLanguage
 import app.absentmotion.library.AppSettings
 import app.absentmotion.platform.BackHandler
-import app.absentmotion.platform.DialogStatusBarIcons
 import app.absentmotion.platform.LocalContext
-import app.absentmotion.platform.sheetDialogProperties
 import app.absentmotion.ui.adaptive.AdaptiveSpace
 import app.absentmotion.ui.adaptive.LocalAdaptiveSpace
 import app.absentmotion.ui.adaptive.WideFrom
 import app.absentmotion.ui.editor.PanelIcons
-import app.absentmotion.ui.editor.PhoneScreen
-import app.absentmotion.ui.home.HomeIcons
-import app.absentmotion.ui.home.RefSwitch
-import app.absentmotion.ui.home.TitleBar
 import app.absentmotion.ui.theme.Am
 import app.absentmotion.ui.theme.enterFade
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
-import java.util.Locale
 import androidx.compose.foundation.layout.aspectRatio
 
-const val ONBOARDING_LANGUAGE_CHOSEN = 1
 const val ONBOARDING_DONE = 2
 
-enum class OnboardingStep { Language, Look, Check }
+enum class OnboardingStep { Look, Check }
 
 data class FirstRun(val step: OnboardingStep) {
     companion object {
         fun start(stored: Int, lookChosen: Boolean = true): OnboardingStep? = when {
             stored >= ONBOARDING_DONE -> null
-            stored >= ONBOARDING_LANGUAGE_CHOSEN -> if (lookChosen) OnboardingStep.Check else OnboardingStep.Look
-            else -> OnboardingStep.Language
+            lookChosen -> OnboardingStep.Check
+            else -> OnboardingStep.Look
         }
 
         fun of(settings: AppSettings, forced: String?): FirstRun? {
             if (forced != null) settings.onboarding = when (forced) {
                 "done" -> ONBOARDING_DONE
-                "check" -> ONBOARDING_LANGUAGE_CHOSEN
+                "check" -> 1
                 else -> 0
             }
-            if (forced == "done") settings.lookChosen = true
+            if (forced == "done" || forced == "check") settings.lookChosen = true
             val step = start(settings.onboarding, settings.lookChosen) ?: (if (settings.lookChosen) return null else OnboardingStep.Look)
             return FirstRun(step)
         }
@@ -109,11 +91,8 @@ data class FirstRun(val step: OnboardingStep) {
 
 @Composable
 fun Onboarding(settings: AppSettings, first: FirstRun, engine: () -> EngineThread, onDone: () -> Unit) {
-    val context = LocalContext.current
     var step by rememberSaveable { mutableStateOf(first.step) }
-    BackHandler(step == OnboardingStep.Check || step == OnboardingStep.Look && settings.onboarding < ONBOARDING_DONE) {
-        step = if (step == OnboardingStep.Check) OnboardingStep.Look else OnboardingStep.Language
-    }
+    BackHandler(step == OnboardingStep.Check) { step = OnboardingStep.Look }
     BoxWithConstraints(Modifier.fillMaxSize().background(Am.HomeBg).systemBarsPadding(), contentAlignment = Alignment.TopCenter) {
         val wide = maxWidth > maxHeight && maxWidth >= WideFrom
         val width = minOf(maxWidth, if (wide) 1100.dp else 560.dp)
@@ -121,16 +100,10 @@ fun Onboarding(settings: AppSettings, first: FirstRun, engine: () -> EngineThrea
         Box(Modifier.width(width).fillMaxSize()) {
             CompositionLocalProvider(LocalAdaptiveSpace provides if (wide) AdaptiveSpace(width, height) else null) {
                 when (step) {
-                    OnboardingStep.Language -> LanguageStep { language ->
-                        settings.onboarding = ONBOARDING_LANGUAGE_CHOSEN
-                        step = if (settings.lookChosen) OnboardingStep.Check else OnboardingStep.Look
-                        applyLanguage(context, language)
-                    }
                     OnboardingStep.Look -> LookStep(settings) {
                         if (settings.onboarding >= ONBOARDING_DONE) onDone() else step = OnboardingStep.Check
                     }
-                    OnboardingStep.Check -> CheckStep(settings, engine) {
-                        settings.chooseUpdates(settings.checkUpdates)
+                    OnboardingStep.Check -> CheckStep(engine) {
                         settings.onboarding = ONBOARDING_DONE
                         onDone()
                     }
@@ -153,10 +126,6 @@ fun LookStep(settings: AppSettings, onContinue: () -> Unit) {
             }
         }
         Footer {
-            Text(
-                stringResource(R.string.onboarding_language_later), Modifier.fillMaxWidth().padding(bottom = 10.dp),
-                color = Am.HomeMid, fontSize = 13.sp, textAlign = TextAlign.Center,
-            )
             FilledButton(stringResource(R.string.action_continue), enabled = true) {
                 settings.lookChosen = true
                 onContinue()
@@ -231,25 +200,7 @@ private fun HomeSketch(p: app.absentmotion.ui.theme.Palette, modifier: Modifier)
 }
 
 @Composable
-private fun LanguageStep(onContinue: (AppLanguage) -> Unit) {
-    val context = LocalContext.current
-    val top = remember { currentLanguage(context) }
-    var chosen by rememberSaveable { mutableStateOf(top) }
-    Column(Modifier.fillMaxSize().enterFade()) {
-        Heading(stringResource(R.string.onboarding_language_title))
-        LanguageList(top, chosen, Modifier.weight(1f)) { chosen = it }
-        Footer {
-            Text(
-                stringResource(R.string.onboarding_language_later), Modifier.fillMaxWidth().padding(bottom = 10.dp),
-                color = Am.HomeMid, fontSize = 13.sp, textAlign = TextAlign.Center,
-            )
-            FilledButton(stringResource(R.string.action_continue), enabled = true) { onContinue(chosen) }
-        }
-    }
-}
-
-@Composable
-private fun CheckStep(settings: AppSettings, engine: () -> EngineThread, onDone: () -> Unit) {
+private fun CheckStep(engine: () -> EngineThread, onDone: () -> Unit) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var job by remember { mutableStateOf<Job?>(null) }
@@ -286,8 +237,6 @@ private fun CheckStep(settings: AppSettings, engine: () -> EngineThread, onDone:
     }
     val actions: @Composable () -> Unit = {
         Footer {
-            UpdateChoice(settings)
-            Spacer(Modifier.height(10.dp))
             val runLabel = stringResource(if (running) R.string.onboarding_check_running else R.string.onboarding_check_run)
             val skipLabel = stringResource(R.string.action_skip)
             if (finished) FilledButton(stringResource(R.string.action_continue), enabled = true, onClick = onDone)
@@ -304,21 +253,6 @@ private fun CheckStep(settings: AppSettings, engine: () -> EngineThread, onDone:
     } else Column(Modifier.fillMaxSize().enterFade()) {
         Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState())) { main() }
         actions()
-    }
-}
-
-@Composable
-private fun UpdateChoice(settings: AppSettings) {
-    Row(
-        Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(Am.Card).padding(start = 16.dp, end = 8.dp, top = 12.dp, bottom = 12.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Column(Modifier.weight(1f)) {
-            Text(stringResource(R.string.update_check_on_open), color = Am.HomeInk, fontSize = 15.sp, lineHeight = 20.sp, fontWeight = FontWeight.Medium)
-            Text(stringResource(R.string.update_check_note), Modifier.padding(top = 2.dp), color = Am.HomeMid, fontSize = 13.sp, lineHeight = 18.sp)
-        }
-        Spacer(Modifier.width(8.dp))
-        RefSwitch(settings.checkUpdates, enabled = true) { settings.chooseUpdates(it) }
     }
 }
 
@@ -358,80 +292,6 @@ private fun Results(result: PhoneCheckResult?, running: Boolean, progress: () ->
 }
 
 private const val UNKNOWN = "\u2013"
-
-@Composable
-fun LanguageDialog(onClose: () -> Unit) {
-    val context = LocalContext.current
-    val current = remember { currentLanguage(context) }
-    Dialog(onClose, sheetDialogProperties()) {
-        PhoneScreen {
-            DialogStatusBarIcons(darkIcons = Am.Card.luminance() > 0.5f)
-            Column(Modifier.fillMaxSize().background(Am.SheetBg).navigationBarsPadding()) {
-                TitleBar(stringResource(R.string.settings_language), HomeIcons.Close, stringResource(R.string.action_close), onClose)
-                LanguageList(current, current, Modifier.weight(1f)) { language ->
-                    onClose()
-                    if (language != current) applyLanguage(context, language)
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun LanguageList(top: AppLanguage, chosen: AppLanguage, modifier: Modifier, onPick: (AppLanguage) -> Unit) {
-    val ui = LocalConfiguration.current.locales[0] ?: Locale.ENGLISH
-    val order = remember(top) { AppLanguage.suggestedOrder(top) }
-    val columns = app.absentmotion.ui.adaptive.LocalAdaptiveSpace.current?.columns ?: 1
-    if (columns > 1) {
-        androidx.compose.foundation.lazy.grid.LazyVerticalGrid(
-            androidx.compose.foundation.lazy.grid.GridCells.Fixed(columns), modifier.fillMaxWidth().selectableGroup(),
-            contentPadding = PaddingValues(start = 24.dp, end = 24.dp, top = 14.dp, bottom = 16.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp), horizontalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            item(key = top.tag, span = { androidx.compose.foundation.lazy.grid.GridItemSpan(maxLineSpan) }) { LanguageRow(top, top == chosen, ui) { onPick(top) } }
-            item(key = "others", span = { androidx.compose.foundation.lazy.grid.GridItemSpan(maxLineSpan) }) {
-                Text(
-                    stringResource(R.string.onboarding_language_others), Modifier.padding(start = 4.dp, end = 4.dp, top = 12.dp),
-                    color = Am.HomeMid, fontSize = 13.sp, fontWeight = FontWeight.Medium,
-                )
-            }
-            items(order.drop(1).size, key = { order.drop(1)[it].tag }) { i -> order.drop(1)[i].let { language -> LanguageRow(language, language == chosen, ui) { onPick(language) } } }
-        }
-        return
-    }
-    LazyColumn(
-        modifier.fillMaxWidth().selectableGroup(),
-        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 10.dp, bottom = 12.dp),
-        verticalArrangement = Arrangement.spacedBy(8.dp),
-    ) {
-        item(key = top.tag) { LanguageRow(top, top == chosen, ui) { onPick(top) } }
-        item(key = "others") {
-            Text(
-                stringResource(R.string.onboarding_language_others), Modifier.padding(start = 4.dp, end = 4.dp, top = 12.dp),
-                color = Am.HomeMid, fontSize = 13.sp, fontWeight = FontWeight.Medium,
-            )
-        }
-        items(order.drop(1), key = { it.tag }) { language -> LanguageRow(language, language == chosen, ui) { onPick(language) } }
-    }
-}
-
-@Composable
-private fun LanguageRow(language: AppLanguage, chosen: Boolean, ui: Locale, onClick: () -> Unit) {
-    val shape = RoundedCornerShape(12.dp)
-    val local = remember(language, ui) { Locale.forLanguageTag(when (language.tag) { "zh-TW" -> "zh-Hant"; "zh-CN" -> "zh-Hans"; else -> language.tag }).getDisplayName(ui).replaceFirstChar { it.titlecase(ui) } }
-    Row(
-        Modifier.fillMaxWidth().heightIn(min = 62.dp).clip(shape).background(Am.Card)
-            .border(2.dp, if (chosen) Am.Navy else Color.Transparent, shape)
-            .selectable(chosen, role = Role.RadioButton, onClick = onClick).padding(horizontal = 16.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Column(Modifier.weight(1f)) {
-            Text(language.nativeName, color = Am.HomeInk, fontSize = 17.sp, fontWeight = FontWeight.Medium, maxLines = 1)
-            if (!local.equals(language.nativeName, ignoreCase = true)) Text(local, color = Am.HomeMid, fontSize = 13.sp, maxLines = 1)
-        }
-        Box(Modifier.size(24.dp)) { if (chosen) Icon(PanelIcons.Check, null, Modifier.size(24.dp), tint = Am.Navy) }
-    }
-}
 
 @Composable
 private fun Heading(text: String) = Text(

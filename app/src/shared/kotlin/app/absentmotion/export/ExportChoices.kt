@@ -65,7 +65,7 @@ fun containerChoices(s: ExportSettings, check: (ExportSettings) -> Support): Lis
 }
 
 fun withContainer(s: ExportSettings, c: Container, check: (ExportSettings) -> Support): ExportSettings {
-    val sounds = (listOfNotNull(s.audio.codec.takeIf { c != Container.Mov || s.container == c }) + audioCodecsFor(c)).distinct().filter { it in audioCodecsFor(c) }
+    val sounds = (listOf(s.audio.codec) + audioCodecsFor(c)).distinct().filter { it in audioCodecsFor(c) }
     val options = (listOf(s.codec) + videoCodecsFor(c)).distinct().filter { it in videoCodecsFor(c) }
         .flatMap { codec -> sounds.map { s.copy(container = c, codec = codec, audio = s.audio.copy(codec = it)) } }
     return options.firstOrNull { check(it) is Support.Supported } ?: options.firstOrNull { check(it) !is Support.Unsupported }
@@ -78,13 +78,8 @@ fun codecChoices(s: ExportSettings, check: (ExportSettings) -> Support): List<Ch
 fun resolutionChoices(s: ExportSettings, check: (ExportSettings) -> Support): List<Choice<Resolution>> =
     VideoResolutions.map { choice(it, check(s.copy(shortSide = it.shortSide))) }
 
-fun audioCodecChoices(container: Container, hasEncoder: (String) -> Boolean): List<Choice<AudioCodec>> = AudioCodec.entries.map { a ->
-    Choice(a, when {
-        a !in audioCodecsFor(container) ->
-            txt(R.string.export_reason_audio_container, container.label, a.label, listed(Container.entries.filter { a in audioCodecsFor(it) }.map { it.label }, R.string.export_list_and))
-        !hasEncoder(a.mime) -> txt(R.string.export_support_no_encoder, a.label)
-        else -> null
-    })
+fun audioCodecChoices(container: Container, hasEncoder: (String) -> Boolean): List<Choice<AudioCodec>> = audioCodecsFor(container).map { a ->
+    Choice(a, if (!hasEncoder(a.mime)) txt(R.string.export_support_no_encoder, a.label) else null)
 }
 
 fun sampleRateChoices(only48: Any?): List<Choice<Int>> =

@@ -359,10 +359,7 @@ private fun CompressBar(
                     if (add == null) BigButton(stringResource(R.string.compress_share), Modifier.weight(1f).fillMaxHeight(), ExportIcons.Share, primary = false) { onShare(step) }
                 }
                 is Step.Failed -> {
-                    var reporting by remember { mutableStateOf(false) }
-                    if (reporting) ReportDialog(stringResource(R.string.compress_failed, step.message)) { reporting = false }
                     BigButton(stringResource(R.string.compress_start), Modifier.weight(1f), HomeIcons.Compress, enabled = picked != null && estimate != null, onClick = onStart)
-                    BigButton(stringResource(R.string.report_button), Modifier.weight(1f), primary = false) { reporting = true }
                 }
                 else -> BigButton(stringResource(R.string.compress_start), Modifier.weight(1f), HomeIcons.Compress, enabled = picked != null && estimate != null, onClick = onStart)
             }

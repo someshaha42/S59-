@@ -436,10 +436,7 @@ private fun UserToolScreen(tool: InstalledTool, project: ToolProject?, onAdd: ((
                 when (val s = step) {
                     is RunStep.Running -> BigButton(stringResource(R.string.cancel), Modifier.weight(1f), primary = false) { job?.cancel() }
                     is RunStep.Failed -> {
-                        var reporting by remember { mutableStateOf(false) }
-                        if (reporting) ReportDialog(stringResource(R.string.tools_failed, s.message)) { reporting = false }
                         BigButton(stringResource(R.string.ctool_run), Modifier.weight(1f), enabled = ready, onClick = ::start)
-                        BigButton(stringResource(R.string.report_button), Modifier.weight(1f), primary = false) { reporting = true }
                     }
                     is RunStep.Done -> if (onAdd != null && media.isNotEmpty()) {
                         BigButton(stringResource(R.string.tools_add_to_project), Modifier.weight(1f), HomeIcons.Plus) { onAdd(media.map { it.file }) }

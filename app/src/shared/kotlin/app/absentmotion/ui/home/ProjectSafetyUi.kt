@@ -32,7 +32,6 @@ import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import app.absentmotion.library.CrashEntry
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Text
@@ -358,64 +357,33 @@ private fun versionMoment(time: Long, now: Long, today: Int, yesterday: Int, oth
 
 @Composable
 internal fun ClosedDialog(
-    crash: CrashEntry?, recoveryTitle: String?, outdated: Outdated?, onRestore: () -> Unit, onDiscard: () -> Unit, onClose: () -> Unit,
+    recoveryTitle: String, onRestore: () -> Unit, onDiscard: () -> Unit,
 ) {
-    val recovering = recoveryTitle != null
-    var reporting by remember { mutableStateOf(false) }
-    if (reporting && crash != null) CrashReportDialog(crash) { reporting = false }
+    val body = stringResource(R.string.safety_recovery_body, recoveryTitle.ifBlank { stringResource(R.string.recovery_your_project) })
     if (adaptiveWindowIsWide()) {
-        SafetyNotice(stringResource(R.string.absentmotion_closed_unexpectedly), { if (!recovering) onClose() }, body = {
-            if (crash != null) Text(closedText(crash.time, locale = androidx.compose.ui.platform.LocalConfiguration.current.locales[0]).text() + " " + stringResource(crash.reason.sentence), color = Am.Navy)
-            OutdatedHint(outdated, Modifier.padding(top = 8.dp))
-            if (recoveryTitle != null) Text(
-                stringResource(R.string.safety_recovery_body, recoveryTitle.ifBlank { stringResource(R.string.recovery_your_project) }),
-                Modifier.padding(top = if (crash != null) 12.dp else 0.dp), color = Am.Navy,
-            )
-            if (crash != null) DialogPill(stringResource(R.string.report_button), Modifier.padding(top = 12.dp), primary = false) { reporting = true }
+        SafetyNotice(stringResource(R.string.absentmotion_closed_unexpectedly), {}, body = {
+            Text(body, color = Am.Navy)
         }, actions = {
-            if (recovering) DialogPill(stringResource(R.string.discard), primary = false, onClick = onDiscard)
-            if (recovering) DialogPill(stringResource(R.string.restore), onClick = onRestore)
-            else DialogPill(stringResource(R.string.ok), onClick = onClose)
+            DialogPill(stringResource(R.string.discard), primary = false, onClick = onDiscard)
+            DialogPill(stringResource(R.string.restore), onClick = onRestore)
         })
         return
     }
     AlertDialog(
-        onDismissRequest = { if (!recovering) onClose() },
+        onDismissRequest = {},
         title = { Text(stringResource(R.string.absentmotion_closed_unexpectedly), color = Am.Navy) },
-        text = {
-            Column(Modifier.verticalScroll(rememberScrollState())) {
-                if (crash != null) Text(closedText(crash.time, locale = androidx.compose.ui.platform.LocalConfiguration.current.locales[0]).text() + " " + stringResource(crash.reason.sentence), color = Am.Navy)
-                OutdatedHint(outdated, Modifier.padding(top = 8.dp))
-                if (recoveryTitle != null) Text(
-                    stringResource(R.string.safety_recovery_body, recoveryTitle.ifBlank { stringResource(R.string.recovery_your_project) }),
-                    Modifier.padding(top = if (crash != null) 12.dp else 0.dp), color = Am.Navy,
-                )
-                if (crash != null) DialogPill(stringResource(R.string.report_button), Modifier.padding(top = 12.dp), primary = false) { reporting = true }
-            }
-        },
-        dismissButton = if (!recovering) null else {
-            { DialogPill(stringResource(R.string.discard), primary = false, onClick = onDiscard) }
-        },
-        confirmButton = {
-            if (recovering) DialogPill(stringResource(R.string.restore), onClick = onRestore)
-            else DialogPill(stringResource(R.string.ok), onClick = onClose)
-        },
+        text = { Text(body, color = Am.Navy) },
+        dismissButton = { DialogPill(stringResource(R.string.discard), primary = false, onClick = onDiscard) },
+        confirmButton = { DialogPill(stringResource(R.string.restore), onClick = onRestore) },
         containerColor = Am.Card,
     )
 }
 
-internal fun closedText(time: Long, now: Long = System.currentTimeMillis(), locale: Locale = Locale.getDefault()): UiText =
-    versionMoment(time, now, R.string.crash_closed_today, R.string.crash_closed_yesterday, R.string.crash_closed_on_date, locale)
-
 @Composable
-internal fun OpenFailedDialog(onHistory: (() -> Unit)?, outdated: Outdated?, onDismiss: () -> Unit) {
-    var reporting by remember { mutableStateOf(false) }
-    if (reporting) ReportDialog(stringResource(R.string.report_open_failed)) { reporting = false }
+internal fun OpenFailedDialog(onHistory: (() -> Unit)?, onDismiss: () -> Unit) {
     if (adaptiveWindowIsWide()) {
         SafetyNotice(stringResource(R.string.could_not_open_this_project), onDismiss, body = {
             Text(stringResource(if (onHistory != null) R.string.safety_open_failed_with_history else R.string.the_project_file_is_missing_or), color = Am.Navy)
-            OutdatedHint(outdated, Modifier.padding(top = 8.dp))
-            DialogPill(stringResource(R.string.report_button), Modifier.padding(top = 12.dp), primary = false) { reporting = true }
         }, actions = {
             if (onHistory != null) DialogPill(stringResource(R.string.version_history), primary = false, onClick = onHistory)
             DialogPill(stringResource(R.string.ok), onClick = onDismiss)
@@ -425,13 +393,7 @@ internal fun OpenFailedDialog(onHistory: (() -> Unit)?, outdated: Outdated?, onD
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(stringResource(R.string.could_not_open_this_project), color = Am.Navy) },
-        text = {
-            Column {
-                Text(stringResource(if (onHistory != null) R.string.safety_open_failed_with_history else R.string.the_project_file_is_missing_or), color = Am.Navy)
-                OutdatedHint(outdated, Modifier.padding(top = 8.dp))
-                DialogPill(stringResource(R.string.report_button), Modifier.padding(top = 12.dp), primary = false) { reporting = true }
-            }
-        },
+        text = { Text(stringResource(if (onHistory != null) R.string.safety_open_failed_with_history else R.string.the_project_file_is_missing_or), color = Am.Navy) },
         dismissButton = onHistory?.let { { DialogPill(stringResource(R.string.version_history), primary = false, onClick = it) } },
         confirmButton = { DialogPill(stringResource(R.string.ok), onClick = onDismiss) },
         containerColor = Am.Card,

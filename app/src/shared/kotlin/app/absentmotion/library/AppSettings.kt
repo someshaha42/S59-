@@ -194,12 +194,6 @@ class AppSettings(private val context: Context) {
         get() = transitionInPreviewState
         set(value) { transitionInPreviewState = value; prefs.edit().putBoolean("transitionInPreview", value).apply() }
 
-    private var discordStatusState by mutableStateOf(prefs.getBoolean("discordStatus", true))
-
-    var discordStatus: Boolean
-        get() = discordStatusState
-        set(value) { discordStatusState = value; prefs.edit().putBoolean("discordStatus", value).apply() }
-
     private var dragPastEdgeState by mutableStateOf(prefs.getBoolean("dragPastEdge", true))
 
     var dragPastEdge: Boolean
@@ -280,10 +274,6 @@ class AppSettings(private val context: Context) {
     private var videoFolderState by mutableStateOf(prefs.getString("videoFolder", null))
     private var soundFolderState by mutableStateOf(prefs.getString("soundFolder", null))
 
-    var communityCreator: String
-        get() = prefs.getString("communityCreator", "").orEmpty()
-        set(value) { prefs.edit().putString("communityCreator", value).apply() }
-
     var bundlesFolder: String?
         get() = bundlesFolderState
         set(value) { bundlesFolderState = value; prefs.edit().putString("bundlesFolder", value).apply() }
@@ -309,31 +299,6 @@ class AppSettings(private val context: Context) {
     var weeklyBackup: Boolean
         get() = weeklyBackupState
         set(value) { weeklyBackupState = value; prefs.edit().putBoolean("weeklyBackup", value).apply() }
-
-    private var checkUpdatesState by mutableStateOf(prefs.getBoolean("checkUpdates", true))
-    private var updatesAskedState by mutableStateOf(prefs.getBoolean("updatesAsked", false))
-
-    val checkUpdates: Boolean get() = checkUpdatesState
-    val updatesAsked: Boolean get() = updatesAskedState
-    val autoUpdateCheck: Boolean get() = updatesAskedState && checkUpdatesState
-
-    fun chooseUpdates(on: Boolean) {
-        checkUpdatesState = on
-        updatesAskedState = true
-        prefs.edit().putBoolean("checkUpdates", on).putBoolean("updatesAsked", true).apply()
-    }
-
-    private var newestVersionState by mutableStateOf(prefs.getString("newestVersion", null))
-    private var newestLinkState by mutableStateOf(prefs.getString("newestLink", null))
-
-    val newestVersion: String? get() = newestVersionState
-    val newestLink: String? get() = newestLinkState
-
-    fun rememberNewest(version: String, link: String) {
-        newestVersionState = version
-        newestLinkState = link
-        prefs.edit().putString("newestVersion", version).putString("newestLink", link).apply()
-    }
 
     var lastAutoBackup: Long
         get() = prefs.getLong("lastAutoBackup", 0L)
@@ -448,20 +413,6 @@ class AppSettings(private val context: Context) {
     var whatsNewSeen: String?
         get() = whatsNewSeenState
         set(value) { whatsNewSeenState = value; prefs.edit().putString("whatsNewSeen", value).apply() }
-
-    private var tutorialStepState by mutableStateOf(prefs.getString("tutorialStep", null))
-
-    var tutorialStep: String?
-        get() = tutorialStepState
-        set(value) { tutorialStepState = value; prefs.edit().putString("tutorialStep", value).apply() }
-
-    var tutorialProject: String?
-        get() = prefs.getString("tutorialProject", null)
-        set(value) { prefs.edit().putString("tutorialProject", value).apply() }
-
-    var tutorialAsk: Int
-        get() = prefs.getInt("tutorialAsk", 0)
-        set(value) { prefs.edit().putInt("tutorialAsk", value).apply() }
 
     var sortBy: String
         get() = sortByState
