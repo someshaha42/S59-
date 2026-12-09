@@ -29,10 +29,16 @@ android {
 
   defaultConfig {
     applicationId = "com.aistudio.absentmotion.amfskx"
-    minSdk = 26
+    minSdk = 36
     targetSdk = 36
+    maxSdk = 36
     versionCode = appVersion.getProperty("versionCode").toInt()
     versionName = appVersion.getProperty("versionName")
+
+    ndk {
+      abiFilters.clear()
+      abiFilters += "arm64-v8a"
+    }
 
     manifestPlaceholders["appLabel"] = "AbsentMotion"
     manifestPlaceholders["variant"] = "foss"

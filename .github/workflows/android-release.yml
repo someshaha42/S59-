@@ -57,18 +57,25 @@ jobs:
           distribution: "temurin"
           java-version: ${{ env.JAVA_VERSION }}
 
-      - name: Set up Android SDK
-        uses: android-actions/setup-android@v3
-
-      - name: Install Android SDK Platform & Build Tools
+      - name: Set up Android SDK & Build Tools
         shell: bash
         run: |
-          yes | sdkmanager --licenses >/dev/null || true
-          sdkmanager --install \
+          SDK_ROOT="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
+          echo "ANDROID_HOME=${SDK_ROOT}" >> "$GITHUB_ENV"
+          echo "ANDROID_SDK_ROOT=${SDK_ROOT}" >> "$GITHUB_ENV"
+
+          SDKMANAGER=$(find "$SDK_ROOT/cmdline-tools" -name sdkmanager -type f 2>/dev/null | sort -V | tail -n 1)
+          if [ -z "$SDKMANAGER" ]; then
+            echo "::error::sdkmanager not found under ${SDK_ROOT}/cmdline-tools"
+            exit 1
+          fi
+
+          yes | "$SDKMANAGER" --sdk_root="$SDK_ROOT" --licenses >/dev/null || true
+          "$SDKMANAGER" --sdk_root="$SDK_ROOT" --install \
             "platform-tools" \
-            "${{ env.ANDROID_SDK_PLATFORM_MINOR }}" \
             "${{ env.ANDROID_SDK_PLATFORM }}" \
             "build-tools;${{ env.ANDROID_BUILD_TOOLS_VERSION }}"
+          "$SDKMANAGER" --sdk_root="$SDK_ROOT" --install "${{ env.ANDROID_SDK_PLATFORM_MINOR }}" || true
 
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
@@ -182,6 +189,14 @@ jobs:
 
           if ! echo "$BADGING" | grep -q "name='${{ env.PACKAGE_NAME }}'"; then
             echo "::error::APK package name mismatch; expected ${{ env.PACKAGE_NAME }}"
+            exit 1
+          fi
+          if ! echo "$BADGING" | grep -q "sdkVersion:'36'" || ! echo "$BADGING" | grep -q "targetSdkVersion:'36'"; then
+            echo "::error::APK SDK version mismatch; expected minSdk=36 and targetSdk=36"
+            exit 1
+          fi
+          if echo "$BADGING" | grep -q "native-code:" && ! echo "$BADGING" | grep -q "native-code: 'arm64-v8a'$"; then
+            echo "::error::APK ABI mismatch; expected arm64-v8a only"
             exit 1
           fi
 
