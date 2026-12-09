@@ -1,0 +1,229 @@
+name: Android Release CI/CD
+
+on:
+  push:
+    branches:
+      - main
+  workflow_dispatch:
+    inputs:
+      build_type:
+        description: "Build variant to generate"
+        required: true
+        default: "release"
+        type: choice
+        options:
+          - release
+          - debug
+      publish_release:
+        description: "Publish GitHub Release with APK attached"
+        required: true
+        default: true
+        type: boolean
+      release_tag:
+        description: "Optional custom Git tag (defaults to v<versionName>)"
+        required: false
+        default: ""
+        type: string
+
+permissions:
+  contents: write
+  actions: read
+
+concurrency:
+  group: android-release-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  APP_NAME: "AbsentMotion"
+  PACKAGE_NAME: "com.aistudio.absentmotion.amfskx"
+  APP_NAMESPACE: "app.absentmotion"
+  JAVA_VERSION: "21"
+  ANDROID_SDK_PLATFORM_MINOR: "platforms;android-36.1"
+  ANDROID_SDK_PLATFORM: "platforms;android-36"
+  ANDROID_BUILD_TOOLS_VERSION: "36.0.0"
+
+jobs:
+  build-and-release:
+    name: Build & Publish APK
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: "temurin"
+          java-version: ${{ env.JAVA_VERSION }}
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Install Android SDK Platform & Build Tools
+        shell: bash
+        run: |
+          yes | sdkmanager --licenses >/dev/null || true
+          sdkmanager --install \
+            "platform-tools" \
+            "${{ env.ANDROID_SDK_PLATFORM_MINOR }}" \
+            "${{ env.ANDROID_SDK_PLATFORM }}" \
+            "build-tools;${{ env.ANDROID_BUILD_TOOLS_VERSION }}"
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+
+      - name: Prepare Gradle wrapper & environment
+        shell: bash
+        run: |
+          chmod +x ./gradlew
+          if [ ! -f debug.keystore ] && [ -f debug.keystore.base64 ]; then
+            base64 -d debug.keystore.base64 > debug.keystore
+          fi
+          if [ -n "${{ secrets.GEMINI_API_KEY }}" ]; then
+            echo "GEMINI_API_KEY=${{ secrets.GEMINI_API_KEY }}" > .env
+          fi
+
+      - name: Read app version metadata
+        id: version
+        shell: bash
+        run: |
+          VERSION_NAME=$(grep -E '^versionName=' version.properties | cut -d'=' -f2 | tr -d '[:space:]')
+          VERSION_CODE=$(grep -E '^versionCode=' version.properties | cut -d'=' -f2 | tr -d '[:space:]')
+          if [ -z "$VERSION_NAME" ] || [ -z "$VERSION_CODE" ]; then
+            echo "::error::Failed to parse versionName or versionCode from version.properties"
+            exit 1
+          fi
+
+          VARIANT="${{ inputs.build_type || 'release' }}"
+          CUSTOM_TAG="${{ inputs.release_tag }}"
+          TAG="${CUSTOM_TAG:-v${VERSION_NAME}}"
+
+          echo "version_name=${VERSION_NAME}" >> "$GITHUB_OUTPUT"
+          echo "version_code=${VERSION_CODE}" >> "$GITHUB_OUTPUT"
+          echo "variant=${VARIANT}" >> "$GITHUB_OUTPUT"
+          echo "tag=${TAG}" >> "$GITHUB_OUTPUT"
+
+          echo "VERSION_NAME=${VERSION_NAME}" >> "$GITHUB_ENV"
+          echo "VERSION_CODE=${VERSION_CODE}" >> "$GITHUB_ENV"
+          echo "BUILD_VARIANT=${VARIANT}" >> "$GITHUB_ENV"
+          echo "RELEASE_TAG=${TAG}" >> "$GITHUB_ENV"
+
+      - name: Configure release signing keystore
+        if: steps.version.outputs.variant == 'release'
+        shell: bash
+        run: |
+          KEYSTORE_FILE="${{ runner.temp }}/my-upload-key.jks"
+          if [ -n "${{ secrets.KEYSTORE_BASE64 }}" ] && [ -n "${{ secrets.STORE_PASSWORD }}" ] && [ -n "${{ secrets.KEY_PASSWORD }}" ]; then
+            echo "${{ secrets.KEYSTORE_BASE64 }}" | base64 -d > "$KEYSTORE_FILE"
+            echo "KEYSTORE_PATH=${KEYSTORE_FILE}" >> "$GITHUB_ENV"
+            echo "STORE_PASSWORD=${{ secrets.STORE_PASSWORD }}" >> "$GITHUB_ENV"
+            echo "KEY_PASSWORD=${{ secrets.KEY_PASSWORD }}" >> "$GITHUB_ENV"
+            echo "SIGNING_SOURCE=repository-secret" >> "$GITHUB_ENV"
+          else
+            echo "::warning::Release signing secrets (KEYSTORE_BASE64, STORE_PASSWORD, KEY_PASSWORD) are not set; generating a fallback CI keystore for this build."
+            FALLBACK_PASS="ci_upload_${{ github.run_id }}"
+            echo "::add-mask::${FALLBACK_PASS}"
+            keytool -genkeypair -v \
+              -keystore "$KEYSTORE_FILE" \
+              -storetype JKS \
+              -keyalg RSA \
+              -keysize 2048 \
+              -validity 10000 \
+              -alias upload \
+              -storepass "$FALLBACK_PASS" \
+              -keypass "$FALLBACK_PASS" \
+              -dname "CN=${{ env.APP_NAME }}, O=AbsentMotion CI, C=US"
+            echo "KEYSTORE_PATH=${KEYSTORE_FILE}" >> "$GITHUB_ENV"
+            echo "STORE_PASSWORD=${FALLBACK_PASS}" >> "$GITHUB_ENV"
+            echo "KEY_PASSWORD=${FALLBACK_PASS}" >> "$GITHUB_ENV"
+            echo "SIGNING_SOURCE=fallback-ci-keystore" >> "$GITHUB_ENV"
+          fi
+
+      - name: Build Android APK (with retry)
+        shell: bash
+        run: |
+          if [ "${{ env.BUILD_VARIANT }}" = "debug" ]; then
+            GRADLE_TASK=":app:assembleDebug"
+          else
+            GRADLE_TASK=":app:assembleRelease"
+          fi
+
+          MAX_ATTEMPTS=2
+          ATTEMPT=1
+          until ./gradlew "$GRADLE_TASK" --no-daemon --stacktrace; do
+            if [ "$ATTEMPT" -ge "$MAX_ATTEMPTS" ]; then
+              echo "::error::Gradle build failed after ${MAX_ATTEMPTS} attempts."
+              exit 1
+            fi
+            echo "::warning::Gradle attempt ${ATTEMPT} failed; retrying once..."
+            ATTEMPT=$((ATTEMPT + 1))
+            sleep 5
+          done
+
+      - name: Verify APK output & signature
+        id: verify
+        shell: bash
+        run: |
+          APK_DIR="app/build/outputs/apk/${{ env.BUILD_VARIANT }}"
+          APK_SOURCE=$(find "$APK_DIR" -maxdepth 2 -type f -name "*.apk" | head -n 1)
+          if [ -z "$APK_SOURCE" ] || [ ! -s "$APK_SOURCE" ]; then
+            echo "::error::No valid APK found in ${APK_DIR}"
+            exit 1
+          fi
+
+          SDK_ROOT="${ANDROID_HOME:-$ANDROID_SDK_ROOT}"
+          APKSIGNER="${SDK_ROOT}/build-tools/${{ env.ANDROID_BUILD_TOOLS_VERSION }}/apksigner"
+          AAPT2="${SDK_ROOT}/build-tools/${{ env.ANDROID_BUILD_TOOLS_VERSION }}/aapt2"
+
+          "$APKSIGNER" verify --verbose --print-certs "$APK_SOURCE"
+          BADGING=$("$AAPT2" dump badging "$APK_SOURCE")
+          echo "$BADGING" | head -n 5
+
+          if ! echo "$BADGING" | grep -q "name='${{ env.PACKAGE_NAME }}'"; then
+            echo "::error::APK package name mismatch; expected ${{ env.PACKAGE_NAME }}"
+            exit 1
+          fi
+
+          mkdir -p build-artifacts
+          APK_NAME="${{ env.APP_NAME }}-v${{ env.VERSION_NAME }}-b${{ env.VERSION_CODE }}-${{ env.BUILD_VARIANT }}.apk"
+          APK_OUT="build-artifacts/${APK_NAME}"
+          cp "$APK_SOURCE" "$APK_OUT"
+          (cd build-artifacts && sha256sum "$APK_NAME" > "${APK_NAME}.sha256")
+
+          APK_SIZE_BYTES=$(stat -c%s "$APK_OUT")
+          echo "apk_path=${APK_OUT}" >> "$GITHUB_OUTPUT"
+          echo "apk_name=${APK_NAME}" >> "$GITHUB_OUTPUT"
+          echo "sha256_path=build-artifacts/${APK_NAME}.sha256" >> "$GITHUB_OUTPUT"
+          echo "apk_size=${APK_SIZE_BYTES}" >> "$GITHUB_OUTPUT"
+
+      - name: Upload APK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ env.APP_NAME }}-v${{ env.VERSION_NAME }}-b${{ env.VERSION_CODE }}-${{ env.BUILD_VARIANT }}
+          path: |
+            ${{ steps.verify.outputs.apk_path }}
+            ${{ steps.verify.outputs.sha256_path }}
+          retention-days: 30
+          if-no-files-found: error
+
+      - name: Publish GitHub Release
+        if: github.event_name == 'push' || inputs.publish_release == true
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ env.RELEASE_TAG }}
+          name: "${{ env.APP_NAME }} v${{ env.VERSION_NAME }} (build ${{ env.VERSION_CODE }})"
+          draft: false
+          prerelease: ${{ env.BUILD_VARIANT == 'debug' }}
+          generate_release_notes: true
+          body: |
+            ### Build Details
+            - **App Name:** `${{ env.APP_NAME }}`
+            - **Package ID:** `${{ env.PACKAGE_NAME }}`
+            - **Version:** `${{ env.VERSION_NAME }}` (`versionCode` `${{ env.VERSION_CODE }}`)
+            - **Variant:** `${{ env.BUILD_VARIANT }}`
+            - **Signing:** `${{ env.SIGNING_SOURCE || 'debug-keystore' }}`
+            - **APK:** `${{ steps.verify.outputs.apk_name }}` (${{ steps.verify.outputs.apk_size }} bytes)
+          files: |
+            ${{ steps.verify.outputs.apk_path }}
+            ${{ steps.verify.outputs.sha256_path }}
