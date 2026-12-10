@@ -91,6 +91,9 @@ android {
     buildConfig = true
   }
   testOptions { unitTests { isIncludeAndroidResources = true } }
+  lint {
+    disable += listOf("ExtraTranslation", "MissingDefaultResource")
+  }
   dependenciesInfo {
     includeInApk = false
     includeInBundle = false
