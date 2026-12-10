@@ -2070,6 +2070,7 @@
     <string name="model_layer_group">Group</string>
     <string name="model_layer_drawing">Drawing</string>
     <string name="model_layer_track">Track</string>
+    <string name="model_layer_mask">Mask</string>
     <string name="edit_panel_time_remapping">Time Remapping</string>
     <string name="edit_panel_transform">Transform</string>
     <string name="edit_panel_fill_color">Fill &amp; Color</string>

@@ -1186,6 +1186,28 @@ private fun runningTitle(kind: ExportKind): Int = when (kind) {
     else -> R.string.export_running
 }
 
+private fun ExportKind.icon(): ImageVector? = when (this) {
+    ExportKind.Video -> ExportIcons.Video
+    ExportKind.Package -> ExportIcons.Package
+    ExportKind.Frame, ExportKind.FrameAs -> ExportIcons.Frame
+    ExportKind.Sequence -> ExportIcons.Sequence
+    ExportKind.Gif -> null
+    ExportKind.Xml -> ExportIcons.Xml
+    ExportKind.Audio -> app.absentmotion.ui.home.HomeIcons.Audio
+}
+
+@StringRes
+private fun ExportKind.title(): Int = when (this) {
+    ExportKind.Video -> R.string.export_kind_video
+    ExportKind.Package -> R.string.project_bundle
+    ExportKind.Frame -> R.string.export_kind_frame_png
+    ExportKind.FrameAs -> R.string.export_kind_frame_as
+    ExportKind.Sequence -> R.string.export_kind_sequence
+    ExportKind.Gif -> R.string.gif
+    ExportKind.Xml -> R.string.export_kind_xml
+    ExportKind.Audio -> R.string.export_kind_audio_only
+}
+
 private val StagedKinds = setOf(ExportKind.Video, ExportKind.Gif, ExportKind.Frame, ExportKind.FrameAs)
 
 private val SizedKinds = setOf(ExportKind.Video, ExportKind.Gif, ExportKind.Sequence)
