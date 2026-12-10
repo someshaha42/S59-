@@ -257,7 +257,7 @@ internal fun pictureExpectationFor(kind: ExportKind, scene: app.absentmotion.mod
         val frames = frameCount(scene, s.fps)
         PictureExpectation(width, height, frames, frames * 1_000_000L / s.fps, 1_000_000L / s.fps)
     }
-    ExportKind.Frame, ExportKind.FrameAs -> PictureExpectation(scene.width, scene.height)
+    ExportKind.Frame -> PictureExpectation(scene.width, scene.height)
     else -> null
 }
 

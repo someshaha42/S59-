@@ -20,8 +20,6 @@ interface ExportStore {
     fun storage(mime: String): ExportSpace = ExportSpace(location(exportFolder(mime)), null)
 
     fun delete(uri: Uri)
-
-    fun sequenceFolder(name: String, mime: String): String
 }
 
 fun <T> savedIn(chosen: ExportStore?, store: ExportStore, save: (ExportStore) -> T): Pair<T, ExportStore> =
@@ -31,8 +29,6 @@ fun <T> savedIn(chosen: ExportStore?, store: ExportStore, save: (ExportStore) ->
         save(store) to store
     }
 
-internal fun freeFolder(parent: java.io.File, name: String): String =
-    generateSequence(1) { it + 1 }.map { if (it == 1) name else "$name ($it)" }.first { !java.io.File(parent, it).exists() }
 
 class OpenExport(val fd: FileDescriptor, private val close: () -> Unit, private val finish: () -> Uri, private val remove: () -> Unit) {
     fun publish(): Uri {
@@ -71,8 +67,6 @@ internal fun ExportKind.outputMime(settings: ExportSettings): String = when (thi
     ExportKind.Gif -> "image/gif"
     ExportKind.Audio -> settings.audioFormat.mime
     ExportKind.Frame -> ImageKind.Png.mime
-    ExportKind.FrameAs, ExportKind.Sequence -> settings.image.mime
-    ExportKind.Package -> "application/octet-stream"
     ExportKind.Xml -> "text/xml"
 }
 

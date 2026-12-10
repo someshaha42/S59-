@@ -15,17 +15,10 @@ import androidx.annotation.StringRes
 import androidx.compose.runtime.mutableIntStateOf
 import app.absentmotion.ui.home.DeskModals
 import app.absentmotion.ui.home.deskPress
-import app.absentmotion.ui.home.checkerboard
-import app.absentmotion.export.verificationLine
-import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.focusable
-import androidx.compose.foundation.relocation.BringIntoViewRequester
-import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
-import androidx.compose.ui.focus.onFocusEvent
-import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
@@ -35,7 +28,6 @@ import androidx.compose.ui.input.key.type
 import androidx.compose.ui.layout.ContentScale
 import app.absentmotion.platform.BitmapFactory
 import app.absentmotion.platform.asImageBitmap
-import app.absentmotion.ui.editor.PanelIcons
 import app.absentmotion.ui.editor.deskVerticalScroll
 import androidx.compose.ui.res.stringResource
 import app.absentmotion.R
@@ -162,10 +154,8 @@ import app.absentmotion.export.sizeLabel
 import app.absentmotion.export.DeviceCapabilities
 import app.absentmotion.export.ExportPrefs
 import app.absentmotion.export.codecFailed
-import app.absentmotion.export.imageProblem
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
-import kotlinx.coroutines.flow.first
 import app.absentmotion.export.Support
 import app.absentmotion.export.ThermalLevel
 import app.absentmotion.export.ThermalMonitor
@@ -173,18 +163,14 @@ import app.absentmotion.export.ExportAudio
 import app.absentmotion.export.ExportKind
 import app.absentmotion.export.ExportName
 import app.absentmotion.export.randomNameAllowed
-import app.absentmotion.export.ExportResult
 import app.absentmotion.export.ExportSettings
 import app.absentmotion.export.Exporter
 import app.absentmotion.export.GifFrameRates
 import app.absentmotion.export.GifResolutions
 import app.absentmotion.export.BackgroundBlack
 import app.absentmotion.export.BackgroundWhite
-import app.absentmotion.export.ImageKind
-import app.absentmotion.export.ImageQualities
 import app.absentmotion.export.MediaStoreExport
 import app.absentmotion.export.VideoFrameRates
-import app.absentmotion.export.VideoResolutions
 import app.absentmotion.export.audioCodecChoices
 import app.absentmotion.export.audioCodecsFor
 import app.absentmotion.export.audioFormatChoices
@@ -200,9 +186,6 @@ import app.absentmotion.export.containerChoices
 import app.absentmotion.export.exportBlock
 import app.absentmotion.export.exportHeatText
 import app.absentmotion.export.exportSize
-import app.absentmotion.export.ExportSpace
-import app.absentmotion.export.StorageFullException
-import app.absentmotion.export.StagedExports
 import app.absentmotion.export.MinFreeBytes
 import app.absentmotion.export.storageFailure
 import app.absentmotion.export.khz
@@ -218,7 +201,6 @@ import app.absentmotion.export.videoBitrate
 import app.absentmotion.export.withContainer
 import app.absentmotion.platform.rememberStorageAccess
 import app.absentmotion.model.Scene
-import app.absentmotion.ui.editor.ChromeIcons
 import app.absentmotion.ui.theme.Am
 import app.absentmotion.ui.theme.Motion
 import app.absentmotion.ui.theme.Presence
@@ -226,20 +208,15 @@ import app.absentmotion.ui.theme.animatedColor
 import app.absentmotion.ui.theme.enterFade
 import app.absentmotion.ui.theme.presence
 import app.absentmotion.ui.theme.presenceScrim
-import app.absentmotion.library.TemplateStore
 import app.absentmotion.audio.AudioClip
 import app.absentmotion.audio.OfflineMix
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
-import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.util.Locale
 import kotlin.math.roundToInt
-import androidx.compose.foundation.layout.aspectRatio
-import app.absentmotion.effects.addedEffectUses
-import app.absentmotion.ui.home.SwitchRow
 import app.absentmotion.ui.HoldName
 import app.absentmotion.ui.home.DialogPill
 import app.absentmotion.ui.home.AccentPill
@@ -256,14 +233,13 @@ private val GroupGap = 18.dp
 private val FieldGap = 6.dp
 private const val Dimmed = 0.38f
 
-private val FormatKinds = setOf(ExportKind.Gif, ExportKind.Sequence, ExportKind.FrameAs)
+private val FormatKinds = setOf(ExportKind.Gif)
 
 private sealed interface Phase {
     data object Idle : Phase
     class Running(val kind: ExportKind, val job: Job, val clock: ExportClock, @StringRes val title: Int = runningTitle(kind)) : Phase {
         var progress by mutableFloatStateOf(0f)
     }
-    class Done(val kind: ExportKind, val result: ExportResult, val staged: app.absentmotion.export.StagedExport? = null, val saved: Boolean = false) : Phase
 }
 
 internal object SavedTemplates { var revision by androidx.compose.runtime.mutableIntStateOf(0) }
@@ -276,7 +252,7 @@ internal fun ExportScreen(scene: Scene, frame: Int, engine: EngineThread, appSet
     val scope = rememberCoroutineScope()
     val defaultStore = remember(context) { MediaStoreExport(context) }
     val exporter = remember(context, engine) { Exporter(context, engine, defaultStore) }
-    val kinds = remember { listOf(ExportKind.Video, ExportKind.Audio, ExportKind.Package, ExportKind.Frame, ExportKind.FrameAs, ExportKind.Sequence, ExportKind.Gif) + if (fromProjectList) listOf(ExportKind.Xml) else emptyList() }
+    val kinds = remember { listOf(ExportKind.Video, ExportKind.Audio, ExportKind.Frame, ExportKind.Gif) + if (fromProjectList) listOf(ExportKind.Xml) else emptyList() }
     var kind by remember { mutableStateOf(ExportKind.Video) }
     val exportName = remember(scene.title) { ExportName(scene.title) }
     val prefs = remember { ExportPrefs(context) }
@@ -298,16 +274,11 @@ internal fun ExportScreen(scene: Scene, frame: Int, engine: EngineThread, appSet
     }
     DisposableEffect(settings) { onDispose { persist() } }
     var page by remember { mutableStateOf<ExportKind?>(null) }
-    var beforeFrame by remember { mutableStateOf(ExportKind.Video) }
-    var includeAddedEffects by remember { mutableStateOf(true) }
-    var lastPage by remember { mutableStateOf(ExportKind.Gif) }
     var audioPage by remember { mutableStateOf(false) }
     var acknowledged by remember { mutableStateOf<UiText?>(null) }
     var lastPhase by remember { mutableStateOf<Phase>(Phase.Idle) }
-    var asTemplate by remember { mutableStateOf(false) }
     var failure by remember { mutableStateOf<Failure?>(null) }
     var phase by remember { mutableStateOf<Phase>(Phase.Idle) }
-    page?.let { if (it in FormatKinds) lastPage = it }
     if (phase !is Phase.Idle) lastPhase = phase
     var note by remember { mutableStateOf<UiText?>(null) }
     DisposableEffect(engine) {
@@ -360,14 +331,12 @@ internal fun ExportScreen(scene: Scene, frame: Int, engine: EngineThread, appSet
     app.absentmotion.platform.ExportBars(dark = false, running = phase is Phase.Running)
     app.absentmotion.ui.theme.ThemeFade.Hold(phase is Phase.Running)
     fun closePage() {
-        if (DESK && page == ExportKind.FrameAs) kind = beforeFrame
         page = null
     }
 
     BackHandler {
         when (phase) {
             is Phase.Running -> (phase as? Phase.Running)?.job?.cancel()
-            is Phase.Done -> phase = Phase.Idle
             Phase.Idle -> when {
                 audioPage -> audioPage = false
                 page != null -> closePage()
@@ -395,7 +364,7 @@ internal fun ExportScreen(scene: Scene, frame: Int, engine: EngineThread, appSet
             return
         }
         val s = settings.getValue(kind)
-        if (scene.layers.isEmpty() && kind != ExportKind.Xml && kind != ExportKind.Package) {
+        if (scene.layers.isEmpty() && kind != ExportKind.Xml) {
             failure = Failure(R.string.export_failed_title, txt(R.string.export_failed_empty))
             return
         }
@@ -421,12 +390,10 @@ internal fun ExportScreen(scene: Scene, frame: Int, engine: EngineThread, appSet
         }
         val chosen = kind
         persist()
-        val alsoTemplate = asTemplate && page != ExportKind.FrameAs
         val name = exportName.next(chosen)
         note = null
         val reportProgress: (Float) -> Unit = { done -> (phase as? Phase.Running)?.let { it.clock.add(done); it.progress = (done * 100).toInt() / 100f } }
         val job = scope.launch {
-            var activeExporter = exporter
             try {
                 var exported = scene
                 if (chosen != ExportKind.Xml) {
@@ -441,34 +408,10 @@ internal fun ExportScreen(scene: Scene, frame: Int, engine: EngineThread, appSet
                         phase = Phase.Idle
                         return@launch
                     }
-                    if (chosen != ExportKind.Package) exported = scene.withMissing(missing.toSet())
+                    exported = scene.withMissing(missing.toSet())
                 }
-                val stageKey = if (chosen in StagedKinds && !DESK) withContext(Dispatchers.IO) {
-                    val media = StagedExports.mediaVersions(exported) { app.absentmotion.media.fileVersion(context.contentResolver, android.net.Uri.parse(it)) }
-                    StagedExports.key(exported, s, chosen, frame, listOf(java.io.File(context.filesDir, "effects-added").lastModified(), java.io.File(context.filesDir, "fonts/google").lastModified(), java.io.File(context.filesDir, "fonts/imported").lastModified(), context.getSharedPreferences("settings", 0).getBoolean(app.absentmotion.fonts.FontLibrary.ANDROID_EMOJI, false)).hashCode().toLong(), media)
-                } else null
-                val (stageExt, stageMime) = when (chosen) {
-                    ExportKind.Gif -> "gif" to "image/gif"
-                    ExportKind.Frame -> ImageKind.Png.ext to ImageKind.Png.mime
-                    ExportKind.FrameAs -> s.image.ext to s.image.mime
-                    else -> s.fixedFormat(app.absentmotion.platform.platformSdk).let { it.container.ext to it.container.mime }
-                }
-                fun staged() = stageKey?.let { StagedExports.find(context, it, name, stageExt, stageMime) }
-                if (!alsoTemplate) staged()?.let { ready ->
-                    val (reuse, checked, savedWhere) = withContext(Dispatchers.IO) {
-                        Triple(StagedExports.reusable(ready.file), StagedExports.checkedBefore(ready.file), runCatching { StagedExports.savedWhere(ready.file, ready.name) { uri ->
-                            runCatching { context.contentResolver.openAssetFileDescriptor(app.absentmotion.platform.Uri.parse(uri), "r")?.close() != null }.getOrDefault(false)
-                        } }.getOrNull())
-                    }
-                    if (reuse) {
-                        phase = Phase.Done(chosen, ExportResult(listOf(ready.uri), ready.mime, savedWhere.orEmpty(), checked), ready, saved = savedWhere != null)
-                        return@launch
-                    }
-                }
-                val stage = stageKey?.let { StagedExports.store(context, it) }
-                activeExporter = if (stage != null) Exporter(context, engine, defaultStore, stage = stage) else exporter
                 val insufficientSpace = withContext(Dispatchers.IO) {
-                    val space = activeExporter.storage(chosen, s)
+                    val space = exporter.storage(chosen, s)
                     val freeBytes = space.availableBytes ?: return@withContext null
                     space.takeIf { freeBytes < MinFreeBytes }
                 }
@@ -479,27 +422,18 @@ internal fun ExportScreen(scene: Scene, frame: Int, engine: EngineThread, appSet
                 }
                 unlock.spend()
                 val result = Tier.unlocking(risks.mapNotNull { it.key as? Feature }) {
-                    activeExporter.export(chosen, exported, s, frame, name, { note = it }, includeAddedEffects, reportProgress)
+                    exporter.export(chosen, exported, s, frame, name, { note = it }, reportProgress)
                 }
-                val ready = staged()
-                ready?.let { withContext(NonCancellable + Dispatchers.IO) { runCatching { StagedExports.markChecked(it.file, result.verification) } } }
-                phase = Phase.Done(chosen, result, ready)
-                if (alsoTemplate) withContext(NonCancellable) {
-                    try {
-                        TemplateStore(context).add(scene, scene.frameStart(frame), engine)
-                        SavedTemplates.revision++
-                    } catch (e: Exception) {
-                        Log.w("AMExport", "could not store the template", e)
-                        app.absentmotion.platform.Toast.makeText(context, context.getString(R.string.export_template_failed), app.absentmotion.platform.Toast.LENGTH_LONG).show()
-                    }
-                }
+                app.absentmotion.platform.Toast.makeText(context, context.getString(R.string.compress_saved_to, result.where), app.absentmotion.platform.Toast.LENGTH_SHORT).show()
+                phase = Phase.Idle
+                onClose()
             } catch (e: CancellationException) {
                 phase = Phase.Idle
                 throw e
             } catch (e: Throwable) {
                 Log.e("AMExport", "export failed", e)
                 phase = Phase.Idle
-                val storageError = withContext(Dispatchers.IO) { storageFailure(e) { activeExporter.storage(chosen, s) } }
+                val storageError = withContext(Dispatchers.IO) { storageFailure(e) { exporter.storage(chosen, s) } }
                 val space = storageError?.space
                 failure = Failure(R.string.export_failed_title, when {
                     space != null -> space.details(storageError.fileBytes)
@@ -518,46 +452,12 @@ internal fun ExportScreen(scene: Scene, frame: Int, engine: EngineThread, appSet
     val twoPane = card && cfg.screenWidthDp > cfg.screenHeightDp && cfg.screenWidthDp - 48 >= app.absentmotion.ui.adaptive.WideFrom.value
     val bar: @Composable () -> Unit = { ExportBar(enabled = phase == Phase.Idle, blocked = blocked, pill = card, onClick = ::start) }
 
-    val framing = page == ExportKind.FrameAs
-    val closeFrame = { if (phase is Phase.Done) phase = Phase.Idle; closePage() }
-    var saving by remember { mutableStateOf(false) }
-    fun saveStaged(done: Phase.Done) {
-        val staged = done.staged ?: return
-        if (saving) return
-        saving = true
-        scope.launch {
-            try {
-                val uri = withContext(Dispatchers.IO) {
-                    val space = defaultStore.storage(staged.mime)
-                    val bytes = staged.file.length()
-                    if (space.availableBytes?.let { freeBytes -> freeBytes < bytes } == true) throw StorageFullException(space)
-                    StagedExports.save(context, staged, defaultStore)
-                }
-                val folder = if (done.kind == ExportKind.Video) "Movies" else "Pictures"
-                val where = defaultStore.location("$folder/${app.absentmotion.export.AppFolder}")
-                withContext(Dispatchers.IO) { runCatching { StagedExports.markSaved(staged.file, staged.name, uri.toString(), where) } }
-                if (phase === done) phase = Phase.Done(done.kind, ExportResult(listOf(uri), staged.mime, where, done.result.verification), staged, saved = true)
-                app.absentmotion.platform.Toast.makeText(context, context.getString(R.string.compress_saved_to, where), app.absentmotion.platform.Toast.LENGTH_SHORT).show()
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                Log.w("AMExport", "saving the export failed", e)
-                val space = withContext(Dispatchers.IO) { storageFailure(e) { defaultStore.storage(staged.mime) }?.space }
-                failure = Failure(R.string.export_failed_title, space?.details(staged.file.length())
-                    ?: txt(R.string.library_text_value, e.message ?: e.toString()))
-            } finally {
-                saving = false
-            }
-        }
-    }
-
     androidx.compose.runtime.CompositionLocalProvider(LocalRiskAsk provides askRisk) {
     if (DESK) DeskExport(
-        scene, frame, fromProjectList, engine, if (framing) listOf(ExportKind.FrameAs) else kinds, kind, { if (it == ExportKind.FrameAs) { beforeFrame = kind; page = it }; kind = it }, hasAudio, settings, check, hasEncoder, bitrateFits, explain, exportName,
-        warning, better?.let { suggestionLabel(video, it) }, ::useBetter, { acknowledged = warning },
-        blocked, asTemplate, { asTemplate = it }, {}, { BundleFields(scene, appSettings, includeAddedEffects = includeAddedEffects, onIncludeAddedEffects = { includeAddedEffects = it }) },
-        phase, heat.level, note, { (phase as? Phase.Running)?.job?.cancel() }, { phase = Phase.Idle }, { (phase as? Phase.Done)?.let { share(context, it) } }, ::start,
-        if (framing) closeFrame else onClose, stringResource(if (framing) R.string.export_kind_frame_as else R.string.export_title),
+        scene, frame, fromProjectList, engine, kinds, kind, { kind = it }, hasAudio, settings, check, hasEncoder, bitrateFits, explain, exportName,
+        blocked,
+        phase, heat.level, note, { (phase as? Phase.Running)?.job?.cancel() }, ::start,
+        onClose, stringResource(R.string.export_title),
     ) else Box(
         if (card) Modifier.fillMaxSize().background(Scrim).pointerInput(Unit) {}.windowInsetsPadding(WindowInsets.systemBars.union(WindowInsets.ime)).padding(24.dp).wrapContentSize()
             .widthIn(max = if (twoPane) 980.dp else 520.dp).heightIn(max = 760.dp).enterFade(12.dp).clip(RoundedCornerShape(18.dp)).background(Am.SheetBg)
@@ -572,7 +472,7 @@ internal fun ExportScreen(scene: Scene, frame: Int, engine: EngineThread, appSet
                     OptionCard(
                         selected = kind == k, enabled = !silent, icon = k.icon(), title = stringResource(k.title()),
                         note = if (silent) stringResource(R.string.export_no_sound_short) else optionNote(k, scene, s)?.text(),
-                        right = when (k) { ExportKind.Video, ExportKind.Audio, ExportKind.Package, ExportKind.FrameAs, ExportKind.Sequence, ExportKind.Gif -> ExportIcons.ChevronRight; else -> null },
+                        right = when (k) { ExportKind.Video, ExportKind.Audio, ExportKind.Gif -> ExportIcons.ChevronRight; else -> null },
                         onSelect = { if (silent) explain(NoSound) else { kind = k } },
                         onRight = { if (silent) explain(NoSound) else { kind = k; page = k } },
                         modifier = Modifier.enterFade(10.dp, minOf(i, 6) * 30),
@@ -583,7 +483,6 @@ internal fun ExportScreen(scene: Scene, frame: Int, engine: EngineThread, appSet
             if (twoPane) Row(Modifier.weight(1f).fillMaxWidth()) {
                 Column(Modifier.weight(0.4f).fillMaxHeight()) {
                     ScrollArea(Modifier.weight(1f), Am.SheetBg, PaddingValues(15.dp), 10.dp) { FileNameField(exportName, kind, options = false) }
-                    TemplateToggle(asTemplate, { asTemplate = it }) {}
                     bar()
                 }
                 Box(Modifier.width(1.dp).fillMaxHeight().background(Line))
@@ -593,7 +492,6 @@ internal fun ExportScreen(scene: Scene, frame: Int, engine: EngineThread, appSet
                     FileNameField(exportName, kind, options = false)
                     kindCards()
                 }
-                TemplateToggle(asTemplate, { asTemplate = it }) {}
                 bar()
             }
         }
@@ -610,23 +508,17 @@ internal fun ExportScreen(scene: Scene, frame: Int, engine: EngineThread, appSet
         Presence(audioPage) {
             AudioSettingsPage(video, hasAudio, hasEncoder, { bitrateFits(it, false) }, { settings[ExportKind.Video] = it }, explain) { audioPage = false }
         }
-        Presence(page == ExportKind.Package) {
-            BundlePage(scene, appSettings, bar, { page = null }, includeAddedEffects) { includeAddedEffects = it }
-        }
         Presence(page == ExportKind.Audio) {
             AudioOnlyPage(settings.getValue(ExportKind.Audio), hasEncoder, { bitrateFits(it, true) }, bar, { settings[ExportKind.Audio] = it }, explain) { page = null }
         }
         Presence(page in FormatKinds) {
-            val shown = lastPage
-            FormatPage(shown, scene, settings.getValue(shown), bar, { naming(shown) }, { settings[shown] = it }, explain, if (shown == ExportKind.FrameAs) closeFrame else { { page = null } })
+            FormatPage(ExportKind.Gif, scene, settings.getValue(ExportKind.Gif), bar, { naming(ExportKind.Gif) }, { settings[ExportKind.Gif] = it }, explain) { page = null }
         }
 
-        Presence(phase !is Phase.Idle) {
-            val shown = lastPhase
-            val background = animatedColor(if (shown is Phase.Done) Am.DoneBg else Scrim)
-            Box(Modifier.fillMaxSize().presenceScrim(background).pointerInput(Unit) {}, contentAlignment = Alignment.Center) {
-                if (shown is Phase.Running) RunningPanel(shown, heat.level, note) { shown.job.cancel() }
-                else if (shown is Phase.Done) DoneScreen(shown.kind, shown.result, { phase = Phase.Idle }, staged = shown.staged != null, saving = saving, saved = shown.saved, onSave = { saveStaged(shown) }) { share(context, shown) }
+        Presence(phase is Phase.Running) {
+            val shown = lastPhase as? Phase.Running
+            Box(Modifier.fillMaxSize().presenceScrim(Scrim).pointerInput(Unit) {}, contentAlignment = Alignment.Center) {
+                if (shown != null) RunningPanel(shown, heat.level, note) { shown.job.cancel() }
             }
         }
     }
@@ -686,23 +578,6 @@ private fun ScrollArea(modifier: Modifier, fade: Color, padding: PaddingValues, 
         ) {
             Icon(ExportIcons.ChevronDown, if (scroll.canScrollForward) stringResource(R.string.export_more_below) else null, Modifier.align(Alignment.BottomCenter).padding(bottom = 3.dp).size(22.dp), tint = ValueGrey)
         }
-    }
-}
-
-@Composable
-private fun TemplateToggle(checked: Boolean, onChange: (Boolean) -> Unit, onInfo: () -> Unit) {
-    Row(Modifier.fillMaxWidth().background(Am.Card).height(52.dp).padding(horizontal = 15.dp), verticalAlignment = Alignment.CenterVertically) {
-        Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
-            Text(stringResource(R.string.also_keep_a_copy_as_a), Modifier.weight(1f, fill = false), color = Navy, maxLines = 1, overflow = TextOverflow.Ellipsis,
-                autoSize = androidx.compose.foundation.text.TextAutoSize.StepBased(11.sp, 16.sp))
-        }
-        Switch(
-            checked, onChange,
-            colors = SwitchDefaults.colors(
-                checkedThumbColor = Am.HomeAccent, checkedTrackColor = Am.HomeAccent.copy(alpha = 0.5f), checkedBorderColor = Color.Transparent,
-                uncheckedThumbColor = Am.Thumb, uncheckedTrackColor = Am.SwitchOff, uncheckedBorderColor = Color.Transparent,
-            ),
-        )
     }
 }
 
@@ -1081,39 +956,25 @@ internal fun FormatPage(
     kind: ExportKind, scene: Scene, s: ExportSettings, bar: @Composable () -> Unit, naming: @Composable () -> Unit,
     onChange: (ExportSettings) -> Unit, onReason: (UiText) -> Unit, onBack: () -> Unit,
 ) {
-    val close = kind == ExportKind.FrameAs
-    PageFrame(stringResource(kind.title()), onBack, if (close) ExportIcons.Close else ExportIcons.Back, stringResource(if (close) R.string.cancel else R.string.export_back)) {
+    PageFrame(stringResource(kind.title()), onBack, ExportIcons.Back, stringResource(R.string.export_back)) {
         ScrollArea(Modifier.weight(1f).fillMaxWidth(), Am.SheetBg, PaddingValues(start = 15.dp, end = 15.dp, top = 16.dp, bottom = 20.dp), GroupGap) {
             naming()
-            FormatFields(kind, scene, s, onReason, onChange)
+            FormatFields(scene, s, onReason, onChange)
         }
         bar()
     }
 }
 
 @Composable
-private fun FormatFields(kind: ExportKind, scene: Scene, s: ExportSettings, onReason: (UiText) -> Unit, onChange: (ExportSettings) -> Unit) {
-    val images = kind != ExportKind.Gif
-    val moving = kind != ExportKind.FrameAs
+private fun FormatFields(scene: Scene, s: ExportSettings, onReason: (UiText) -> Unit, onChange: (ExportSettings) -> Unit) {
     val (w, h) = exportSize(scene, s.shortSide, even = false)
-    if (moving) Field(stringResource(if (images) R.string.export_resolution else R.string.export_size), "${w}x$h") {
+    Field(stringResource(R.string.export_size), "${w}x$h") {
         Box(Modifier.clip(RoundedCornerShape(4.dp)).background(Am.Card)) {
-            ResolutionDropdown(s.shortSide, (if (images) VideoResolutions else GifResolutions).map { Choice(it) }, onReason) { onChange(s.copy(shortSide = it)) }
+            ResolutionDropdown(s.shortSide, GifResolutions.map { Choice(it) }, onReason) { onChange(s.copy(shortSide = it)) }
         }
     }
-    if (images) Field(stringResource(R.string.export_format), if (moving) null else "${scene.width}x${scene.height}") {
-        ImageKind.entries.map { Choice(it, imageProblem(it, android.os.Build.VERSION.SDK_INT)) }.chunked(3).forEach { row ->
-            Segments(row, s.image, { stringResource(it.label) }, onReason) { onChange(s.copy(image = it)) }
-        }
-    }
-    if (moving) {
-        FrameRateField(if (images) VideoFrameRates + scene.fps else GifFrameRates, s, onChange)
-    }
-    if (images) Field(stringResource(R.string.export_quality), "${s.imageQuality}%", if (s.image.lossy) null else txt(R.string.export_reason_image_lossless, txt(s.image.label)), onReason) {
-        StepSlider(ImageQualities, s.imageQuality) { onChange(s.copy(imageQuality = it)) }
-        Ends(stringResource(R.string.export_quality_low), stringResource(R.string.export_quality_high))
-    }
-    Field(stringResource(R.string.export_transparent_becomes), reason = if (images && s.image.alpha) txt(R.string.export_reason_image_alpha, txt(s.image.label)) else null, onReason = onReason) {
+    FrameRateField(GifFrameRates, s, onChange)
+    Field(stringResource(R.string.export_transparent_becomes), onReason = onReason) {
         Segments(listOf(Choice(BackgroundWhite), Choice(BackgroundBlack)), s.background, { stringResource(if (it == BackgroundWhite) R.string.export_white else R.string.export_black) }, onReason) { onChange(s.copy(background = it)) }
     }
 }
@@ -1173,15 +1034,12 @@ private fun runningTitle(kind: ExportKind): Int = when (kind) {
     ExportKind.Video -> R.string.export_running_video
     ExportKind.Audio -> R.string.export_running_audio
     ExportKind.Gif -> R.string.export_running_gif
-    ExportKind.Sequence -> R.string.export_running_sequence
     else -> R.string.export_running
 }
 
 private fun ExportKind.icon(): ImageVector? = when (this) {
     ExportKind.Video -> ExportIcons.Video
-    ExportKind.Package -> ExportIcons.Package
-    ExportKind.Frame, ExportKind.FrameAs -> ExportIcons.Frame
-    ExportKind.Sequence -> ExportIcons.Sequence
+    ExportKind.Frame -> ExportIcons.Frame
     ExportKind.Gif -> null
     ExportKind.Xml -> ExportIcons.Xml
     ExportKind.Audio -> app.absentmotion.ui.home.HomeIcons.Audio
@@ -1190,24 +1048,15 @@ private fun ExportKind.icon(): ImageVector? = when (this) {
 @StringRes
 private fun ExportKind.title(): Int = when (this) {
     ExportKind.Video -> R.string.export_kind_video
-    ExportKind.Package -> R.string.project_bundle
     ExportKind.Frame -> R.string.export_kind_frame_png
-    ExportKind.FrameAs -> R.string.export_kind_frame_as
-    ExportKind.Sequence -> R.string.export_kind_sequence
     ExportKind.Gif -> R.string.gif
     ExportKind.Xml -> R.string.export_kind_xml
     ExportKind.Audio -> R.string.export_kind_audio_only
 }
 
-private val StagedKinds = setOf(ExportKind.Video, ExportKind.Gif, ExportKind.Frame, ExportKind.FrameAs)
-
-private val SizedKinds = setOf(ExportKind.Video, ExportKind.Gif, ExportKind.Sequence)
+private val SizedKinds = setOf(ExportKind.Video, ExportKind.Gif)
 
 private const val SaveDelayMs = 400L
-
-private fun share(context: app.absentmotion.platform.Context, done: Phase.Done) {
-    app.absentmotion.platform.shareExport(context, done.result)
-}
 
 
 @OptIn(ExperimentalLayoutApi::class)
@@ -1217,10 +1066,8 @@ private fun DeskExport(
     kinds: List<ExportKind>, kind: ExportKind, onKind: (ExportKind) -> Unit, hasAudio: Boolean,
     settings: MutableMap<ExportKind, ExportSettings>, check: (ExportSettings) -> Support, hasEncoder: (String) -> Boolean,
     bitrateFits: (ExportSettings, Boolean) -> Boolean, explain: (UiText) -> Unit, exportName: ExportName,
-    warning: UiText?, use: UiText?, onUse: () -> Unit, onContinue: () -> Unit,
     blocked: UiText?,
-    asTemplate: Boolean, onTemplate: (Boolean) -> Unit, onTemplateInfo: () -> Unit, bundleFields: @Composable () -> Unit,
-    phase: Phase, heat: ThermalLevel, note: UiText?, onCancel: () -> Unit, onDone: () -> Unit, onShare: () -> Unit,
+    phase: Phase, heat: ThermalLevel, note: UiText?, onCancel: () -> Unit,
     onStart: () -> Unit, onClose: () -> Unit, title: String,
 ) {
     val single = kinds.size == 1
@@ -1244,7 +1091,7 @@ private fun DeskExport(
             .onKeyEvent {
                 if (it.type != KeyEventType.KeyDown || it.key != Key.Enter && it.key != Key.NumPadEnter) false
                 else if (app.absentmotion.platform.textFieldFocused()) false
-                else when (phase) { Phase.Idle -> { if (blocked == null) onStart(); true }; is Phase.Done -> { onDone(); true }; else -> false }
+                else when (phase) { Phase.Idle -> { if (blocked == null) onStart(); true }; else -> false }
             },
         Alignment.Center,
     ) {
@@ -1265,9 +1112,7 @@ private fun DeskExport(
                     val side = (width * 0.4f).coerceIn(280.dp, 420.dp)
                     Column(Modifier.width(side).fillMaxHeight().padding(20.dp)) {
                         Box(Modifier.weight(1f).fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(Am.PreviewBg)) {
-                            val done = phase as? Phase.Done
-                            if (done != null) app.absentmotion.platform.ExportMediaPreview(done.kind, done.result.uris)
-                            else DeskStill(scene, if (fromList && kind != ExportKind.Frame && kind != ExportKind.FrameAs) scene.totalTime / 2 else scene.frameStart(frame), engine, Modifier.fillMaxSize())
+                            DeskStill(scene, if (fromList && kind != ExportKind.Frame) scene.totalTime / 2 else scene.frameStart(frame), engine, Modifier.fillMaxSize())
                         }
                         Spacer(Modifier.height(12.dp))
                         Text("${scene.width} x ${scene.height}  \u00B7  ${((scene.totalTime + 500) / 1000).let { "%d:%02d".format(Locale.ROOT, it / 60, it % 60) }}  \u00B7  ${scene.fps}fps", color = NoteGrey, fontSize = 13.sp, maxLines = 1)
@@ -1306,8 +1151,7 @@ private fun DeskExport(
                                         }
                                     }
                                     ExportKind.Audio -> AudioOnlyFields(s, hasEncoder, { bitrateFits(it, true) }, onChange, onReason)
-                                    ExportKind.Package -> bundleFields()
-                                    ExportKind.FrameAs, ExportKind.Sequence, ExportKind.Gif -> FormatFields(kind, scene, s, onReason, onChange)
+                                    ExportKind.Gif -> FormatFields(scene, s, onReason, onChange)
                                     else -> Unit
                                 }
                             }
@@ -1331,41 +1175,12 @@ private fun DeskExport(
                                     DeskButton(stringResource(R.string.cancel), false, onCancel)
                                 }
                             }
-                            is Phase.Done -> Column(Modifier.fillMaxSize().padding(32.dp), Arrangement.Center, Alignment.CenterHorizontally) {
-                                Box(Modifier.size(56.dp).clip(RoundedCornerShape(28.dp)).background(Navy), Alignment.Center) {
-                                    Icon(PanelIcons.Check, null, Modifier.size(30.dp), tint = Am.OnNavy)
-                                }
-                                Spacer(Modifier.height(16.dp))
-                                Text(stringResource(R.string.saved_to_storage), color = Navy, fontSize = 20.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
-                                Text(phase.result.where, Modifier.padding(top = 6.dp), color = NoteGrey, fontSize = 13.sp, lineHeight = 18.sp, textAlign = TextAlign.Center)
-                                phase.result.verification?.takeUnless { it.ok }?.let { v ->
-                                    Text(verificationLine(v, still = phase.kind == ExportKind.Frame || phase.kind == ExportKind.FrameAs).text(), Modifier.padding(top = 6.dp), color = Alert, fontSize = 13.sp, textAlign = TextAlign.Center, maxLines = 3)
-                                }
-                                phase.result.verification?.takeIf { it.ok && it.unchecked }?.let {
-                                    Text(stringResource(R.string.export_checked_unavailable), Modifier.padding(top = 6.dp), color = NoteGrey, fontSize = 13.sp, textAlign = TextAlign.Center, maxLines = 3)
-                                }
-                                Spacer(Modifier.height(24.dp))
-                                Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                                    DeskButton(stringResource(shareLabel(phase.kind)), false, onShare)
-                                    DeskButton(stringResource(R.string.ok), true, onDone)
-                                }
-                            }
                         }
                     }
                 }
                 Divider()
                 Row(Modifier.fillMaxWidth().height(68.dp).background(Am.Card).padding(horizontal = 20.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(20.dp)) {
                     Spacer(Modifier.weight(1f))
-                    if (!single) Row(Modifier.clip(RoundedCornerShape(8.dp)).deskPress(8.dp).clickable { onTemplate(!asTemplate) }.padding(start = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Text(stringResource(R.string.also_keep_a_copy_as_a), color = Navy, fontSize = 13.sp, maxLines = 1)
-                        Switch(
-                            asTemplate, onTemplate,
-                            colors = SwitchDefaults.colors(
-                                checkedThumbColor = Am.HomeAccent, checkedTrackColor = Am.HomeAccent.copy(alpha = 0.5f), checkedBorderColor = Color.Transparent,
-                                uncheckedThumbColor = Am.Thumb, uncheckedTrackColor = Am.SwitchOff, uncheckedBorderColor = Color.Transparent,
-                            ),
-                        )
-                    }
                     Column(horizontalAlignment = Alignment.End) {
                         if (blocked != null) Text(blocked.text(), Modifier.widthIn(max = 220.dp), color = Alert, fontSize = 12.sp, lineHeight = 15.sp, maxLines = 2, textAlign = TextAlign.End)
                         DeskButton(stringResource(R.string.export), true, onStart, enabled = idle && blocked == null)
@@ -1413,31 +1228,5 @@ private fun DeskStill(scene: Scene, time: Int, engine: EngineThread, modifier: M
     }
     Box(modifier, Alignment.Center) {
         picture?.let { Image(it, null, Modifier.fillMaxSize().padding(12.dp), contentScale = ContentScale.Fit) }
-    }
-}
-
-@Composable
-internal fun BundlePage(
-    scene: Scene, settings: app.absentmotion.library.AppSettings,
-    bar: @Composable () -> Unit, onBack: () -> Unit,
-    includeAddedEffects: Boolean = true, onIncludeAddedEffects: (Boolean) -> Unit = {},
-) {
-    PageFrame(stringResource(R.string.project_bundle), onBack) {
-        ScrollArea(Modifier.weight(1f).fillMaxWidth(), Am.SheetBg, PaddingValues(start = 15.dp, end = 15.dp, top = 16.dp, bottom = 20.dp), GroupGap) {
-            BundleFields(scene, settings, includeAddedEffects, onIncludeAddedEffects)
-        }
-        bar()
-    }
-}
-
-@Composable
-private fun BundleFields(
-    scene: Scene, settings: app.absentmotion.library.AppSettings,
-    includeAddedEffects: Boolean, onIncludeAddedEffects: (Boolean) -> Unit,
-) {
-    Hint(stringResource(R.string.one_absproj_package_with_the_project))
-    val effectCount = remember(scene) { scene.addedEffectUses().size }
-    if (effectCount > 0) {
-        SwitchRow(stringResource(R.string.bundle_include_added_effects, effectCount), includeAddedEffects, true, onIncludeAddedEffects)
     }
 }

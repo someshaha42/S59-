@@ -9,7 +9,7 @@ import java.util.Locale
 import kotlin.math.pow
 import kotlin.math.roundToInt
 
-enum class ExportKind { Video, Package, Frame, FrameAs, Sequence, Gif, Xml, Audio }
+enum class ExportKind { Video, Frame, Gif, Xml, Audio }
 
 data class Resolution(val label: String, val shortSide: Int)
 
@@ -132,7 +132,6 @@ fun defaultSettings(kind: ExportKind, scene: Scene): ExportSettings = when (kind
         scene.fps,
     )
     ExportKind.Gif -> ExportSettings(360, 15)
-    ExportKind.FrameAs -> ExportSettings(360, 30, image = ImageKind.Jpeg)
     else -> ExportSettings(360, 30)
 }
 
@@ -148,8 +147,6 @@ fun frameCount(scene: Scene, fps: Int): Int =
     if (fps == scene.fps) scene.lastFrame + 1 else (((scene.totalTime + 1L) * fps + 999) / 1000).toInt().coerceAtLeast(1)
 
 fun frameTimeMs(scene: Scene, fps: Int, index: Int): Int = if (fps == scene.fps) scene.frameStart(index) else (index * 1000L / fps).toInt()
-
-fun sequenceFrameName(index: Int, ext: String): String = String.format(Locale.ROOT, "frame_%05d.%s", index + 1, ext)
 
 fun videoBitrate(width: Int, height: Int, s: ExportSettings): Int {
     if (s.bitrate > 0) return s.bitrate
@@ -178,13 +175,10 @@ const val GifBytesPerPixel = 0.6
 
 fun optionNote(kind: ExportKind, scene: Scene, s: ExportSettings): UiText? = when (kind) {
     ExportKind.Video -> txt(R.string.export_note_video, s.container.label, if (s.codec == Codec.H264) "" else s.codec.shortName + " ", resolutionLabel(s.shortSide), "${s.fps}")
-    ExportKind.Sequence -> txt(R.string.export_note_sequence, txt(s.image.label), resolutionLabel(s.shortSide), "${s.fps}")
     ExportKind.Gif -> exportSize(scene, s.shortSide, false).let { txt(R.string.export_note_gif, "${it.first}", "${it.second}", "${s.fps}") }
-    ExportKind.Package -> txt(R.string.export_note_package)
     ExportKind.Xml -> txt(R.string.export_note_xml)
     ExportKind.Audio -> audioOnlySummary(s)
     ExportKind.Frame -> null
-    ExportKind.FrameAs -> if (s.image.lossy) txt(R.string.export_note_image_quality, txt(s.image.label), "${s.imageQuality}") else txt(s.image.label)
 }
 
 fun formatBytes(bytes: Long): String {

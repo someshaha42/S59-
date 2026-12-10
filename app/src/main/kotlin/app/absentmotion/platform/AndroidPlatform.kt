@@ -246,10 +246,6 @@ fun exportEngine(engine: app.absentmotion.engine.EngineThread): app.absentmotion
 
 fun exportDone(result: app.absentmotion.export.ExportResult) {}
 
-fun stagedExportDir(context: Context): java.io.File? = context.getExternalFilesDir(null)?.let { java.io.File(it, "export-staged") }
-
-fun stagedExportUri(context: Context, file: java.io.File): Uri = androidx.core.content.FileProvider.getUriForFile(context, context.packageName + ".files", file)
-
 suspend fun compressVideoOnDesktop(uri: String, job: app.absentmotion.tools.VideoJob, audio: Boolean, durationUs: Long, out: java.io.File, progress: (Float) -> Unit, startUs: Long = 0, endUs: Long = 0) = Unit
 
 suspend fun extractAudioOnDesktop(uri: String, job: app.absentmotion.tools.AudioJob, durationUs: Long, out: java.io.File, progress: (Float) -> Unit) = Unit

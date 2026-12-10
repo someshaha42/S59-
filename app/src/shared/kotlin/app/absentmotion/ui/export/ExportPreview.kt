@@ -106,9 +106,8 @@ internal fun ExportMediaPreview(kind: ExportKind, uris: List<Uri>, large: Boolea
     when(kind) {
         ExportKind.Video -> VideoPreview(uris.first(), large, onTap)
         ExportKind.Gif -> GifPreview(uris.first())
-        ExportKind.Frame, ExportKind.FrameAs -> StillImage(uris.first())
-        ExportKind.Sequence -> SequencePreview(uris)
-        ExportKind.Package, ExportKind.Xml, ExportKind.Audio -> FilePreview(uris.first())
+        ExportKind.Frame -> StillImage(uris.first())
+        ExportKind.Xml, ExportKind.Audio -> FilePreview(uris.first())
     }
 }
 
@@ -136,27 +135,6 @@ private suspend fun loadImage(context: Context, uri: Uri): ImageBitmap? = withCo
             decoder.setTargetSampleSize(previewSample(maxOf(info.size.width, info.size.height)))
         } else sampledBitmap(MaxSide) { context.contentResolver.openInputStream(uri) })?.asImageBitmap()
     }.getOrNull()
-}
-
-@Composable
-private fun SequencePreview(uris: List<Uri>) {
-    var index by remember { mutableIntStateOf(0) }
-    Column(Modifier.fillMaxSize()) {
-        Box(Modifier.weight(1f).fillMaxWidth()) { StillImage(uris[index]) }
-        Row(Modifier.fillMaxWidth().height(62.dp), verticalAlignment = Alignment.CenterVertically) {
-            StepButton(ExportIcons.Prev, stringResource(R.string.export_previous), index > 0) { index-- }
-            Text("${index + 1} / ${uris.size}", Modifier.weight(1f), color = Am.OnScrim, fontSize = 13.sp, textAlign = TextAlign.Center)
-            StepButton(ExportIcons.Next, stringResource(R.string.export_next), index < uris.size - 1) { index++ }
-        }
-    }
-}
-
-@Composable
-private fun StepButton(icon: ImageVector, description: String, enabled: Boolean, onClick: () -> Unit) {
-    Box(Modifier.size(62.dp).clickable(enabled = enabled, onClick = onClick), contentAlignment = Alignment.Center) {
-        Icon(icon, description, tint = animatedColor(if (enabled) Am.OnScrim else Dim))
-        HoldName(description)
-    }
 }
 
 @Composable
