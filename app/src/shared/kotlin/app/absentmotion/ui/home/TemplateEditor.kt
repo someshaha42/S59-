@@ -268,7 +268,6 @@ fun TemplateEditor(templateId: String, engine: EngineThread, settings: AppSettin
         if (pos >= total) pos = 0
         val from = pos
         val audio = engine.audio
-        audio?.quality = settings.audioResampling
         val audible = audio?.play(from.toDouble()) == true
         val start = withFrameNanos { it }
         try {

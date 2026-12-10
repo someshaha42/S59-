@@ -28,8 +28,6 @@ import app.absentmotion.export.formatBytes
 import app.absentmotion.platform.BitmapFactory
 import app.absentmotion.platform.LocalContext
 import app.absentmotion.platform.Uri
-import app.absentmotion.platform.rememberLauncherForActivityResult
-import app.absentmotion.platform.ActivityResultContracts
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.background
@@ -252,11 +250,6 @@ fun HomeScreen(
         scope.launch { withContext(Dispatchers.IO) { store.delete(ids, context.getExternalFilesDir(null)?.resolve("ai")) }; version++ }
     }
     val pills = remember { HomeImportPills() }
-    var pickerAssets by rememberSaveable { mutableStateOf(false) }
-    val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
-        val assets = pickerAssets
-        if (uris.isNotEmpty()) scope.launch { pills.receive(uris, assets, onHomeImport) }
-    }
     val toReport = imported.filter { it.sections.isNotEmpty() }
     LaunchedEffect(imported) {
         if (imported.isEmpty()) return@LaunchedEffect
@@ -293,7 +286,6 @@ fun HomeScreen(
                     }
                     ProjectsPane(
                         fill.then(drop), shown, loaded, tab, { tab = it }, settings, version + changes, onOpen, onExport, query,
-                        onUpload = { pickerAssets = assets; picker.launch(HomeProjectFileTypes) },
                         onDuplicate = { id -> duplicate(listOf(id)) },
                         onDelete = { id -> delete(setOf(id)) },
                         onHistory = onHistory,
@@ -335,7 +327,7 @@ fun HomeScreen(
                     if (up != null) scope.launch { drawer.close() }
                 }
             })
-            Presence(settingsOpen) { SettingsPage(settings, onRestored = { version++ }) { settingsOpen = false } }
+            Presence(settingsOpen) { SettingsPage(settings) { settingsOpen = false } }
         }
     }
 }
@@ -475,7 +467,6 @@ private fun ProjectsPane(
     onOpen: (String) -> Unit,
     onExport: (String) -> Unit,
     query: String,
-    onUpload: () -> Unit,
     onDuplicate: (String) -> Unit,
     onDelete: (String) -> Unit,
     onHistory: (ProjectInfo) -> Unit,
@@ -534,9 +525,6 @@ private fun ProjectsPane(
                 Spacer(Modifier.height(13.dp))
                 ListHeader(if (tab == 0) stringResource(R.string.home_your_projects) else null, byName) { settings.sortBy = if (it) "name" else "date" }
             }
-            if (settings.xmlUpload) HomeImportRow(
-                tab == 1, onUpload, Modifier.padding(start = 16.dp, end = 16.dp, top = 8.dp).then(if (wide) WideCard else Modifier),
-            )
             if (shown.isNotEmpty()) {
                 if (wide) ProjectGrid(rows, gridState, card) else LazyColumn(
                     Modifier.fillMaxSize(), listState,

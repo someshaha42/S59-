@@ -35,7 +35,6 @@ internal fun MediaInfoDialog(record: MediaDeclaration, video: Boolean, onReplace
     val scope = LocalEditorScope.current
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
         if (uri != null) {
-            if (!app.absentmotion.library.AppSettings(context).keepMediaCopies) runCatching { context.contentResolver.takePersistableUriPermission(uri, android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION) }
             scope.launch { mediaDeclaration(context, uri)?.let { onReplace?.invoke(it) } }
         }
     }

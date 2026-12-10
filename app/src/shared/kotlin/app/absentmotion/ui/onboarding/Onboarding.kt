@@ -261,9 +261,8 @@ private fun Results(result: PhoneCheckResult?, running: Boolean, progress: () ->
                 Text(
                     when {
                         result == null -> UNKNOWN
-                        format.maxShortSide <= 0 -> stringResource(R.string.onboarding_check_unsupported)
-                        format.hardware -> stringResource(R.string.onboarding_check_up_to_hardware, sizeLabel(format.maxShortSide))
-                        else -> stringResource(R.string.onboarding_check_up_to_software, sizeLabel(format.maxShortSide))
+                        format.maxShortSide <= 0 || !format.hardware -> stringResource(R.string.onboarding_check_unsupported)
+                        else -> stringResource(R.string.onboarding_check_up_to_hardware, sizeLabel(format.maxShortSide))
                     },
                     color = if (format.maxShortSide > 0) Am.HomeInk else Am.HomeMid, fontSize = 14.sp, textAlign = TextAlign.End,
                 )

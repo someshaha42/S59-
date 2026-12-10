@@ -214,9 +214,6 @@ internal fun DeskHome(
                         DeskSection.Templates -> DeskTemplates(version + changes, query, onTemplate, onTemplateProject, engine)
                         DeskSection.Tools -> ToolsTab(Modifier, store, settings, customizingTools, { customizingTools = it }) { id -> version++; onOpen(id) }
                         else -> Column(Modifier.fillMaxSize()) {
-                            if (app.absentmotion.platform.PlatformFeatures.desktop || settings.xmlUpload) HomeImportRow(
-                                assets, importToSection, Modifier.padding(start = GridPad, end = GridPad, top = 8.dp).then(WideCard),
-                            )
                             ProjectsPane(
                                 Modifier.weight(1f), shown, loaded, assets, query, settings, version, selected, { selected = it },
                                 onOpen = { info -> if (info.damaged) onHistory(info) else onOpen(info.id) },

@@ -105,7 +105,6 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Text
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
-import app.absentmotion.ui.home.autoBackupIfDue
 import app.absentmotion.ui.home.VersionHistory
 import app.absentmotion.ui.theme.PressIndication
 import app.absentmotion.ui.theme.enterFade
@@ -195,8 +194,6 @@ class MainActivity : ComponentActivity() {
         app.absentmotion.i18n.AppText.install(this)
         app.absentmotion.desk.ShortcutPlatform.prefs = getSharedPreferences("desk", MODE_PRIVATE)
         app.absentmotion.desk.DeskShortcuts.reload()
-        app.absentmotion.media.MediaBackend.ffampReaders = app.absentmotion.ffamp.FfampMedia
-        android.util.Log.i("AMMedia", "Media reader: ${if (app.absentmotion.media.MediaReader.ffamp(this)) "FFamp" else "Standard"}")
         effectLanguage = app.absentmotion.i18n.currentLanguage(this).tag
         app.absentmotion.platform.Peripherals.refresh(this)
         getSystemService(android.hardware.input.InputManager::class.java)?.registerInputDeviceListener(devices, null)
@@ -228,7 +225,6 @@ class MainActivity : ComponentActivity() {
         lifecycleScope.launch {
             kotlinx.coroutines.delay(15_000)
             while (editor != null || opening || editingTemplate != null || exportingFromList != null || firstRun != null || !lifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.RESUMED)) kotlinx.coroutines.delay(30_000)
-            autoBackupIfDue(applicationContext, settings)
             app.absentmotion.library.sweepStorageDaily(applicationContext)
         }
         lifecycleScope.launch(Dispatchers.IO) { ShapeCatalog.load(applicationContext) }
@@ -388,7 +384,7 @@ class MainActivity : ComponentActivity() {
     @androidx.compose.runtime.Composable
     private fun DeskSheetHost(sheet: DeskSheet, onClose: () -> Unit) {
         when (sheet) {
-            DeskSheet.Settings -> app.absentmotion.ui.home.SettingsPage(settings, onRestored = { projectsChanged++ }, onClose = onClose)
+            DeskSheet.Settings -> app.absentmotion.ui.home.SettingsPage(settings, onClose = onClose)
         }
     }
 
@@ -487,7 +483,7 @@ class MainActivity : ComponentActivity() {
                         if (homeBatch != null) homeBatch.failure(uri, reason) else failure = failure ?: reason
                     } catch (e: Exception) {
                         Log.w("AMImport", "cannot import $uri", e)
-                        val reason = (e as? ImportFailed)?.text?.resolve(this@MainActivity) ?: getString(R.string.backup_open_failed).takeIf { e is SecurityException } ?: e.message ?: getString(R.string.library_err_unsupported_type)
+                        val reason = (e as? ImportFailed)?.text?.resolve(this@MainActivity) ?: e.message ?: getString(R.string.library_err_unsupported_type)
                         if (homeBatch != null) homeBatch.failure(uri, reason) else failure = failure ?: reason
                     }
                 }

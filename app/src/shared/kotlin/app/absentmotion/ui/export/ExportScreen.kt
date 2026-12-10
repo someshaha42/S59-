@@ -204,7 +204,6 @@ import app.absentmotion.export.ExportSpace
 import app.absentmotion.export.StorageFullException
 import app.absentmotion.export.StagedExports
 import app.absentmotion.export.MinFreeBytes
-import app.absentmotion.export.savedIn
 import app.absentmotion.export.storageFailure
 import app.absentmotion.export.khz
 import app.absentmotion.export.listed
@@ -275,11 +274,8 @@ private class Failure(@StringRes val title: Int, val text: UiText, val action: U
 internal fun ExportScreen(scene: Scene, frame: Int, engine: EngineThread, appSettings: app.absentmotion.library.AppSettings, fromProjectList: Boolean, onClose: () -> Unit) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    val bundles = remember(appSettings.bundlesFolder) { app.absentmotion.platform.bundleStore(context, appSettings.bundlesFolder) }
-    val videos = remember(appSettings.videoFolder) { app.absentmotion.platform.bundleStore(context, appSettings.videoFolder) }
-    val sounds = remember(appSettings.soundFolder) { app.absentmotion.platform.bundleStore(context, appSettings.soundFolder) }
     val defaultStore = remember(context) { MediaStoreExport(context) }
-    val exporter = remember(context, engine, bundles, videos, sounds) { Exporter(context, engine, defaultStore, bundles = bundles, videos = videos, sounds = sounds) }
+    val exporter = remember(context, engine) { Exporter(context, engine, defaultStore) }
     val kinds = remember { listOf(ExportKind.Video, ExportKind.Audio, ExportKind.Package, ExportKind.Frame, ExportKind.FrameAs, ExportKind.Sequence, ExportKind.Gif) + if (fromProjectList) listOf(ExportKind.Xml) else emptyList() }
     var kind by remember { mutableStateOf(ExportKind.Video) }
     val exportName = remember(scene.title) { ExportName(scene.title) }
@@ -470,7 +466,7 @@ internal fun ExportScreen(scene: Scene, frame: Int, engine: EngineThread, appSet
                     }
                 }
                 val stage = stageKey?.let { StagedExports.store(context, it) }
-                activeExporter = if (stage != null) Exporter(context, engine, defaultStore, bundles = bundles, stage = stage, videos = videos, sounds = sounds) else exporter
+                activeExporter = if (stage != null) Exporter(context, engine, defaultStore, stage = stage) else exporter
                 val insufficientSpace = withContext(Dispatchers.IO) {
                     val space = activeExporter.storage(chosen, s)
                     val freeBytes = space.availableBytes ?: return@withContext null
@@ -530,20 +526,15 @@ internal fun ExportScreen(scene: Scene, frame: Int, engine: EngineThread, appSet
         if (saving) return
         saving = true
         scope.launch {
-            val chosen = videos.takeIf { done.kind == ExportKind.Video || done.kind == ExportKind.Gif }
-            var destination = chosen ?: defaultStore
             try {
-                val (uri, target) = withContext(Dispatchers.IO) {
-                    savedIn(chosen, defaultStore) {
-                        destination = it
-                        val space = it.storage(staged.mime)
-                        val bytes = staged.file.length()
-                        if (space.availableBytes?.let { freeBytes -> freeBytes < bytes } == true) throw StorageFullException(space)
-                        StagedExports.save(context, staged, it)
-                    }
+                val uri = withContext(Dispatchers.IO) {
+                    val space = defaultStore.storage(staged.mime)
+                    val bytes = staged.file.length()
+                    if (space.availableBytes?.let { freeBytes -> freeBytes < bytes } == true) throw StorageFullException(space)
+                    StagedExports.save(context, staged, defaultStore)
                 }
                 val folder = if (done.kind == ExportKind.Video) "Movies" else "Pictures"
-                val where = target.location("$folder/${app.absentmotion.export.AppFolder}")
+                val where = defaultStore.location("$folder/${app.absentmotion.export.AppFolder}")
                 withContext(Dispatchers.IO) { runCatching { StagedExports.markSaved(staged.file, staged.name, uri.toString(), where) } }
                 if (phase === done) phase = Phase.Done(done.kind, ExportResult(listOf(uri), staged.mime, where, done.result.verification), staged, saved = true)
                 app.absentmotion.platform.Toast.makeText(context, context.getString(R.string.compress_saved_to, where), app.absentmotion.platform.Toast.LENGTH_SHORT).show()
@@ -551,7 +542,7 @@ internal fun ExportScreen(scene: Scene, frame: Int, engine: EngineThread, appSet
                 throw e
             } catch (e: Exception) {
                 Log.w("AMExport", "saving the export failed", e)
-                val space = withContext(Dispatchers.IO) { storageFailure(e) { destination.storage(staged.mime) }?.space }
+                val space = withContext(Dispatchers.IO) { storageFailure(e) { defaultStore.storage(staged.mime) }?.space }
                 failure = Failure(R.string.export_failed_title, space?.details(staged.file.length())
                     ?: txt(R.string.library_text_value, e.message ?: e.toString()))
             } finally {
@@ -563,7 +554,7 @@ internal fun ExportScreen(scene: Scene, frame: Int, engine: EngineThread, appSet
     androidx.compose.runtime.CompositionLocalProvider(LocalRiskAsk provides askRisk) {
     if (DESK) DeskExport(
         scene, frame, fromProjectList, engine, if (framing) listOf(ExportKind.FrameAs) else kinds, kind, { if (it == ExportKind.FrameAs) { beforeFrame = kind; page = it }; kind = it }, hasAudio, settings, check, hasEncoder, bitrateFits, explain, exportName,
-        warning, support is Support.SlowSoftwareOnly, better?.let { suggestionLabel(video, it) }, ::useBetter, { acknowledged = warning },
+        warning, better?.let { suggestionLabel(video, it) }, ::useBetter, { acknowledged = warning },
         blocked, asTemplate, { asTemplate = it }, {}, { BundleFields(scene, appSettings, includeAddedEffects = includeAddedEffects, onIncludeAddedEffects = { includeAddedEffects = it }) },
         phase, heat.level, note, { (phase as? Phase.Running)?.job?.cancel() }, { phase = Phase.Idle }, { (phase as? Phase.Done)?.let { share(context, it) } }, ::start,
         if (framing) closeFrame else onClose, stringResource(if (framing) R.string.export_kind_frame_as else R.string.export_title),
@@ -610,7 +601,7 @@ internal fun ExportScreen(scene: Scene, frame: Int, engine: EngineThread, appSet
         Presence(page == ExportKind.Video) {
             VideoPage(
                 scene, video, hasAudio, check, bar, { naming(ExportKind.Video) },
-                warning = warning, slow = support is Support.SlowSoftwareOnly, use = better?.let { suggestionLabel(video, it) },
+                warning = warning, use = better?.let { suggestionLabel(video, it) },
                 onUse = ::useBetter, onContinue = { acknowledged = warning },
                 onChange = { settings[ExportKind.Video] = it }, onReason = explain, onAudio = { audioPage = true },
                 onBack = { page = null },
@@ -822,7 +813,7 @@ private val SheetMaxWidth = 720.dp
 private fun VideoPage(
     scene: Scene, s: ExportSettings, hasAudio: Boolean, check: (ExportSettings) -> Support,
     bar: @Composable () -> Unit, naming: @Composable () -> Unit,
-    warning: UiText?, slow: Boolean, use: UiText?, onUse: () -> Unit, onContinue: () -> Unit,
+    warning: UiText?, use: UiText?, onUse: () -> Unit, onContinue: () -> Unit,
     onChange: (ExportSettings) -> Unit, onReason: (UiText) -> Unit, onAudio: () -> Unit, onBack: () -> Unit,
 ) {
     PageFrame(stringResource(R.string.export_kind_video), onBack) {
@@ -1226,7 +1217,7 @@ private fun DeskExport(
     kinds: List<ExportKind>, kind: ExportKind, onKind: (ExportKind) -> Unit, hasAudio: Boolean,
     settings: MutableMap<ExportKind, ExportSettings>, check: (ExportSettings) -> Support, hasEncoder: (String) -> Boolean,
     bitrateFits: (ExportSettings, Boolean) -> Boolean, explain: (UiText) -> Unit, exportName: ExportName,
-    warning: UiText?, slow: Boolean, use: UiText?, onUse: () -> Unit, onContinue: () -> Unit,
+    warning: UiText?, use: UiText?, onUse: () -> Unit, onContinue: () -> Unit,
     blocked: UiText?,
     asTemplate: Boolean, onTemplate: (Boolean) -> Unit, onTemplateInfo: () -> Unit, bundleFields: @Composable () -> Unit,
     phase: Phase, heat: ThermalLevel, note: UiText?, onCancel: () -> Unit, onDone: () -> Unit, onShare: () -> Unit,
@@ -1445,33 +1436,8 @@ private fun BundleFields(
     includeAddedEffects: Boolean, onIncludeAddedEffects: (Boolean) -> Unit,
 ) {
     Hint(stringResource(R.string.one_absproj_package_with_the_project))
-    SaveInField(settings)
     val effectCount = remember(scene) { scene.addedEffectUses().size }
     if (effectCount > 0) {
         SwitchRow(stringResource(R.string.bundle_include_added_effects, effectCount), includeAddedEffects, true, onIncludeAddedEffects)
-    }
-}
-
-@Composable
-private fun SaveInField(settings: app.absentmotion.library.AppSettings) {
-    val folder = settings.bundlesFolder
-    val view = app.absentmotion.ui.home.folderView(folder)
-    val pick = app.absentmotion.ui.home.rememberBundleFolderPicker(settings)
-    val fallback = app.absentmotion.ui.home.defaultBundles()
-    Field(stringResource(R.string.bundle_save_in)) {
-        Row(
-            Modifier.fillMaxWidth().heightIn(min = if (DESK) 38.dp else 46.dp).clip(RoundedCornerShape(4.dp)).background(Am.Card).deskPress(4.dp).clickable { pick() }.padding(horizontal = 12.dp, vertical = 6.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Icon(app.absentmotion.ui.home.HomeIcons.Folder, null, Modifier.size(20.dp), tint = Navy)
-            Spacer(Modifier.width(10.dp))
-            Text(
-                if (folder == null) stringResource(R.string.bundle_pick_folder) else view?.label.orEmpty(), Modifier.weight(1f),
-                color = Navy, fontSize = if (DESK) 13.sp else 15.sp, maxLines = 2, overflow = TextOverflow.Ellipsis, style = Mixed,
-            )
-            Icon(ExportIcons.ChevronRight, null, Modifier.size(20.dp), tint = ValueGrey)
-        }
-        if (folder == null) Hint(stringResource(R.string.bundle_for_now, fallback))
-        else if (view?.reachable == false) Text(stringResource(R.string.bundle_folder_lost, fallback), color = Am.HomeAccent, fontSize = 13.sp, lineHeight = 18.sp)
     }
 }

@@ -267,7 +267,6 @@ object PlatformFeatures {
     const val tools = true
     const val userFiles = false
     const val linkFolders = true
-    val ffamp = android.os.Process.is64Bit()
     const val opticalFlow = false
 }
 
@@ -502,9 +501,6 @@ internal fun loadNoiseLibrary() { runCatching { System.loadLibrary("amengine") }
 
 internal suspend fun desktopGifVideo(context: Context, uri: Uri): app.absentmotion.media.GifVideo? = null
 
-internal fun desktopFrameReader(context: Context, uri: String): app.absentmotion.media.DesktopFrameInput? =
-    app.absentmotion.media.MediaBackend.ffamp(context, Uri.parse(openableUri(uri)), "video/")?.softFrames(context, uri)
-
 fun rawFrameImage(rgba: ByteArray, width: Int, height: Int): androidx.compose.ui.graphics.ImageBitmap =
     android.graphics.Bitmap.createBitmap(width, height, android.graphics.Bitmap.Config.ARGB_8888).apply { copyPixelsFromBuffer(java.nio.ByteBuffer.wrap(premultiplied(rgba))) }.androidImageBitmap()
 
@@ -523,49 +519,8 @@ internal fun premultiplied(rgba: ByteArray): ByteArray {
 
 fun releaseFrameImage(image: androidx.compose.ui.graphics.ImageBitmap) = Unit
 
-fun bundleStore(context: android.content.Context, folder: String?): app.absentmotion.export.ExportStore? =
-    folder?.let { app.absentmotion.export.TreeExport(context, android.net.Uri.parse(it)) }
-
-fun folderLabel(context: android.content.Context, folder: String): String {
-    val tree = android.net.Uri.parse(folder)
-    val id = runCatching { android.provider.DocumentsContract.getTreeDocumentId(tree) }.getOrNull() ?: return folder
-    if (tree.authority == "com.android.externalstorage.documents") {
-        val volume = id.substringBefore(':')
-        val path = id.substringAfter(':', "").trim('/')
-        val where = if (volume == "primary") null else runCatching {
-            context.getSystemService(android.os.storage.StorageManager::class.java).storageVolumes.firstOrNull { it.uuid.equals(volume, true) }?.getDescription(context)
-        }.getOrNull() ?: volume
-        return listOfNotNull(where, path.ifEmpty { null }).joinToString(" › ").ifEmpty { "/" }
-    }
-    val name = runCatching {
-        context.contentResolver.query(android.provider.DocumentsContract.buildDocumentUriUsingTree(tree, id), arrayOf(android.provider.DocumentsContract.Document.COLUMN_DISPLAY_NAME), null, null, null)
-            ?.use { if (it.moveToFirst()) it.getString(0) else null }
-    }.getOrNull()
-    val provider = runCatching { context.packageManager.resolveContentProvider(tree.authority.orEmpty(), 0)?.loadLabel(context.packageManager)?.toString() }.getOrNull()
-    return listOfNotNull(provider, name).distinct().joinToString(" › ").ifEmpty { folder }
-}
-
-fun folderReachable(context: android.content.Context, folder: String): Boolean {
-    val tree = android.net.Uri.parse(folder)
-    if (context.contentResolver.persistedUriPermissions.none { it.uri == tree && it.isWritePermission }) return false
-    return runCatching {
-        val doc = android.provider.DocumentsContract.buildDocumentUriUsingTree(tree, android.provider.DocumentsContract.getTreeDocumentId(tree))
-        context.contentResolver.query(doc, arrayOf(android.provider.DocumentsContract.Document.COLUMN_FLAGS), null, null, null)
-            ?.use { it.moveToFirst() && (it.getInt(0) and android.provider.DocumentsContract.Document.FLAG_DIR_SUPPORTS_CREATE) != 0 }
-    }.getOrNull() == true
-}
-
 private val android.content.UriPermission.modes: Int
     get() = (if (isReadPermission) android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION else 0) or (if (isWritePermission) android.content.Intent.FLAG_GRANT_WRITE_URI_PERMISSION else 0)
-
-fun forgetFolder(context: android.content.Context, folder: String) {
-    val tree = android.net.Uri.parse(folder)
-    val kept = if (folder in LinkedMediaTrees.saved(context)) android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION else 0
-    context.contentResolver.persistedUriPermissions.filter { it.uri == tree }.forEach {
-        val flags = it.modes and kept.inv()
-        if (flags != 0) runCatching { context.contentResolver.releasePersistableUriPermission(tree, flags) }
-    }
-}
 
 fun keepFolderGrants(context: android.content.Context) {
     val resolver = context.contentResolver
@@ -574,28 +529,13 @@ fun keepFolderGrants(context: android.content.Context) {
     }
 }
 
-@androidx.compose.runtime.Composable
-fun rememberFolderPicker(start: String?, title: String, onPicked: (String) -> Unit): () -> Unit {
-    val context = androidx.compose.ui.platform.LocalContext.current
-    val launcher = androidx.activity.compose.rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.OpenDocumentTree()) { uri ->
-        if (uri != null) {
-            runCatching { context.contentResolver.takePersistableUriPermission(uri, android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION or android.content.Intent.FLAG_GRANT_WRITE_URI_PERMISSION) }
-            if (context.contentResolver.persistedUriPermissions.any { it.uri == uri && it.isWritePermission }) onPicked(uri.toString())
-        }
-    }
-    val initial = start?.let { runCatching { android.net.Uri.parse(it).let { tree -> android.provider.DocumentsContract.buildDocumentUriUsingTree(tree, android.provider.DocumentsContract.getTreeDocumentId(tree)) } }.getOrNull() }
-        ?: android.provider.DocumentsContract.buildDocumentUri("com.android.externalstorage.documents", "primary:Documents")
-    return { runCatching { launcher.launch(initial) }.onFailure { runCatching { launcher.launch(null) } } }
-}
-
 fun mediaTrouble(context: android.content.Context, uri: android.net.Uri): String? {
     val format = runCatching {
         app.absentmotion.media.openDemuxer(context, uri, "video/").run {
             try { (0 until trackCount).map { getTrackFormat(it) }.firstOrNull { it.getString(android.media.MediaFormat.KEY_MIME)?.startsWith("video/") == true } } finally { release() }
         }
     }.getOrNull() ?: return null
-    val decodable = runCatching { app.absentmotion.media.decoderNames(format, anySize = true).isNotEmpty() }.getOrDefault(true) ||
-        runCatching { app.absentmotion.media.MediaBackend.rescue?.reads(context, uri, "video/") == true }.getOrDefault(false)
+    val decodable = runCatching { app.absentmotion.media.decoderNames(format, anySize = true).isNotEmpty() }.getOrDefault(false)
     return if (decodable) null else context.getString(R.string.media_error_no_decoder)
 }
 

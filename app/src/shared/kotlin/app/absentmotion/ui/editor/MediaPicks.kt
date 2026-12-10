@@ -1,6 +1,5 @@
 package app.absentmotion.ui.editor
 
-import android.content.Intent
 import app.absentmotion.globalState
 import android.widget.Toast
 import androidx.compose.runtime.mutableStateListOf
@@ -108,13 +107,11 @@ internal object MediaPicks {
 }
 
 internal suspend fun EditorState.addPictures(context: Context, uris: List<Uri>) {
-    keepAccess(context, uris)
     addingMedia = true
     try { uris.forEach { addPicked(context, it) } } finally { addingMedia = false }
 }
 
 internal suspend fun EditorState.addSounds(context: Context, uris: List<Uri>) {
-    keepAccess(context, uris)
     addingMedia = true
     try {
         for (uri in uris) {
@@ -130,7 +127,6 @@ internal suspend fun EditorState.keepPickedCopy(context: Context, media: MediaDe
     keepCopy(context, media, always = alwaysCopy).takeIf { !alwaysCopy || store.inMediaFolder(it.uri) }
 
 internal suspend fun EditorState.pickBlipSound(context: Context, uri: Uri, layerId: Long, effect: Int) {
-    keepAccess(context, listOf(uri))
     val media = audioDeclaration(context, uri)?.let { keepCopy(context, it) }?.takeIf { it.duration > 0 }
     if (media == null) {
         Toast.makeText(context, mediaTroubleOf(context, uri) ?: AppText.get(R.string.library_err_unsupported_type), Toast.LENGTH_LONG).show()
@@ -142,8 +138,4 @@ internal suspend fun EditorState.pickBlipSound(context: Context, uri: Uri, layer
             layer.withEffect(effect) { it.with("src", media.uri).withEffectProperty("voice", "float", formatFloats(floatArrayOf(TextBlips.CUSTOM.toFloat())), layer.t, layer.snap) }
         }
     }
-}
-
-private fun EditorState.keepAccess(context: Context, uris: List<Uri>) {
-    if (!settings.keepMediaCopies) uris.forEach { runCatching { context.contentResolver.takePersistableUriPermission(it, Intent.FLAG_GRANT_READ_URI_PERMISSION) } }
 }

@@ -122,8 +122,6 @@ internal fun judge(tracks: List<ProbedTrack>, expect: Expectation, firstFrame: B
     return problems
 }
 
-internal fun withFfampAudio(listed: List<ProbedTrack>, expect: Expectation, ffampAudioUs: () -> Long?): List<ProbedTrack> =
-    if (expect.audio && listed.none { it.mime.startsWith("audio/") }) ffampAudioUs()?.takeIf { it > 0 }?.let { listed + ProbedTrack("audio/raw", it) } ?: listed else listed
 
 suspend fun verifyExport(context: Context, uri: Uri, expect: Expectation): Verification = withContext(Dispatchers.IO) {
     val start = SystemClock.elapsedRealtime()
@@ -134,7 +132,7 @@ suspend fun verifyExport(context: Context, uri: Uri, expect: Expectation): Verif
         val listed = formats.map { f ->
             ProbedTrack(f.getString(MediaFormat.KEY_MIME).orEmpty(), if (f.containsKey(MediaFormat.KEY_DURATION)) f.getLong(MediaFormat.KEY_DURATION) else 0L)
         }
-        val tracks = withFfampAudio(listed, expect) { app.absentmotion.media.ffampTrackUs(context, uri, "audio/") }
+        val tracks = listed
         val videoIndex = tracks.indexOfFirst { it.mime.startsWith("video/") }
         val frames = if (videoIndex >= 0) decodeFrames(extractor, videoIndex, formats[videoIndex], expect.looks) else Decoded()
         Verification(judge(tracks, expect, frames.first, frames.last, frames.middle, frames.firstLooks), tracks.maxOfOrNull { it.durationUs } ?: 0, frames.first, frames.last,

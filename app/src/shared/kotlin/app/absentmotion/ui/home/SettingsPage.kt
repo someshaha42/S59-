@@ -36,7 +36,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -69,12 +68,9 @@ import kotlinx.coroutines.delay
 private val iconPaths = mapOf(
     "palette" to "M12.5,6.5a1.0,1.0 0 1,0 2.0,0a1.0,1.0 0 1,0 -2.0,0 M16.5,10.5a1.0,1.0 0 1,0 2.0,0a1.0,1.0 0 1,0 -2.0,0 M7.5,7.5a1.0,1.0 0 1,0 2.0,0a1.0,1.0 0 1,0 -2.0,0 M5.5,12.5a1.0,1.0 0 1,0 2.0,0a1.0,1.0 0 1,0 -2.0,0 M12 2a10 10 0 0 0 0 20c1.1 0 2-.9 2-2 0-.5-.2-1-.5-1.3-.3-.4-.5-.8-.5-1.3 0-1.1.9-2 2-2h2.4a4.6 4.6 0 0 0 4.6-4.6C22 6 17.5 2 12 2z",
     "editor" to "M3.0,6.0a3.0,3.0 0 1,0 6.0,0a3.0,3.0 0 1,0 -6.0,0 M3.0,18.0a3.0,3.0 0 1,0 6.0,0a3.0,3.0 0 1,0 -6.0,0 M20 4 8.1 15.9M14.5 14.5 20 20M8.1 8.1 12 12",
-    "folder" to "M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z",
     "tools" to "M4.5,3.0h4.0a1.5,1.5 0 0 1 1.5,1.5v4.0a1.5,1.5 0 0 1 -1.5,1.5h-4.0a1.5,1.5 0 0 1 -1.5,-1.5v-4.0a1.5,1.5 0 0 1 1.5,-1.5z M15.5,3.0h4.0a1.5,1.5 0 0 1 1.5,1.5v4.0a1.5,1.5 0 0 1 -1.5,1.5h-4.0a1.5,1.5 0 0 1 -1.5,-1.5v-4.0a1.5,1.5 0 0 1 1.5,-1.5z M4.5,14.0h4.0a1.5,1.5 0 0 1 1.5,1.5v4.0a1.5,1.5 0 0 1 -1.5,1.5h-4.0a1.5,1.5 0 0 1 -1.5,-1.5v-4.0a1.5,1.5 0 0 1 1.5,-1.5z M15.5,14.0h4.0a1.5,1.5 0 0 1 1.5,1.5v4.0a1.5,1.5 0 0 1 -1.5,1.5h-4.0a1.5,1.5 0 0 1 -1.5,-1.5v-4.0a1.5,1.5 0 0 1 1.5,-1.5z",
-    "backup" to "M20 16.5A4.5 4.5 0 0 0 17.5 8H16A6 6 0 1 0 4 14.3 M12 12v8M9 15l3-3 3 3",
     "chev" to "M9 6l6 6-6 6",
     "back" to "M19 12H5M11 6l-6 6 6 6",
-    "alert" to "M12 8v5M12 16h.01 M10.3 3.9L2.4 18a2 2 0 0 0 1.7 3h15.8a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z",
 )
 
 private val icons = HashMap<String, ImageVector>()
@@ -89,18 +85,14 @@ private fun icon(name: String): ImageVector = icons.getOrPut(name) {
 internal enum class SettingsSection(@StringRes val title: Int, @StringRes val summary: Int, val icon: String, val tint: Color) {
     Customization(R.string.settings_section_customization, R.string.settings_summary_customization, "palette", Color(0xFFDB5322)),
     Editor(R.string.settings_group_editor, R.string.settings_summary_editor, "editor", Color(0xFF3B82F6)),
-    Projects(R.string.settings_group_projects, R.string.settings_summary_projects, "folder", Color(0xFFD98A0B)),
-    Backup(R.string.settings_group_backup, R.string.settings_summary_backup, "backup", Color(0xFF6366F1)),
     Tools(R.string.home_tab_tools, R.string.settings_summary_tools, "tools", Color(0xFF0EA5A5)),
-    Advanced(R.string.settings_section_advanced, R.string.settings_summary_advanced, "alert", Color(0xFFE0A100)),
 }
 
 private val Ease = tween<Float>(280, easing = FastOutSlowInEasing)
 
 @Composable
-internal fun SettingsPage(settings: AppSettings, onRestored: () -> Unit, onClose: () -> Unit) {
+internal fun SettingsPage(settings: AppSettings, onClose: () -> Unit) {
     var open by remember { mutableStateOf<SettingsSection?>(null) }
-    var demoNote by remember { mutableStateOf(false) }
     var tools by remember { mutableStateOf(false) }
     val mainScroll = rememberScrollState()
     BackHandler { if (open != null) open = null else onClose() }
@@ -115,18 +107,11 @@ internal fun SettingsPage(settings: AppSettings, onRestored: () -> Unit, onClose
                     (slideOutHorizontally(tween(300, easing = FastOutSlowInEasing)) { if (forward) -it / 5 else it / 5 } + fadeOut(tween(160)))
             }, label = "settings") { page ->
                 if (page == null) Main(mainScroll, ::choose, onClose)
-                else Page(page, settings, onRestored, { demoNote = it }) { open = null }
+                else Page(page, settings) { open = null }
             }
         }
     }
     if (tools) CustomizeToolsSheet(settings) { tools = false }
-    if (demoNote) AlertDialog(
-        onDismissRequest = { demoNote = false },
-        title = { Text(stringResource(R.string.demo_mode_is_on), color = Am.Navy) },
-        text = { Text(stringResource(R.string.the_media_picker_lists_only_albums), color = Am.Navy) },
-        confirmButton = { DialogPill(stringResource(R.string.ok)) { demoNote = false } },
-        containerColor = Am.Card,
-    )
 }
 
 @Composable
@@ -176,16 +161,12 @@ private fun Main(scroll: ScrollState, onOpen: (SettingsSection) -> Unit, onClose
         Column(Modifier.fillMaxSize().verticalScroll(scroll).padding(horizontal = 16.dp).padding(top = 8.dp, bottom = 28.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             var i = 0
             Appear(i++) { WideTile(SettingsSection.Customization, swatches = true) { onOpen(SettingsSection.Customization) } }
-            listOf(SettingsSection.Editor, SettingsSection.Projects, SettingsSection.Backup,
-                SettingsSection.Tools).chunked(2).forEach { pair ->
-                Appear(i++) {
-                    Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                        pair.forEach { section -> Tile(section, Modifier.weight(1f)) { onOpen(section) } }
-                        if (pair.size == 1) Spacer(Modifier.weight(1f))
-                    }
+            Appear(i++) {
+                Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Tile(SettingsSection.Editor, Modifier.weight(1f)) { onOpen(SettingsSection.Editor) }
+                    Tile(SettingsSection.Tools, Modifier.weight(1f)) { onOpen(SettingsSection.Tools) }
                 }
             }
-            Appear(i) { WideTile(SettingsSection.Advanced) { onOpen(SettingsSection.Advanced) } }
         }
     }
 }
@@ -217,7 +198,7 @@ private fun Tile(section: SettingsSection, modifier: Modifier, onClick: () -> Un
 
 @Composable
 private fun Page(
-    section: SettingsSection, settings: AppSettings, onRestored: () -> Unit, onDemoMode: (Boolean) -> Unit, onBack: () -> Unit,
+    section: SettingsSection, settings: AppSettings, onBack: () -> Unit,
 ) {
     val scroll = rememberScrollState()
     Column(Modifier.fillMaxSize()) {
@@ -235,12 +216,6 @@ private fun Page(
                     when (section) {
                         SettingsSection.Customization -> CustomizationRows(settings)
                         SettingsSection.Editor -> EditorRows(settings)
-                        SettingsSection.Projects -> ProjectRows(settings)
-                        SettingsSection.Backup -> BackupRows(settings, onRestored)
-                        SettingsSection.Advanced -> {
-                            PlaybackAdvancedRows(settings)
-                            DemoModeRow(settings, onDemoMode)
-                        }
                         SettingsSection.Tools -> Unit
                     }
                 }

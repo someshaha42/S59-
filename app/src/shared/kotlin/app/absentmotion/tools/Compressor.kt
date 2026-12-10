@@ -41,7 +41,9 @@ import app.absentmotion.model.Layer
 import app.absentmotion.model.XmlNode
 import app.absentmotion.model.exifOrientation
 import app.absentmotion.platform.PlatformFeatures
+import app.absentmotion.platform.alias
 import app.absentmotion.platform.compressVideoOnDesktop
+import app.absentmotion.platform.hardware
 import app.absentmotion.platform.intOr
 import app.absentmotion.platform.shareExport
 import app.absentmotion.platform.webpFormat
@@ -154,7 +156,7 @@ internal suspend fun runVideo(
 }
 
 private fun avcEncodes(width: Int, height: Int, fps: Int): Boolean = MediaCodecList(MediaCodecList.REGULAR_CODECS).codecInfos.any { info ->
-    info.isEncoder && MediaFormat.MIMETYPE_VIDEO_AVC in info.supportedTypes &&
+    info.isEncoder && !info.alias && info.hardware && MediaFormat.MIMETYPE_VIDEO_AVC in info.supportedTypes &&
         info.getCapabilitiesForType(MediaFormat.MIMETYPE_VIDEO_AVC).videoCapabilities?.areSizeAndRateSupported(width, height, fps.toDouble()) == true
 }
 

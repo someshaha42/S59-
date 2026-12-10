@@ -6,13 +6,9 @@ import android.media.MediaExtractor
 import android.media.MediaFormat
 import android.media.MediaMetadataRetriever
 import android.net.Uri
-import android.util.Log
-import app.absentmotion.platform.PlatformFeatures
 import app.absentmotion.platform.scaledFrame
 import app.absentmotion.platform.tileFrame
-import java.io.IOException
 import java.nio.ByteBuffer
-import java.util.concurrent.ConcurrentHashMap
 
 internal interface Demuxer {
     val trackCount: Int
@@ -34,85 +30,20 @@ internal interface FrameGrabber {
     fun release()
 }
 
-internal interface FfampReaders {
-    fun demuxer(context: Context, uri: Uri): Demuxer
-    fun grabber(context: Context, uri: Uri): FrameGrabber
-    fun softFrames(context: Context, uri: String, rescue: Boolean = false): DesktopFrameInput?
-    fun softFrame(yuv: Yuv, pts: Long, standard: Int, fullRange: Boolean): DecodedFrame
-    fun reads(context: Context, uri: Uri, kind: String): Boolean
-}
-
-internal object MediaBackend {
-    @Volatile var ffampReaders: FfampReaders? = null
-    val rescue: FfampReaders? get() = ffampReaders?.takeIf { PlatformFeatures.ffamp }
-    private val rescued = ConcurrentHashMap<String, Boolean>()
-
-    fun ffamp(context: Context, uri: Uri, kind: String): FfampReaders? = pickFfamp(ffampReaders, { MediaReader.ffamp(context) }, { PlatformFeatures.ffamp }) { readers ->
-        val key = fileVersion(context.contentResolver, uri)?.let { "$kind\n$uri\n$it" }
-        if (rescued.size > 256) rescued.clear()
-        ffampRescues(rescued, key, { systemReads(context, uri, kind) }) {
-            readers.reads(context, uri, kind).also { if (it) Log.i("AMMedia", "the system cannot read $uri, FFamp reads its $kind track") }
-        }
-    }
-}
-
-internal fun pickFfamp(readers: FfampReaders?, chosen: () -> Boolean, allowed: () -> Boolean, rescues: (FfampReaders) -> Boolean): FfampReaders? =
-    readers?.takeIf { chosen() || allowed() && rescues(it) }
-
-internal fun ffampRescues(known: MutableMap<String, Boolean>, key: String?, system: () -> Boolean, ffamp: () -> Boolean): Boolean =
-    key != null && known.getOrPut(key) { !system() && ffamp() }
-
-internal fun soundFound(systemLists: Boolean?, ffampDecodes: () -> Boolean, ffampLists: () -> Boolean?): Boolean =
-    systemLists?.let { it || ffampDecodes() } ?: ffampLists() ?: true
-
-private fun ffampFormats(context: Context, uri: Uri): List<MediaFormat>? = MediaBackend.rescue?.let { readers ->
-    runCatching { readers.demuxer(context, uri).run { try { (0 until trackCount).map(::getTrackFormat) } finally { release() } } }.getOrNull()
-}
-
-internal fun ffampHasTrack(context: Context, uri: Uri, kind: String): Boolean? =
-    ffampFormats(context, uri)?.any { it.getString(MediaFormat.KEY_MIME)?.startsWith(kind) == true }
-
-internal fun ffampTrackUs(context: Context, uri: Uri, kind: String): Long? =
-    ffampFormats(context, uri)?.firstOrNull { it.getString(MediaFormat.KEY_MIME)?.startsWith(kind) == true }
-        ?.let { if (it.containsKey(MediaFormat.KEY_DURATION)) it.getLong(MediaFormat.KEY_DURATION) else 0L }
-
-private fun systemReads(context: Context, uri: Uri, kind: String): Boolean {
-    val extractor = MediaExtractor()
-    return try {
-        extractor.setDataSource(context, uri, null)
-        (0 until extractor.trackCount).map { extractor.getTrackFormat(it) }.firstOrNull { it.getString(MediaFormat.KEY_MIME)?.startsWith(kind) == true }
-            ?.let { decoderNames(it).isNotEmpty() } == true
-    } catch (_: Exception) { false } finally { extractor.release() }
-}
-
-internal inline fun <T : Any> ffampOrSystem(ffamp: FfampReaders?, fellBack: (Throwable) -> Unit, open: (FfampReaders) -> T, system: () -> T): T {
-    if (ffamp != null) {
-        try { return open(ffamp) } catch (e: Exception) { fellBack(e) } catch (e: LinkageError) { fellBack(e) }
-    }
-    return system()
-}
-
-internal inline fun <T, R : Any> systemOrFfamp(system: () -> T, rescue: (Exception) -> R?, resume: (R) -> T): T =
-    try { system() } catch (e: kotlin.coroutines.cancellation.CancellationException) { throw e } catch (e: Exception) { resume(rescue(e) ?: throw e) }
-
-private fun fellBack(uri: Uri): (Throwable) -> Unit = { e -> Log.w("AMMedia", "FFamp cannot read $uri, the system reader opens it: $e") }
-
 internal fun Demuxer.hasTrack(kind: String): Boolean = (0 until trackCount).any { track ->
-    getTrackFormat(track).getString(MediaFormat.KEY_MIME).let { it != null && it.startsWith(kind) && "/x-ffamp-" !in it }
+    getTrackFormat(track).getString(MediaFormat.KEY_MIME)?.startsWith(kind) == true
 }
 
-internal fun openDemuxer(context: Context, uri: Uri, kind: String): Demuxer = ffampOrSystem(MediaBackend.ffamp(context, uri, kind), fellBack(uri), { ffamp ->
-    ffamp.demuxer(context, uri).also { if (!it.hasTrack(kind)) { it.release(); throw IOException("no $kind track") } }
-}) {
+internal fun openDemuxer(context: Context, uri: Uri, kind: String): Demuxer {
     val extractor = MediaExtractor()
     try { extractor.setDataSource(context, uri, null) } catch (e: Exception) { extractor.release(); throw e }
-    SystemDemuxer(extractor)
+    return SystemDemuxer(extractor)
 }
 
-internal fun openGrabber(context: Context, uri: Uri): FrameGrabber = ffampOrSystem(MediaBackend.ffamp(context, uri, "video/"), fellBack(uri), { it.grabber(context, uri) }) {
+internal fun openGrabber(context: Context, uri: Uri): FrameGrabber {
     val retriever = MediaMetadataRetriever()
     try { retriever.setDataSource(context, uri) } catch (e: Exception) { retriever.release(); throw e }
-    SystemGrabber(retriever)
+    return SystemGrabber(retriever)
 }
 
 internal fun firstFrame(context: Context, uri: Uri, size: Int): Bitmap? = openGrabber(context, uri).run {

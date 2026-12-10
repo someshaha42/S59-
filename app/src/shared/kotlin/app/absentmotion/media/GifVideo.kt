@@ -14,6 +14,8 @@ import app.absentmotion.export.MuxerSink
 import app.absentmotion.model.MediaDeclaration
 import app.absentmotion.model.XmlNode
 import app.absentmotion.model.fpsText
+import app.absentmotion.platform.alias
+import app.absentmotion.platform.hardware
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.job
@@ -43,8 +45,8 @@ suspend fun gifVideo(context: Context, uri: Uri): GifVideo? = withContext(Dispat
     if (summary.frames < 2) return@withContext null
     val fps = gifFrameRate(summary)
     val list = MediaCodecList(MediaCodecList.REGULAR_CODECS)
-    val encoder = list.codecInfos.firstOrNull { it.isEncoder && MediaFormat.MIMETYPE_VIDEO_AVC in it.supportedTypes.map(String::lowercase) }
-        ?: error("no H.264 encoder")
+    val encoder = list.codecInfos.firstOrNull { it.isEncoder && !it.alias && it.hardware && MediaFormat.MIMETYPE_VIDEO_AVC in it.supportedTypes.map(String::lowercase) }
+        ?: error("no hardware H.264 encoder")
     val caps = encoder.getCapabilitiesForType(MediaFormat.MIMETYPE_VIDEO_AVC).videoCapabilities ?: error("no H.264 video encoder")
     val (width, height) = gifEncodeSize(summary.width, summary.height) { w, h -> caps.isSizeSupported(w, h) } ?: error("no H.264 size for ${summary.width}x${summary.height}")
     val colourFile = tempMediaFile(context, "mp4")
@@ -209,7 +211,14 @@ internal class YuvEncoder(private val codec: MediaCodec, private val mux: Mux) :
             }
             var codec: MediaCodec? = null
             try {
-                val name = MediaCodecList(MediaCodecList.REGULAR_CODECS).findEncoderForFormat(format) ?: error("no H.264 encoder for ${width}x$height")
+                val list = MediaCodecList(MediaCodecList.REGULAR_CODECS)
+                val hardwareEncoders = list.codecInfos.filter {
+                    it.isEncoder && !it.alias && it.hardware && MediaFormat.MIMETYPE_VIDEO_AVC in it.supportedTypes.map(String::lowercase)
+                }
+                val preferred = list.findEncoderForFormat(format)?.takeIf { found -> hardwareEncoders.any { it.name == found } }
+                val name = preferred ?: hardwareEncoders.firstOrNull {
+                    it.getCapabilitiesForType(MediaFormat.MIMETYPE_VIDEO_AVC).videoCapabilities?.isSizeSupported(width, height) == true
+                }?.name ?: hardwareEncoders.firstOrNull()?.name ?: error("no hardware H.264 encoder for ${width}x$height")
                 codec = MediaCodec.createByCodecName(name)
                 codec.configure(format, null, null, MediaCodec.CONFIGURE_FLAG_ENCODE)
                 codec.start()

@@ -141,7 +141,7 @@ internal object MediaLibrarySource {
 data class DeviceMedia(val uri: Uri, val name: String, val albumId: String, val album: String,
                        val video: Boolean, val durationMs: Long, val date: Long, val modified: Long)
 
-suspend fun deviceMedia(context: Context, demoOnly: Boolean = false): List<DeviceMedia> = withContext(Dispatchers.IO) {
+suspend fun deviceMedia(context: Context): List<DeviceMedia> = withContext(Dispatchers.IO) {
     val resolver = context.contentResolver
     val found = mutableListOf<DeviceMedia>()
     for (video in listOf(false, true)) {
@@ -164,8 +164,7 @@ suspend fun deviceMedia(context: Context, demoOnly: Boolean = false): List<Devic
         found += linked.filterNot { it.name to it.modified in known }
     }
     refreshThumbnailVersions(found)
-    found.filter { !demoOnly || it.album.contains("demo", ignoreCase = true) }
-        .sortedWith(compareByDescending<DeviceMedia> { it.date }.thenByDescending { it.uri.lastPathSegment?.toLongOrNull() ?: 0L }.thenBy { it.name })
+    found.sortedWith(compareByDescending<DeviceMedia> { it.date }.thenByDescending { it.uri.lastPathSegment?.toLongOrNull() ?: 0L }.thenBy { it.name })
 }
 
 private val thumbnailCache = object : android.util.LruCache<String, Bitmap>((if (app.absentmotion.platform.PlatformFeatures.desktop) 96 else 12) * 1024 * 1024) {

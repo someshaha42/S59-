@@ -18,12 +18,9 @@ import androidx.compose.runtime.setValue
 
 class AppSettings(private val context: Context) {
     private val prefs = context.getSharedPreferences("settings", Context.MODE_PRIVATE)
-    val demoModeShown = context.applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE != 0
 
     private var defaultLayerDurationState by mutableIntStateOf(prefs.getInt("defaultLayerDuration", 2))
     private var sortByState by mutableStateOf(prefs.getString("sortBy", "date")!!)
-    private var audioResamplingState by mutableStateOf(if (prefs.contains("audioResampling")) prefs.getInt("audioResampling", 2) else null)
-    private var demoModeState by mutableStateOf(prefs.getBoolean("demoMode", false))
     private var loopingPlayState by mutableStateOf(prefs.getBoolean("loopingPlay", false))
     private var countInState by mutableIntStateOf(prefs.getInt("playCountIn", 0).coerceIn(0, 3))
     private var overwriteRecordingState by mutableStateOf(prefs.getBoolean("overwriteRecording", false))
@@ -31,11 +28,9 @@ class AppSettings(private val context: Context) {
         get() = false
         set(value) = Unit
     private var playbackSpeedState by mutableIntStateOf(prefs.getInt("playbackSpeed", 4).takeIf { it in listOf(1, 2, 4) } ?: 4)
-    private var xmlUploadState by mutableStateOf(prefs.getBoolean("xmlUpload", true))
     private var basicTransformState by mutableStateOf(prefs.getBoolean("basicTransform", true))
     private var rotate3dState by mutableStateOf(prefs.getBoolean("rotate3d", false))
     private var rotateFreeState by mutableStateOf(prefs.getBoolean("rotateFree", false))
-    private var ffampState by mutableStateOf(app.absentmotion.media.ffampChosen(prefs))
 
     private var themeState by mutableStateOf(Themes.firstChoice(prefs.getString("theme", null), prefs.getInt("onboarding", 0), prefs.getBoolean("lookChosen", false)))
     private var systemDarkState by mutableStateOf(app.absentmotion.platform.systemDark(context))
@@ -108,14 +103,6 @@ class AppSettings(private val context: Context) {
         get() = defaultLayerDurationState
         set(value) { defaultLayerDurationState = value; prefs.edit().putInt("defaultLayerDuration", value).apply() }
 
-    var audioResampling: Int
-        get() = audioResamplingState ?: app.absentmotion.audio.Resampler.ULTRA
-        set(value) { audioResamplingState = value; prefs.edit().putInt("audioResampling", value).apply() }
-
-    var demoMode: Boolean
-        get() = demoModeState && demoModeShown
-        set(value) { demoModeState = value; prefs.edit().putBoolean("demoMode", value).apply() }
-
     var loopingPlay: Boolean
         get() = loopingPlayState
         set(value) { loopingPlayState = value; prefs.edit().putBoolean("loopingPlay", value).apply() }
@@ -132,10 +119,6 @@ class AppSettings(private val context: Context) {
         get() = playbackSpeedState
         set(value) { playbackSpeedState = value.takeIf { it in listOf(1, 2, 4) } ?: 4; prefs.edit().putInt("playbackSpeed", playbackSpeedState).apply() }
 
-    var xmlUpload: Boolean
-        get() = xmlUploadState
-        set(value) { xmlUploadState = value; prefs.edit().putBoolean("xmlUpload", value).apply() }
-
     var basicTransform: Boolean
         get() = basicTransformState
         set(value) { basicTransformState = value; prefs.edit().putBoolean("basicTransform", value).apply() }
@@ -147,10 +130,6 @@ class AppSettings(private val context: Context) {
     var rotateFree: Boolean
         get() = rotateFreeState
         set(value) { rotateFreeState = value; prefs.edit().putBoolean("rotateFree", value).apply() }
-
-    var ffamp: Boolean
-        get() = ffampState
-        set(value) { ffampState = value; prefs.edit().putBoolean(app.absentmotion.media.FFAMP_PREF, value).apply() }
 
     private var scrubSnapState by mutableStateOf(prefs.getBoolean("scrubSnapBookmarks", false))
 
@@ -176,50 +155,9 @@ class AppSettings(private val context: Context) {
         get() = fullMotionBlurState
         set(value) { fullMotionBlurState = value; prefs.edit().putBoolean("fullMotionBlur", value).apply() }
 
-
-
-    private var keepMediaCopiesState by mutableStateOf(prefs.getBoolean("keepMediaCopies", true))
-    private var bundlesFolderState by mutableStateOf(prefs.getString("bundlesFolder", null))
-    private var videoFolderState by mutableStateOf(prefs.getString("videoFolder", null))
-    private var soundFolderState by mutableStateOf(prefs.getString("soundFolder", null))
-
-    var bundlesFolder: String?
-        get() = bundlesFolderState
-        set(value) { bundlesFolderState = value; prefs.edit().putString("bundlesFolder", value).apply() }
-
-    var videoFolder: String?
-        get() = videoFolderState
-        set(value) { videoFolderState = value; prefs.edit().putString("videoFolder", value).apply() }
-
-    var soundFolder: String?
-        get() = soundFolderState
-        set(value) { soundFolderState = value; prefs.edit().putString("soundFolder", value).apply() }
-
-    var keepMediaCopies: Boolean
-        get() = keepMediaCopiesState
-        set(value) { keepMediaCopiesState = value; prefs.edit().putBoolean("keepMediaCopies", value).apply() }
-
     var soundView: app.absentmotion.audio.SoundView
         get() = app.absentmotion.audio.SoundView.parse(prefs.getString("soundView", null))
         set(value) { prefs.edit().putString("soundView", value.text).apply() }
-
-    private var weeklyBackupState by mutableStateOf(prefs.getBoolean("weeklyBackup", false))
-
-    var weeklyBackup: Boolean
-        get() = weeklyBackupState
-        set(value) { weeklyBackupState = value; prefs.edit().putBoolean("weeklyBackup", value).apply() }
-
-    var lastAutoBackup: Long
-        get() = prefs.getLong("lastAutoBackup", 0L)
-        set(value) { prefs.edit().putLong("lastAutoBackup", value).apply() }
-
-    var autoBackupUri: String?
-        get() = prefs.getString("autoBackupUri", null)
-        set(value) { prefs.edit().putString("autoBackupUri", value).apply() }
-
-    var autoBackupFailed: Boolean
-        get() = prefs.getBoolean("autoBackupFailed", false)
-        set(value) { prefs.edit().putBoolean("autoBackupFailed", value).apply() }
 
     var theme: String
         get() = themeState

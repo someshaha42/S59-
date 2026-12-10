@@ -107,7 +107,7 @@ private fun EditorBody(state: EditorState, onExit: () -> Unit) {
         return
     }
     PointSession(state)
-    val addLibrary = rememberAddLibrary(state.settings.demoMode)
+    val addLibrary = rememberAddLibrary()
     Playback(state)
     LaunchedEffect(state.playing) { state.engine.setPlaying(state.playing) }
     LaunchedEffect(state.panel, state.selectedId) {
@@ -291,7 +291,6 @@ private fun Playback(state: EditorState) {
         if (state.frame >= state.scene.lastFrame) state.frame = 0
         state.engine.timing()
         val audio = state.engine.audio
-        audio?.quality = state.settings.audioResampling
         try {
             var startFrame = state.frame
             var startMs = state.scene.frameStart(startFrame)

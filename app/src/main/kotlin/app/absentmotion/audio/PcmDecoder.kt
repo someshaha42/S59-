@@ -9,12 +9,8 @@ import android.media.MediaCodec
 import android.media.MediaExtractor
 import android.media.MediaFormat
 import android.net.Uri
-import app.absentmotion.ffamp.FfampPcm
 import app.absentmotion.media.Demuxer
-import app.absentmotion.media.MediaBackend
 import app.absentmotion.media.openDemuxer
-import app.absentmotion.media.systemOrFfamp
-import android.util.Log
 import java.io.Closeable
 import java.nio.ByteOrder
 import app.absentmotion.library.openableUri
@@ -33,8 +29,6 @@ internal interface PcmSource : Closeable {
 }
 
 internal class PcmDecoder(private val context: Context, private val uri: String) : PcmSource {
-    private var soft = if (MediaBackend.ffamp(context, Uri.parse(openableUri(uri)), "audio/") != null) FfampPcm.openIfNeeded(context, uri) else null
-    private var resumeUs = 0L
     private lateinit var extractor: Demuxer
     private var codec: MediaCodec? = null
     private val info = MediaCodec.BufferInfo()
@@ -48,9 +42,7 @@ internal class PcmDecoder(private val context: Context, private val uri: String)
     override val durationUs: Long
 
     init {
-        val ready = soft
-        if (ready != null) durationUs = ready.durationUs
-        else try {
+        try {
             extractor = openDemuxer(context, Uri.parse(openableUri(uri)), "audio/")
             val track = (0 until extractor.trackCount).firstOrNull {
                 extractor.getTrackFormat(it).getString(MediaFormat.KEY_MIME)?.startsWith("audio/") == true
@@ -58,45 +50,27 @@ internal class PcmDecoder(private val context: Context, private val uri: String)
             val format = extractor.getTrackFormat(track)
             durationUs = if (format.containsKey(MediaFormat.KEY_DURATION)) format.getLong(MediaFormat.KEY_DURATION) else -1
             extractor.selectTrack(track)
-            systemOrFfamp({
-                val decoder = MediaCodec.createDecoderByType(format.getString(MediaFormat.KEY_MIME)!!)
-                codec = decoder
-                format.setInteger(MediaFormat.KEY_MAX_OUTPUT_CHANNEL_COUNT, 2)
-                decoder.configure(format, null, null, 0)
-                decoder.start()
-            }, ::rescued) { }
+            val decoder = MediaCodec.createDecoderByType(format.getString(MediaFormat.KEY_MIME)!!)
+            codec = decoder
+            format.setInteger(MediaFormat.KEY_MAX_OUTPUT_CHANNEL_COUNT, 2)
+            decoder.configure(format, null, null, 0)
+            decoder.start()
         } catch (e: Exception) {
             close()
             throw e
         }
     }
 
-    private fun rescued(failed: Exception): PcmSource? {
-        if (MediaBackend.rescue == null) return null
-        val found = runCatching { FfampPcm.openIfNeeded(context, uri, rescue = true) }.getOrNull() ?: return null
-        Log.w("AMAudio", "the system decoder failed on $uri, FFamp decodes it: $failed")
-        runCatching { codec?.release() }
-        codec = null
-        found.seek(resumeUs)
-        soft = found
-        return found
-    }
-
     override fun seek(us: Long) {
-        resumeUs = us.coerceAtLeast(0)
-        soft?.let { it.seek(us); return }
-        systemOrFfamp({
-            codec!!.flush()
-            extractor.seekTo(us.coerceAtLeast(0), MediaExtractor.SEEK_TO_PREVIOUS_SYNC)
-            inputEnded = false
-            outputEnded = false
-        }, ::rescued) { }
+        codec!!.flush()
+        extractor.seekTo(us.coerceAtLeast(0), MediaExtractor.SEEK_TO_PREVIOUS_SYNC)
+        inputEnded = false
+        outputEnded = false
     }
 
     override fun next(): PcmChunk? {
-        soft?.let { return it.next() }
         val decoder = codec ?: return null
-        return systemOrFfamp({ decoded(decoder) }, ::rescued) { it.next() }
+        return decoded(decoder)
     }
 
     private fun decoded(decoder: MediaCodec): PcmChunk? {
@@ -129,7 +103,6 @@ internal class PcmDecoder(private val context: Context, private val uri: String)
                     decoder.releaseOutputBuffer(index, false)
                     if (has && chunk.frames > 0) {
                         chunk.ptsUs = info.presentationTimeUs
-                        resumeUs = chunk.ptsUs + chunk.frames * 1_000_000L / chunk.rate
                         return chunk
                     }
                 }
@@ -189,8 +162,6 @@ internal class PcmDecoder(private val context: Context, private val uri: String)
     }
 
     override fun close() {
-        soft?.close()
-        soft = null
         runCatching { codec?.stop() }
         runCatching { codec?.release() }
         codec = null

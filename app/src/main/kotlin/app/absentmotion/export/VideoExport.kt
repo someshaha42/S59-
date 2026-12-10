@@ -44,7 +44,6 @@ interface FloatMix {
 object ExportDebug {
     @Volatile var forceBuffers = false
     @Volatile var fakeFreeBytes = -1L
-    @Volatile var refuseHardware = false
     @Volatile var failPlayers = 0
 }
 
@@ -113,7 +112,7 @@ private fun openVideoEncoder(
     s: ExportSettings, width: Int, height: Int, hot: Boolean, note: (UiText) -> Unit, bitrate: Int? = null, pad540p: Boolean,
 ): OpenedEncoder {
     val mime = s.codec.mime
-    val all = MediaCodecList(MediaCodecList.REGULAR_CODECS).codecInfos.filter { it.isEncoder && !it.alias && mime in it.supportedTypes }
+    val all = MediaCodecList(MediaCodecList.REGULAR_CODECS).codecInfos.filter { it.isEncoder && !it.alias && it.hardware && mime in it.supportedTypes }
     val requested = width to height
     val infos = encoderOrder(all.mapNotNull { info -> info.encodeSize(mime, width, height, pad540p)?.let { info to it } }
         .ifEmpty { all.map { it to requested } }, { it.first.name in EncoderTrouble.bad }, { it.first.hardware }, { it.second == requested })
@@ -121,7 +120,6 @@ private fun openVideoEncoder(
     var last: Throwable? = null
     for ((info, size) in infos) {
         val (w, h) = size
-        if (ExportDebug.refuseHardware && info.hardware) continue
         val caps = info.getCapabilitiesForType(mime)
         val rated = runCatching { caps.videoCapabilities!!.getSupportedFrameRatesFor(w, h).upper }.getOrDefault(0.0)
         val key = "${info.name} ${w}x$h ${s.fps}"
@@ -139,7 +137,6 @@ private fun openVideoEncoder(
                 codec.configure(encoderFormat(info, s, w, h, profile, bestEffort, hot, rate, picked), null, null, MediaCodec.CONFIGURE_FLAG_ENCODE)
                 Log.i("AMExport", "encoding with ${info.name}${if (profile) " (High)" else ""}${if (bestEffort) " at best effort" else ""} at $rate bps, mode ${picked ?: "default"}; rated for ${rated.toInt()} fps at ${w}x$h")
                 if (highFailed && !profile) HighRefused += key
-                if (!info.hardware && infos.any { it.first.hardware }) note(txt(R.string.export_note_software))
                 EncoderTrouble.last = info.name
                 return OpenedEncoder(codec, w, h)
             } catch (e: Exception) {
@@ -320,7 +317,7 @@ private suspend fun encode(
     progress(1f)
 }
 
-internal fun fixedBt601(info: MediaCodecInfo): Boolean = Build.VERSION.SDK_INT <= 30 && !info.hardware
+internal fun fixedBt601(info: MediaCodecInfo): Boolean = false
 
 internal fun drain(codec: MediaCodec, mux: Mux, stop: AtomicBoolean, ptsShift: Long,
                   audioDelay: EncoderDelay? = null, totalUs: Long = Long.MAX_VALUE, trace: Boolean = false, rate: Int = ExportAudio.SAMPLE_RATE,

@@ -42,7 +42,7 @@ import java.util.zip.ZipOutputStream
 
 class ExportResult(val uris: List<Uri>, val mime: String, val where: String, val verification: Verification? = null)
 
-class Exporter(context: Context, private val engine: EngineThread, private val store: ExportStore, private val access: MediaAccess = MediaAccess.forApp(context), private val bundles: ExportStore? = null, private val stage: ExportStore? = null, private val videos: ExportStore? = null, private val sounds: ExportStore? = null) {
+class Exporter(context: Context, private val engine: EngineThread, private val store: ExportStore, private val access: MediaAccess = MediaAccess.forApp(context), private val stage: ExportStore? = null) {
     private val context = context.applicationContext
 
     suspend fun export(kind: ExportKind, scene: Scene, s: ExportSettings, frame: Int, name: String, note: (UiText) -> Unit = {}, includeAddedEffects: Boolean = true, progress: (Float) -> Unit): ExportResult {
@@ -120,10 +120,7 @@ class Exporter(context: Context, private val engine: EngineThread, private val s
     }
 
     private fun targetFor(kind: ExportKind): ExportStore = when (kind) {
-        ExportKind.Package -> bundles ?: store
-        ExportKind.Video, ExportKind.Gif -> stage ?: videos ?: store
-        ExportKind.Audio -> sounds ?: store
-        ExportKind.Frame, ExportKind.FrameAs -> stage ?: store
+        ExportKind.Video, ExportKind.Gif, ExportKind.Frame, ExportKind.FrameAs -> stage ?: store
         else -> store
     }
 

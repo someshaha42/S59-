@@ -29,12 +29,12 @@ internal class AddLibrary {
 }
 
 @Composable
-internal fun rememberAddLibrary(demoMode: Boolean): AddLibrary {
+internal fun rememberAddLibrary(): AddLibrary {
     val context = LocalContext.current.applicationContext
     val library = remember { AddLibrary() }
-    LaunchedEffect(library.mediaRevision, demoMode) {
+    LaunchedEffect(library.mediaRevision) {
         if (library.mediaRevision > 0) delay(400)
-        library.media = deviceMedia(context, demoMode)
+        library.media = deviceMedia(context)
         coroutineScope {
             library.media.take(10).chunked(4).forEach { batch ->
                 coroutineScope { batch.forEach { file -> launch { mediaThumbnail(context, file.uri, file.video) } } }

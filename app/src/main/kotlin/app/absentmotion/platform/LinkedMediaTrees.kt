@@ -196,10 +196,9 @@ internal object LinkedMediaTrees {
             raw == tree.toString() || (candidate.authority == auth && runCatching { DocumentsContract.getTreeDocumentId(candidate) }.getOrNull() == treeId)
         }
         save(context, remaining)
-        val folders = context.getSharedPreferences("settings", Context.MODE_PRIVATE).run { listOf("bundlesFolder", "videoFolder", "soundFolder").map { getString(it, null) } }
         kotlin.concurrent.thread {
             val projects = app.absentmotion.library.ProjectStore(context)
-            gone.filter { it !in folders && !projects.mentions("$it/document/") }.forEach { runCatching { context.contentResolver.releasePersistableUriPermission(it.toUri(), Intent.FLAG_GRANT_READ_URI_PERMISSION) } }
+            gone.filter { !projects.mentions("$it/document/") }.forEach { runCatching { context.contentResolver.releasePersistableUriPermission(it.toUri(), Intent.FLAG_GRANT_READ_URI_PERMISSION) } }
         }
         treeNames.remove(tree.toString())
         MediaLibrarySource.revision.value++

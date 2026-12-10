@@ -96,7 +96,6 @@ data class ProbeResult(val codec: Codec, val width: Int, val height: Int, val fr
 
 sealed interface Support {
     data object Supported : Support
-    data class SlowSoftwareOnly(val reason: UiText) : Support
     data class Unsupported(val reason: UiText, val suggestion: ExportSettings?, val sound: Boolean = false, val risky: Boolean = false) : Support
 }
 
@@ -197,16 +196,14 @@ data class DeviceReport(
             ((width.toLong() * side / short).toInt() + 1) and 1.inv(),
             ((height.toLong() * side / short).toInt() + 1) and 1.inv(),
         )
-        fun fit(codec: Codec, side: Int, hardware: Boolean): Boolean {
+        fun fit(codec: Codec, side: Int): Boolean {
             val (w, h) = if (side == s.shortSide) width to height else size(side)
-            return encodersFor(codec.mime).any { (it.hardware || !hardware) && it.fitsExport(w, h) }
+            return encodersFor(codec.mime).any { it.hardware && it.fitsExport(w, h) }
         }
         val order = codecs.filter { it != s.codec }.map { it to s.shortSide } +
             sides.flatMap { side -> (listOf(s.codec) + codecs).distinct().map { it to side } }
-        for (hardware in listOf(true, false)) {
-            order.firstOrNull { (codec, side) -> fit(codec, side, hardware) && formatProblem(s.copy(codec = codec).fixedFormat(sdk), false, sdk) == null }
-                ?.let { (codec, side) -> return s.copy(codec = codec, shortSide = side).fixedFormat(sdk) }
-        }
+        order.firstOrNull { (codec, side) -> fit(codec, side) && formatProblem(s.copy(codec = codec).fixedFormat(sdk), false, sdk) == null }
+            ?.let { (codec, side) -> return s.copy(codec = codec, shortSide = side).fixedFormat(sdk) }
         return null
     }
 
@@ -386,12 +383,12 @@ internal val ProbeSizes = VideoResolutions.map { it.shortSide }.flatMap { side -
 
 internal fun analyseEncoders(): List<EncoderCaps> = MediaCodecList(MediaCodecList.REGULAR_CODECS).codecInfos
     .filter { it.isEncoder && !it.alias }
-    .flatMap { info -> info.supportedTypes.mapNotNull { mime -> runCatching { encoderCaps(info, mime) }.getOrNull() } } +
-    listOfNotNull(EncoderCaps("ffamp-pcm", AudioCodec.Pcm.mime, false, maxChannels = 2).takeIf { app.absentmotion.platform.PlatformFeatures.ffamp })
+    .flatMap { info -> info.supportedTypes.mapNotNull { mime -> runCatching { encoderCaps(info, mime) }.getOrNull() } }
 
 private fun encoderCaps(info: MediaCodecInfo, mime: String): EncoderCaps? {
     val caps = info.getCapabilitiesForType(mime)
     caps.videoCapabilities?.let { v ->
+        if (!info.hardware) return null
         val probes = if (mime == Codec.H264.mime) ProbeSizes.map { (w, h) -> alignedAvc540p(w, h, v.widthAlignment, v.heightAlignment) }.distinct() else ProbeSizes
         val sizes = probes.filter { (w, h) -> v.isSizeSupported(w, h) }.map { (w, h) -> SizePoint(w, h, v.getSupportedFrameRatesFor(w, h).upper) }
         return EncoderCaps(

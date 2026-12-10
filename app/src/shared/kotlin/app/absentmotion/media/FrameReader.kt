@@ -13,26 +13,13 @@ import android.media.MediaCodecInfo
 import android.media.MediaExtractor
 import android.media.MediaFormat
 import android.net.Uri
-import android.util.Log
 import kotlinx.coroutines.ensureActive
 import java.io.Closeable
 import java.util.concurrent.TimeUnit
 import kotlin.coroutines.coroutineContext
 import app.absentmotion.library.openableUri
 
-internal interface DesktopFrameInput : Closeable {
-    val timestamps: LongArray
-    val colorStandard: Int
-    val fullRange: Boolean
-    suspend fun read(wanted: List<Long>, consume: suspend (Long, Yuv) -> Unit): Int
-}
-
-internal class StopReading(val now: () -> Boolean) : kotlin.coroutines.AbstractCoroutineContextElement(StopReading) {
-    companion object Key : kotlin.coroutines.CoroutineContext.Key<StopReading>
-}
-
 internal class FrameReader(private val context: Context, private val uri: String) : Closeable {
-    private var desktop = app.absentmotion.platform.desktopFrameReader(context, uri)
     private lateinit var extractor: Demuxer
     private var codec: MediaCodec? = null
     private val info by lazy { MediaCodec.BufferInfo() }
@@ -43,25 +30,20 @@ internal class FrameReader(private val context: Context, private val uri: String
     val timestamps: LongArray
     private var systemStandard = 0
     private var systemFull = false
-    val colorStandard: Int get() = desktop?.colorStandard ?: systemStandard
-    val fullRange: Boolean get() = desktop?.fullRange ?: systemFull
+    val colorStandard: Int get() = systemStandard
+    val fullRange: Boolean get() = systemFull
 
     init {
-        val ready = desktop
-        if (ready != null) {
-            timestamps = ready.timestamps
-        } else try {
+        try {
             extractor = openDemuxer(context, Uri.parse(openableUri(uri)), "video/")
             val track = (0 until extractor.trackCount).first { extractor.getTrackFormat(it).getString(MediaFormat.KEY_MIME)?.startsWith("video/") == true }
             val format = extractor.getTrackFormat(track)
             extractor.selectTrack(track)
             timestamps = VideoSources.timestamps(context, uri)
             readColor(format)
-            codec = systemOrFfamp({
-                format.setInteger(MediaFormat.KEY_COLOR_FORMAT, MediaCodecInfo.CodecCapabilities.COLOR_FormatYUV420Flexible)
-                format.requestSdr()
-                openDecoder(format, null)
-            }, ::rescued) { null }
+            format.setInteger(MediaFormat.KEY_COLOR_FORMAT, MediaCodecInfo.CodecCapabilities.COLOR_FormatYUV420Flexible)
+            format.requestSdr()
+            codec = openDecoder(format, null)
         } catch (e: Exception) {
             close()
             throw e
@@ -73,22 +55,10 @@ internal class FrameReader(private val context: Context, private val uri: String
         if (format.containsKey(MediaFormat.KEY_COLOR_RANGE)) systemFull = format.getInteger(MediaFormat.KEY_COLOR_RANGE) == MediaFormat.COLOR_RANGE_FULL
     }
 
-    private fun rescued(failed: Exception): DesktopFrameInput? {
-        val readers = MediaBackend.rescue ?: return null
-        val found = runCatching { readers.softFrames(context, uri, rescue = true) }.getOrNull() ?: return null
-        Log.w("AMVideo", "the system decoder failed on $uri, FFamp decodes it: $failed")
-        runCatching { codec?.release() }
-        codec = null
-        desktop = found
-        return found
-    }
-
     suspend fun read(wanted: List<Long>, consume: suspend (Long, Yuv) -> Unit): Int {
-        desktop?.let { return it.read(wanted, consume) }
         if (wanted.isEmpty()) return 0
         val decoder = checkNotNull(codec) { "The video reader is closed" }
-        var done = 0
-        return systemOrFfamp({ decoded(decoder, wanted) { at, yuv -> consume(at, yuv); done++ } }, ::rescued) { done + it.read(wanted.drop(done), consume) }
+        return decoded(decoder, wanted, consume)
     }
 
     private suspend fun decoded(decoder: MediaCodec, wanted: List<Long>, consume: suspend (Long, Yuv) -> Unit): Int {
@@ -148,7 +118,6 @@ internal class FrameReader(private val context: Context, private val uri: String
     }
 
     override fun close() {
-        desktop?.close()
         runCatching { codec?.stop() }
         runCatching { codec?.release() }
         codec = null
