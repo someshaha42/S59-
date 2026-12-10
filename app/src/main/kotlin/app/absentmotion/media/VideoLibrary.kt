@@ -1,9 +1,6 @@
 package app.absentmotion.media
 
 import android.content.Context
-import android.graphics.Bitmap
-import app.absentmotion.ai.AiSmooth
-import app.absentmotion.ai.argb
 import android.net.Uri
 import android.util.Log
 import app.absentmotion.R
@@ -11,9 +8,6 @@ import app.absentmotion.engine.EngineThread
 import app.absentmotion.export.ExportError
 import app.absentmotion.export.exportCheck
 import app.absentmotion.i18n.txt
-import app.absentmotion.export.FrameInterpolation
-import app.absentmotion.export.MotionBlur
-import app.absentmotion.export.SmoothLevel
 import app.absentmotion.export.Smoothing
 import app.absentmotion.model.FramePair
 import app.absentmotion.model.Layer
@@ -215,10 +209,6 @@ class VideoLibrary(context: Context, private val engine: EngineThread) {
         private var publishedMosh: Pair<List<Long>, List<Float>>? = null
         private val held = mutableSetOf<Long>()
         private var trailing = false
-        private var aiSmooth: AiSmooth? = null
-        private var aiReader: Pair<String, FrameReader>? = null
-        private val aiFrames = HashMap<Long, Pair<IntArray, Pair<Int, Int>>>()
-        private var aiFailed = false
         private val worker = scope.launch {
             try {
                 for ((request, layer) in queue) {
@@ -279,7 +269,12 @@ class VideoLibrary(context: Context, private val engine: EngineThread) {
             for (pts in missing.sorted()) {
                 if (obsolete(request, exact)) return
                 val image = source.frame(pts, true) { obsolete(request, exact) } ?: continue
-                if (image.hardwareBuffer!!.use { engine.videoTrailFrame(uri, it, id, pts, exact, source.colorStandard, source.colorRange, image.cropRect) { !obsolete(request, exact) } }) added = true
+                val accepted = image.bitmap?.let { bmp ->
+                    engine.videoTrailFrame(uri, bmp, id, pts, exact, image.cropRect) { !obsolete(request, exact) }
+                } ?: image.hardwareBuffer?.use {
+                    engine.videoTrailFrame(uri, it, id, pts, exact, source.colorStandard, source.colorRange, image.cropRect) { !obsolete(request, exact) }
+                } ?: false
+                if (accepted) added = true
             }
             if (added && !exact && !obsolete(request, exact)) engine.videoFrameReady()
         }
@@ -324,21 +319,26 @@ class VideoLibrary(context: Context, private val engine: EngineThread) {
                 return null
             }
             if (obsolete()) return null
-            return image.hardwareBuffer!!.use { buffer ->
-                val accepted = engine.setVideoPicture(uri, buffer, id, exact, source.colorStandard, source.colorRange, image.cropRect) { !obsolete() }
-                if (exact) exportCheck(accepted) { txt(R.string.media_error_import_frame, source.timestamps.frameNumber(pts), uri) }
-                if (accepted) {
-                    publishedPts = pts
-                    publishedMix = null
-                    publishedMosh = null
-                    held.clear()
-                    retryAt = 0L
-                    failures = 0
-                    ready()
-                    if (!exact && request.playing && source.seeks == seeks) leadMs = (leadMs * 0.8 + (System.nanoTime() - request.born) / 1e6 * 0.2).coerceIn(0.0, MAX_LEAD_MS)
-                }
-                source.takeIf { accepted }
+            val bmp = image.bitmap
+            val accepted = if (bmp != null) {
+                engine.setVideoPicture(uri, bmp, id, exact, image.cropRect) { !obsolete() }
+            } else {
+                image.hardwareBuffer?.use { buffer ->
+                    engine.setVideoPicture(uri, buffer, id, exact, source.colorStandard, source.colorRange, image.cropRect) { !obsolete() }
+                } ?: false
             }
+            if (exact) exportCheck(accepted) { txt(R.string.media_error_import_frame, source.timestamps.frameNumber(pts), uri) }
+            if (accepted) {
+                publishedPts = pts
+                publishedMix = null
+                publishedMosh = null
+                held.clear()
+                retryAt = 0L
+                failures = 0
+                ready()
+                if (!exact && request.playing && source.seeks == seeks) leadMs = (leadMs * 0.8 + (System.nanoTime() - request.born) / 1e6 * 0.2).coerceIn(0.0, MAX_LEAD_MS)
+            }
+            return source.takeIf { accepted }
         }
 
         private suspend fun mixed(source: VideoDecoder, request: Request, sample: VideoSample): Boolean {
@@ -364,20 +364,18 @@ class VideoLibrary(context: Context, private val engine: EngineThread) {
                 if (pts in held) continue
                 val image = source.frame(pts, true) { false } ?: throw ExportError(txt(R.string.media_error_interp_source, stamps.frameNumber(pts)))
                 exportCheck(kotlin.math.abs(image.timestamp / 1000 - pts) <= 1000) { txt(R.string.media_error_interp_wrong_frame, stamps.frameNumber(pts)) }
-                exportCheck(image.hardwareBuffer!!.use { engine.setVideoFrame(uri, it, id, pts, source.colorStandard, source.colorRange, image.cropRect) }) { txt(R.string.media_error_interp_import, stamps.frameNumber(pts)) }
+                val frameAccepted = image.bitmap?.let { bmp ->
+                    engine.setVideoFrame(uri, bmp, id, pts, image.cropRect)
+                } ?: image.hardwareBuffer?.use {
+                    engine.setVideoFrame(uri, it, id, pts, source.colorStandard, source.colorRange, image.cropRect)
+                } ?: false
+                exportCheck(frameAccepted) { txt(R.string.media_error_interp_import, stamps.frameNumber(pts)) }
                 held += pts
             }
-            val ai = smoothing.method == FrameInterpolation.Ai && frame.pair.a != frame.pair.b && frame.pair.t > 0f && !aiFailed
-            val made = if (ai) aiFrameOrNull(uri, frame.pair.a, frame.pair.b, frame.pair.t, smoothing.level, stamps) else null
-            val method = if (smoothing.method == FrameInterpolation.Ai && made == null) FrameInterpolation.Flow else smoothing.method
-            try {
-                if (!engine.interpolateVideo(uri, id, longArrayOf(frame.before, frame.pair.a, frame.pair.b, frame.after), frame.pair.t,
-                        method.ordinal, frame.soft, frame.blur, smoothing.flowParams(DebugFrameInterpolation.params()), made)) {
-                    held.clear()
-                    throw ExportError(txt(R.string.media_error_interp_render, txt(request.smoothing.label)))
-                }
-            } finally {
-                made?.recycle()
+            if (!engine.interpolateVideo(uri, id, longArrayOf(frame.before, frame.pair.a, frame.pair.b, frame.after), frame.pair.t,
+                    smoothing.method.ordinal, frame.soft, frame.blur, smoothing.flowParams(DebugFrameInterpolation.params()), null)) {
+                held.clear()
+                throw ExportError(txt(R.string.media_error_interp_render, txt(request.smoothing.label)))
             }
             held.retainAll(wanted)
             publishedMix = key
@@ -400,9 +398,11 @@ class VideoLibrary(context: Context, private val engine: EngineThread) {
                     check(!exact) { "Cannot decode datamosh frame ${pts[step]}" }
                     return true
                 }
-                val done = image.hardwareBuffer!!.use { buffer ->
+                val done = image.bitmap?.let { bmp ->
+                    engine.moshFrame(uri, bmp, id, step, step == pts.size - 1, exact, image.cropRect) { !abandoned() }
+                } ?: image.hardwareBuffer?.use { buffer ->
                     engine.moshFrame(uri, buffer, id, step, step == pts.size - 1, exact, source.colorStandard, source.colorRange, image.cropRect) { !abandoned() }
-                }
+                } ?: false
                 if (!done) {
                     check(!exact) { "Cannot datamosh video frame ${pts[step]} for $uri" }
                     return true
@@ -416,53 +416,12 @@ class VideoLibrary(context: Context, private val engine: EngineThread) {
             return true
         }
 
-        private suspend fun aiFrameOrNull(file: String, a: Long, b: Long, t: Float, level: SmoothLevel, stamps: LongArray): Bitmap? = try {
-            aiFrame(file, a, b, t, level, stamps)
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: Exception) {
-            aiGaveUp(e)
-        } catch (e: OutOfMemoryError) {
-            aiGaveUp(e)
-        }
-
-        private fun aiGaveUp(e: Throwable): Bitmap? {
-            Log.w("AMInterp", "AI interpolation failed, using optical flow for the rest of this clip", e)
-            aiFailed = true
-            aiSmooth?.close()
-            aiSmooth = null
-            aiReader?.second?.close()
-            aiReader = null
-            aiFrames.clear()
-            return null
-        }
-
-        private suspend fun aiFrame(file: String, a: Long, b: Long, t: Float, level: SmoothLevel, stamps: LongArray): Bitmap {
-            val smooth = aiSmooth?.takeIf { it.level == level } ?: AiSmooth.open(context, level).also { aiSmooth?.close(); aiSmooth = it }
-            val reader = aiReader?.takeIf { it.first == file }?.second ?: FrameReader(context, file).also {
-                aiReader?.second?.close()
-                aiReader = file to it
-                aiFrames.clear()
-            }
-            aiFrames.keys.retainAll(setOf(a, b))
-            val missing = listOf(a, b).filter { it !in aiFrames }.distinct().sorted()
-            if (missing.isNotEmpty()) reader.read(missing) { pts, yuv -> aiFrames[pts] = yuv.argb(yuv.width, yuv.height, reader.colorStandard, reader.fullRange) to (yuv.width to yuv.height) }
-            val (first, size) = aiFrames[a] ?: throw ExportError(txt(R.string.media_error_interp_source, stamps.frameNumber(a)))
-            val second = aiFrames[b]?.first ?: throw ExportError(txt(R.string.media_error_interp_source, stamps.frameNumber(b)))
-            val out = smooth.between(first, second, size.first, size.second, t)
-            return Bitmap.createBitmap(out, size.first, size.second, Bitmap.Config.ARGB_8888)
-        }
-
         suspend fun close() {
             stopped = true
             installed.remove(id)
             queue.close()
             worker.cancel(); worker.join()
             engine.setPicture(uri, null, id)
-            aiSmooth?.close()
-            aiSmooth = null
-            aiReader?.second?.close()
-            aiReader = null
         }
     }
 }

@@ -4,7 +4,7 @@ import app.absentmotion.editor.keepCopy
 import android.Manifest
 import android.content.Context
 import android.net.Uri
-import app.absentmotion.ai.withVideoMatte
+import app.absentmotion.media.withVideoMatte
 import app.absentmotion.audio.audioDeclaration
 import app.absentmotion.editor.EditorPanel
 import app.absentmotion.editor.addAudio
@@ -350,7 +350,7 @@ internal fun MediaTab(state: EditorState, modifier: Modifier, library: AddLibrar
                 val order = picks.indexOfFirst { it.uri == file.uri } + 1
                 Box((if (tall) Modifier.fillMaxWidth() else Modifier.fillMaxHeight()).aspectRatio(1f).pressScale(press, TilePress).background(Color.Black)
                     .semantics { contentDescription = file.name; if (order > 0) selected = true }
-                    .combinedClickable(press, LocalIndication.current, enabled = !state.addingMedia, hapticFeedbackEnabled = state.settings.vibration,
+                    .combinedClickable(press, LocalIndication.current, enabled = !state.addingMedia, hapticFeedbackEnabled = false,
                         onLongClick = { if (picks.none { it.uri == file.uri }) picks += file }) {
                         when {
                             picks.isEmpty() -> state.addDeviceMedia(context, scope, listOf(file))

@@ -8,8 +8,8 @@ import android.media.MediaFormat
 import android.media.MediaMetadataRetriever
 import android.net.Uri
 import android.os.ParcelFileDescriptor
-import app.absentmotion.ai.argb
-import app.absentmotion.ai.turned
+import app.absentmotion.media.argb
+import app.absentmotion.media.turned
 import app.absentmotion.audio.PcmChunk
 import app.absentmotion.audio.PcmSource
 import app.absentmotion.audio.downmixGains

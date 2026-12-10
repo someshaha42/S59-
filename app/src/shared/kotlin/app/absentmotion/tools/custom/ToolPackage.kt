@@ -29,7 +29,7 @@ class ToolProblem(val text: UiText) : Exception(text.id.toString() + " " + text.
 internal fun problem(id: Int, vararg args: Any): Nothing = throw ToolProblem(txt(id, *args))
 
 enum class Perm(val id: String, val sensitive: Boolean) {
-    Media("media", false), Storage("storage", false), Project("project", true), Theme("theme", false), Haptics("haptics", false),
+    Media("media", false), Storage("storage", false), Project("project", true), Theme("theme", false),
     Network("network", true), Download("download", true), Clipboard("clipboard", false), Save("save", false)
 }
 

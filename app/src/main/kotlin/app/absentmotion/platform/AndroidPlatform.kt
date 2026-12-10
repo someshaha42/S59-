@@ -262,8 +262,6 @@ val platformSdk: Int get() = android.os.Build.VERSION.SDK_INT
 
 object PlatformFeatures {
     const val desktop = false
-    const val ai = true
-    const val aiFaces = true
     const val dragPastEdge = false
     const val camera = true
     const val tools = true
@@ -319,26 +317,6 @@ fun revealLibraryFolder(path: String) {}
 
 fun revealFolderLabel(): String = ""
 
-internal const val CAPTION_MODEL_NAME = "ggml-small-q8_0.bin"
-internal const val CAPTION_MODEL_BYTES = 264_464_607L
-internal fun loadCaptionLibrary() {
-    android.util.Log.i("AMCaptions", "caption native library disabled (no NDK)")
-}
-internal fun loadCaptionLibrary(level: Int, load: (String) -> Unit): String {
-    for (name in listOf("whisper_jni_i8", "whisper_jni_fast").takeLast(level.coerceIn(0, 2))) try { load(name); return name } catch (_: UnsatisfiedLinkError) {}
-    load("whisper_jni")
-    return "whisper_jni"
-}
-internal fun captionCpuLevel(cpuinfo: String): Int {
-    val cores = cpuinfo.lineSequence().filter { it.startsWith("Features") }.map { it.substringAfter(':').trim().split(Regex("\\s+")).toSet() }.toList()
-    if (cores.isEmpty() || !cores.all { it.containsAll(listOf("asimddp", "asimdhp", "fphp", "atomics", "asimdrdm", "crc32")) }) return 0
-    return if (cores.all { "i8mm" in it }) 2 else 1
-}
-internal fun captionTextHeight(fonts: app.absentmotion.fonts.FontLibrary, text: String, font: String, size: Float, wrap: Int): Float {
-    val paint = android.text.TextPaint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply { textSize = size * 3f; typeface = fonts.typeface(font) }
-    return android.text.StaticLayout.Builder.obtain(text, 0, text.length, paint, wrap).setAlignment(android.text.Layout.Alignment.ALIGN_CENTER)
-        .setIncludePad(true).setBreakStrategy(android.graphics.text.LineBreaker.BREAK_STRATEGY_SIMPLE).build().height.toFloat()
-}
 internal fun fontPreviewStyle() = androidx.compose.ui.text.PlatformTextStyle(includeFontPadding = false)
 
 internal fun readPreviewPixel(surface: Any?, x: Float, y: Float, complete: (Int?) -> Unit) {
@@ -348,9 +326,6 @@ internal fun readPreviewPixel(surface: Any?, x: Float, y: Float, complete: (Int?
     val py = (y * bmp.height).toInt().coerceIn(0, bmp.height - 1)
     complete(runCatching { bmp.getPixel(px, py) }.getOrNull())
 }
-
-internal fun captionDownloadDescription(context: Context, name: String, bytes: Long) =
-    context.getString(R.string.platform_caption_download, name, app.absentmotion.export.formatBytes(bytes))
 
 class Speech(context: Context) {
     private val context = context.applicationContext
@@ -393,7 +368,7 @@ class Speech(context: Context) {
 
     suspend fun toFile(text: String, voice: app.absentmotion.ui.editor.SpeechVoice, rate: Float, pitch: Float): Uri {
         exportCheck(kotlinx.coroutines.withTimeoutOrNull(START_MS) { ready.await() } == true) { txt(R.string.platform_error_tts_unavailable) }
-        val file = app.absentmotion.ai.aiFile(context, "wav")
+        val file = app.absentmotion.media.tempMediaFile(context, "wav")
         val id = java.util.UUID.randomUUID().toString()
         val done = kotlinx.coroutines.CompletableDeferred<Boolean>().also { pending[id] = it }
         try {
@@ -524,20 +499,6 @@ internal fun readSoundCover(context: Context, source: SoundCoverSource, size: In
 fun revealDeskFile(uri: android.net.Uri) {}
 
 internal fun loadNoiseLibrary() { runCatching { System.loadLibrary("amengine") } }
-
-internal suspend fun desktopReverse(context: android.content.Context, layer: app.absentmotion.model.Layer, media: app.absentmotion.model.MediaDeclaration, progress: app.absentmotion.ai.AiProgress): app.absentmotion.ai.ReversedClip = error("Desktop only")
-
-internal suspend fun desktopVideoMatte(context: android.content.Context, layer: app.absentmotion.model.Layer, media: app.absentmotion.model.MediaDeclaration, side: Int, keep: List<app.absentmotion.ai.Tap>, progress: app.absentmotion.ai.AiProgress): app.absentmotion.ai.VideoMatte = error("Desktop only")
-
-internal fun loadAiLibrary() { System.loadLibrary("absent_ai") }
-
-internal suspend fun desktopRewriteVideo(context: android.content.Context, job: app.absentmotion.ai.VideoJob, progress: app.absentmotion.ai.AiProgress, work: app.absentmotion.ai.FrameWork): app.absentmotion.ai.AiMedia = error("Desktop only")
-
-internal fun desktopFaces(argb: IntArray, width: Int, height: Int, turn: Int): List<app.absentmotion.ai.FaceBox> = error("Desktop only")
-
-internal fun systemSubjects(argb: IntArray, width: Int, height: Int, orientation: Int): ByteArray? = null
-
-internal fun desktopCutout(handle: Long, bitmap: android.graphics.Bitmap, size: Int): Int = error("Desktop only")
 
 internal suspend fun desktopGifVideo(context: Context, uri: Uri): app.absentmotion.media.GifVideo? = null
 

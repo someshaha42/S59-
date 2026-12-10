@@ -86,7 +86,6 @@ import app.absentmotion.i18n.txt
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import app.absentmotion.ai.CaptionModel
 import androidx.compose.runtime.LaunchedEffect
 import app.absentmotion.library.AppSettings
 import app.absentmotion.ui.theme.Accents
@@ -156,13 +155,11 @@ internal fun QuickItem(id: String, settings: AppSettings, onAdvanced: () -> Unit
         "accent" -> QuickCard { AccentRow(settings) }
         "font" -> QuickCard { FontRow(settings) }
         "duration" -> QuickCard { DurationRow(settings) }
-        "vibration" -> QuickCard { SwitchRow(stringResource(R.string.settings_vibration), settings.vibration, enabled = true) { settings.vibration = it } }
-        "transition" -> QuickCard { SwitchRow(stringResource(R.string.settings_transition_in_preview), settings.transitionInPreview, enabled = true) { settings.transitionInPreview = it } }
     }
 }
 
 internal val QuickDefault = listOf("advanced", "theme")
-internal val QuickAll = QuickDefault + listOf("accent", "font", "duration", "vibration", "transition")
+internal val QuickAll = QuickDefault + listOf("accent", "font", "duration")
 
 internal fun quickSettings(saved: List<String>?): List<String> = saved?.map(String::trim)?.filter { it in QuickAll }?.distinct() ?: QuickDefault
 
@@ -172,9 +169,7 @@ internal fun quickLabel(id: String): String = when (id) {
     "theme" -> stringResource(R.string.theme_select)
     "accent" -> stringResource(R.string.settings_theme_color)
     "font" -> stringResource(R.string.settings_app_font)
-    "duration" -> stringResource(R.string.new_layer_length)
-    "vibration" -> stringResource(R.string.settings_vibration)
-    else -> stringResource(R.string.settings_transition_in_preview)
+    else -> stringResource(R.string.new_layer_length)
 }
 
 @Composable
@@ -204,9 +199,7 @@ internal fun CustomizationRows(settings: AppSettings) {
 @Composable
 internal fun EditorRows(settings: AppSettings) {
     DurationRow(settings)
-    if (!DESK) SwitchRow(stringResource(R.string.settings_vibration), settings.vibration, enabled = true) { settings.vibration = it }
     if (!DESK) SwitchRow(stringResource(R.string.settings_scrub_snap), settings.scrubSnap, enabled = true) { settings.scrubSnap = it }
-    SwitchRow(stringResource(R.string.settings_transition_in_preview), settings.transitionInPreview, enabled = true) { settings.transitionInPreview = it }
     if (DESK && app.absentmotion.platform.PlatformFeatures.dragPastEdge) SwitchRow(stringResource(R.string.settings_drag_past_edge), settings.dragPastEdge, enabled = true) { settings.dragPastEdge = it }
     Divider(10.dp)
     ChoicesBlock(R.string.settings_emoji) {
@@ -238,8 +231,6 @@ internal fun ProjectsSettings(settings: AppSettings, onDemoMode: (Boolean) -> Un
     SwitchRow(stringResource(R.string.settings_keep_media_copies), settings.keepMediaCopies, enabled = true) { settings.keepMediaCopies = it }
     ExportFolderRows(settings)
     DemoModeRow(settings, onDemoMode)
-    AiRows()
-    AiGpuRow()
 }
 
 @Composable
@@ -252,13 +243,6 @@ internal fun ProjectRows(settings: AppSettings) {
 @Composable
 internal fun DemoModeRow(settings: AppSettings, onDemoMode: (Boolean) -> Unit) {
     if (settings.demoModeShown) SwitchRow(stringResource(R.string.settings_demo_mode), settings.demoMode, enabled = true) { settings.demoMode = it; onDemoMode(it) }
-}
-
-@Composable
-internal fun AiRows() {
-    CaptionModelRow()
-    CutoutRows()
-    AiModelRows()
 }
 
 @Composable
@@ -285,24 +269,6 @@ private fun ChoicesBlock(@StringRes label: Int, note: (@Composable () -> Unit)? 
         note()
     }
     Spacer(Modifier.height(10.dp))
-}
-
-@Composable
-private fun CaptionModelRow() {
-    val context = LocalContext.current
-    var bytes by remember { mutableLongStateOf(CaptionModel.storedBytes(context)) }
-    val downloaded = bytes > 0L
-    if (!downloaded) return
-    var ask by remember { mutableStateOf(false) }
-    ActionRow(stringResource(R.string.remove_caption_model), formatBytes(bytes), chevron = false) { ask = true }
-    if (ask) AlertDialog(
-        onDismissRequest = { ask = false },
-        title = { Text(stringResource(R.string.settings_delete_model_title, stringResource(R.string.caption_model)), color = Am.Navy) },
-        text = { Text(stringResource(R.string.settings_delete_model_text), color = Am.Navy) },
-        confirmButton = { DialogPill(stringResource(R.string.delete)) { ask = false; CaptionModel.remove(context); bytes = CaptionModel.storedBytes(context) } },
-        dismissButton = { DialogPill(stringResource(R.string.cancel), primary = false) { ask = false } },
-        containerColor = Am.Card,
-    )
 }
 
 @Composable
@@ -367,96 +333,6 @@ internal fun folderView(folder: String?): FolderView? {
 internal fun rememberBundleFolderPicker(settings: AppSettings): () -> Unit =
     rememberFolderChoice(settings, settings.bundlesFolder, stringResource(R.string.settings_bundles_folder)) { settings.bundlesFolder = it }
 
-
-@Composable
-private fun AiModelRows() {
-    val context = LocalContext.current
-    fun deletable() = app.absentmotion.ai.AiModel.downloaded(context).filter { it != app.absentmotion.ai.AiModel.Cutout || !app.absentmotion.ai.BestCutout.kept }
-    var models by remember { mutableStateOf(deletable()) }
-    var askFor by remember { mutableStateOf<app.absentmotion.ai.AiModel?>(null) }
-    for (model in models) {
-        ActionRow(stringResource(R.string.ai_delete_model, stringResource(model.title)), formatBytes(model.onDisk(context)), chevron = false) {
-            askFor = model
-        }
-    }
-    askFor?.let { target ->
-        AlertDialog(
-            onDismissRequest = { askFor = null },
-            title = { Text(stringResource(R.string.settings_delete_model_title, stringResource(target.title)), color = Am.Navy) },
-            text = { Text(stringResource(R.string.settings_delete_model_text), color = Am.Navy) },
-            confirmButton = {
-                DialogPill(stringResource(R.string.delete)) {
-                    askFor = null
-                    target.delete(context)
-                    models = deletable()
-                }
-            },
-            dismissButton = { DialogPill(stringResource(R.string.cancel), primary = false) { askFor = null } },
-            containerColor = Am.Card,
-        )
-    }
-}
-
-@Composable
-private fun CutoutRows() {
-    if (!app.absentmotion.ai.BestCutout.kept) return
-    val context = LocalContext.current
-    val model = app.absentmotion.ai.AiModel.Cutout
-    val choice = remember { app.absentmotion.ai.CutoutChoice.of(context) }
-    var chosen by remember { mutableStateOf(choice.saved) }
-    var bytes by remember { mutableLongStateOf(model.onDisk(context)) }
-    val qualities = app.absentmotion.ai.CutoutQuality.entries
-    Divider(10.dp)
-    ChoicesBlock(R.string.settings_cutout_quality) {
-        Column(Modifier.selectableGroup()) {
-            for (quality in qualities) OptionRow(stringResource(quality.title), quality == chosen) { choice.choose(quality); chosen = quality }
-        }
-    }
-    Divider(10.dp)
-    var ask by remember { mutableStateOf(false) }
-    if (bytes > 0L) ActionRow(stringResource(R.string.ai_delete_model, stringResource(model.title)), formatBytes(bytes), chevron = false) {
-        ask = true
-    }
-    if (ask) AlertDialog(
-        onDismissRequest = { ask = false },
-        title = { Text(stringResource(R.string.settings_delete_model_title, stringResource(model.title)), color = Am.Navy) },
-        text = { Text(stringResource(R.string.settings_delete_model_text), color = Am.Navy) },
-        confirmButton = {
-            DialogPill(stringResource(R.string.delete)) {
-                ask = false
-                model.delete(context)
-                bytes = model.onDisk(context)
-                choice.choose(app.absentmotion.ai.CutoutQuality.Standard)
-                chosen = app.absentmotion.ai.CutoutQuality.Standard
-            }
-        },
-        dismissButton = { DialogPill(stringResource(R.string.cancel), primary = false) { ask = false } },
-        containerColor = Am.Card,
-    )
-}
-
-@Composable
-internal fun AiGpuRow() {
-    val context = LocalContext.current
-    var state by remember { mutableStateOf<Boolean?>(null) }
-    var loaded by remember { mutableStateOf(false) }
-    LaunchedEffect(Unit) {
-        state = withContext(Dispatchers.Default) {
-            if (app.absentmotion.ai.AiNative.gpu?.software == false) app.absentmotion.ai.AiDevice.gpuOn(context) else null
-        }
-        loaded = true
-    }
-    val on = state
-    if (on == null) {
-        if (!loaded) Spacer(Modifier.height(44.dp))
-        return
-    }
-    fun choose(value: Boolean) {
-        app.absentmotion.ai.AiDevice.setGpu(context, value)
-        state = value
-    }
-    SwitchRow(stringResource(R.string.settings_ai_gpu), on, enabled = true) { choose(it) }
-}
 
 @Composable
 internal fun Divider(inset: androidx.compose.ui.unit.Dp) {

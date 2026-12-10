@@ -89,20 +89,18 @@ internal fun WideEditorBody(state: EditorState, onExit: () -> Unit, addLibrary: 
                 MasterMeter(state, reserve)
                 Box(Modifier.fillMaxSize().padding(end = reserve)) {
                     Presence(state.previewPanelOpen) { PreviewModePanel(state, Modifier.align(Alignment.CenterEnd).presence(slideX = 0.4f)) }
-                    AnimateButton(state, Modifier.align(Alignment.BottomEnd))
-                    if (state.settings.transitionInPreview) TransitionButton(state, Modifier.align(Alignment.BottomStart).padding(12.dp))
+                    MotionButtons(state, Modifier.align(Alignment.BottomEnd))
                     HistoryNotes(state, Modifier.align(Alignment.BottomCenter))
                 }
                 if (side) SidePanels(state, addLibrary, textEdit, textUi, Modifier.align(Alignment.CenterEnd))
             }
             Box(Modifier.fillMaxWidth().height(46.dp).background(Am.TimelineBg)) {
                 PlayBar(state, Modifier.align(Alignment.Center).widthIn(max = 560.dp).fillMaxSize())
-                if (!state.settings.transitionInPreview) TransitionButton(state, Modifier.align(Alignment.CenterEnd).padding(end = 12.dp), compact = true)
                 LevelMeter(state, Modifier.align(Alignment.BottomStart).fillMaxWidth().height(2.1.dp))
             }
             Box(Modifier.fillMaxWidth().height(timeline).background(Am.TimelineBg)) {
                 Timeline(state, Modifier.fillMaxSize())
-                if (!side) LowerPanels(state, addLibrary, transitionHere = false)
+                if (!side) LowerPanels(state, addLibrary)
             }
         }
         if (textEdit && textUi.browser) PhoneScreen { Box(Modifier.fillMaxSize().enterFade(rise = 12.dp)) { TextFontBrowser(state, textUi) } }
@@ -134,13 +132,11 @@ private fun RailEditorBody(state: EditorState, onExit: () -> Unit, addLibrary: A
                     Preview(state, Modifier.fillMaxSize())
                     (state.drawing as? app.absentmotion.editor.PointMode)?.let { PointOverlay(state, it, Modifier.fillMaxSize()) }
                     if (dock == null) MasterMeter(state, 0.dp)
-                    AnimateButton(state, Modifier.align(Alignment.BottomEnd))
-                    if (state.settings.transitionInPreview) TransitionButton(state, Modifier.align(Alignment.BottomStart).padding(12.dp))
+                    MotionButtons(state, Modifier.align(Alignment.BottomEnd))
                     HistoryNotes(state, Modifier.align(Alignment.BottomCenter))
                 }
                 Box(Modifier.fillMaxWidth().height(46.dp).background(Am.TimelineBg)) {
                     PlayBar(state, Modifier.align(Alignment.Center).widthIn(max = 360.dp).fillMaxSize(), transportOnly = true)
-                    if (!state.settings.transitionInPreview) TransitionButton(state, Modifier.align(Alignment.CenterEnd).padding(end = 12.dp), compact = true)
                     LevelMeter(state, Modifier.align(Alignment.BottomStart).fillMaxWidth().height(2.1.dp))
                 }
                 Box(Modifier.fillMaxWidth().height(timeline).background(Am.TimelineBg)) {

@@ -109,7 +109,6 @@ import app.absentmotion.ui.editor.panels.SnapScene
 import app.absentmotion.ui.editor.panels.pivotFrame
 import app.absentmotion.ui.editor.panels.previewSnapAxes
 import app.absentmotion.ui.editor.panels.snapScene
-import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import app.absentmotion.ui.theme.Am
 import app.absentmotion.ui.theme.presence
 import app.absentmotion.ui.theme.Presence
@@ -235,7 +234,6 @@ fun Preview(state: EditorState, modifier: Modifier = Modifier, reserveEnd: Dp = 
     }
 
     val scope = rememberCoroutineScope()
-    val tick = rememberHaptic(state)
     val snapScene by produceState<SnapScene?>(null, state.selectedId, state.scene.layers, state.playing) {
         val id = state.selectedId ?: return@produceState
         if (state.playing) return@produceState
@@ -501,7 +499,6 @@ fun Preview(state: EditorState, modifier: Modifier = Modifier, reserveEnd: Dp = 
                                 val step = snapped - snapShown
                                 snapShown = snapped
                                 val guides = axes.first.guidesAt(snapped.x) + axes.second.guidesAt(snapped.y)
-                                if (guides.any { it !in state.snapGuides }) tick(HapticFeedbackType.SegmentTick)
                                 state.snapGuides = guides
                                 if (step != Offset.Zero) state.editSelected(key = "preview-gesture") { layer ->
                                     state.scene.withWorldLocation(layer, state.sampleMs) { x, y -> x + step.x to y + step.y }

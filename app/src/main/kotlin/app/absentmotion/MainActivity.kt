@@ -236,7 +236,6 @@ class MainActivity : ComponentActivity() {
             runCatching { app.absentmotion.export.MediaStoreExport(applicationContext).discardAbandoned() }
             runCatching { app.absentmotion.platform.keepFolderGrants(applicationContext) }
             runCatching { app.absentmotion.library.sweepStaleTemps(filesDir, cacheDir) }
-            runCatching { app.absentmotion.ai.AiModel.dropReplaced(applicationContext) }
         }
         val openElement: (String) -> Unit = { id ->
             editor?.let { it.playing = false; it.commitTyping(); it.endGesture(); it.saver.snapshot(it.project) }
@@ -283,9 +282,7 @@ class MainActivity : ComponentActivity() {
             val softPress = isTablet(androidx.compose.ui.platform.LocalConfiguration.current.smallestScreenWidthDp)
             val editorPress = remember(Am.PressEditor, softPress) { PressIndication(Am.PressEditor, soft = softPress) }
             val homePress = remember(Am.PressHome, softPress) { PressIndication(Am.PressHome, soft = softPress) }
-            val systemHaptics = androidx.compose.ui.platform.LocalHapticFeedback.current
-            val haptics = remember(systemHaptics) { app.absentmotion.platform.AppHaptics(applicationContext, systemHaptics) { settings.vibration } }
-            CompositionLocalProvider(androidx.compose.ui.platform.LocalHapticFeedback provides haptics, LocalIndication provides if (open == null) homePress else editorPress, LocalDensity provides remember(density, fontScale) { Density(density, fontScale.coerceAtMost(UI_FONT_LIMIT)) }) {
+            CompositionLocalProvider(LocalIndication provides if (open == null) homePress else editorPress, LocalDensity provides remember(density, fontScale) { Density(density, fontScale.coerceAtMost(UI_FONT_LIMIT)) }) {
                 val first = firstRun
                 if (open == null && first != null) {
                     Onboarding(settings, first, { engine }) { firstRun = null }
@@ -330,7 +327,7 @@ class MainActivity : ComponentActivity() {
                         if (embed != null) CompositionLocalProvider(LocalDensity provides dense) { TemplateEditor(embed, engine, settings, onClose = { endEmbed(open) }) { scene -> embedTemplate(open, scene) } }
                         else {
                             val screen = LocalConfiguration.current
-                            CompositionLocalProvider(LocalWide provides tabletEditor(screen.smallestScreenWidthDp, screen.screenWidthDp), LocalTablet provides isTablet(screen.smallestScreenWidthDp), app.absentmotion.ui.editor.panels.LocalVibration provides settings.vibration, LocalDensity provides dense) {
+                            CompositionLocalProvider(LocalWide provides tabletEditor(screen.smallestScreenWidthDp, screen.screenWidthDp), LocalTablet provides isTablet(screen.smallestScreenWidthDp), LocalDensity provides dense) {
                                 key(open) { Ltr { app.absentmotion.desk.DeskTyping.Track { CompositionLocalProvider(app.absentmotion.desk.LocalDeskMenu provides deskBurger) { EditorScreen(open, onExit = ::closeEditor) } } } }
                             }
                         }
@@ -842,7 +839,6 @@ class MainActivity : ComponentActivity() {
         dropVideoThumbnails()
         dropShapeIcons()
         engine.trimMemory()
-        app.absentmotion.ai.BackgroundRemoval.release()
     }
 
     override fun onResume() {

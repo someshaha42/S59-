@@ -77,9 +77,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.runtime.rememberCoroutineScope
-import app.absentmotion.ai.AiAction
-import app.absentmotion.ai.reverseMark
-import app.absentmotion.ui.editor.effects.AiProgressDialog
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.sp
@@ -122,7 +119,6 @@ import androidx.compose.ui.input.key.type
 import androidx.compose.ui.input.key.utf16CodePoint
 import app.absentmotion.ui.editor.panels.PanelGreen
 import app.absentmotion.ui.editor.panels.PanelIcon
-import app.absentmotion.ai.cutoutEdge
 import app.absentmotion.ui.editor.panels.PanelShape
 import app.absentmotion.ui.editor.panels.dimmed
 import app.absentmotion.ui.editor.panels.formatPlain
@@ -154,13 +150,9 @@ fun LayerTools(state: EditorState, modifier: Modifier = Modifier, side: Boolean 
     val drawn = still?.let { it.shape.isEmpty() && !it.isShapeTemplate } == true
     var properties by remember(state.selectedId) { mutableStateOf(false) }
     var moving by remember(state.selectedId) { mutableStateOf(false) }
-    var captions by remember(state.selectedId) { mutableStateOf(false) }
     var controls by remember(state.selectedId) { mutableStateOf(false) }
     var beatLink by remember(state.selectedId) { mutableStateOf(false) }
     val context = LocalContext.current
-    val scope = rememberCoroutineScope()
-    val ai = remember(state, context, scope) { app.absentmotion.ai.AiTools(context.applicationContext, state, scope) }
-    if (captions) CaptionsSheet(state, clipId = state.selectedId) { captions = false }
     if (beatLink) still?.takeIf { it.kind == "audio" }?.let { BeatLinkSheet(state, it) { beatLink = false } }
     androidx.compose.runtime.LaunchedEffect(state.selectedId) { state.loopOpen = false }
     if (state.loopOpen) still?.let { LoopSheet(state, it) { state.loopOpen = false } }
@@ -218,7 +210,6 @@ fun LayerTools(state: EditorState, modifier: Modifier = Modifier, side: Boolean 
                         Tile(if (links.isEmpty()) BeatLinkTool else BeatUnlinkTool, active = links.isNotEmpty()) {
                             if (links.isEmpty()) beatLink = true else state.unlinkAllBeatLinks(audioId)
                         },
-                        if (app.absentmotion.platform.PlatformFeatures.ai) Tile(AiTools) { openEffectBrowser(state, "ai") } else null,
                     ),
                 )
             }
@@ -231,7 +222,6 @@ fun LayerTools(state: EditorState, modifier: Modifier = Modifier, side: Boolean 
                 val edit = when {
                     kind == "text" -> Tile(EditText) { state.panel = EditorPanel.EditText }
                     kind == "embedScene" -> if (still.link != null) Tile(ElementPropsButton) { properties = true }
-                        else if (still.cutoutEdge != null) Tile(CutoutEdge) { state.panel = EditorPanel.Edge }
                         else if (still.isPlainGroup == true) Tile(EditGroup) { state.selectedId?.let(state::enterGroup) } else null
                     kind == "drawing" -> Tile(EditDrawing) { state.editDrawing() }
                     drawn -> Tile(EditPoints) { state.requestPoints(enter = true) }
@@ -258,9 +248,6 @@ fun LayerTools(state: EditorState, modifier: Modifier = Modifier, side: Boolean 
                 state.editSelected { it.copy(node = it.node.with("threeD", if (it.node["threeD"] == "true") null else "true")) }
             } else null,
             if (still?.canCrop == true) Tile(Crop) { state.openCrop() } else null,
-            if (app.absentmotion.platform.PlatformFeatures.ai && still?.mediaFill != null) Tile(AiTools) { openEffectBrowser(state, "ai") } else null,
-            if (app.absentmotion.platform.PlatformFeatures.ai && video) Tile(CaptionTools) { state.playing = false; captions = true } else null,
-            if (app.absentmotion.platform.PlatformFeatures.ai && video) Tile(ReverseTool, enabled = ai.running == null, active = still.reverseMark != null) { state.playing = false; ai.apply(AiAction.Reverse) } else null,
             if (video) Tile(ScreenshotTool, enabled = !shooting) {
                 state.playing = false
                 fun shoot() {
@@ -307,7 +294,6 @@ fun LayerTools(state: EditorState, modifier: Modifier = Modifier, side: Boolean 
             }
         }
     }
-    AiProgressDialog(ai)
 }
 
 private val ToolPageEdge = 28.dp
@@ -399,16 +385,12 @@ private val ThreeDLayer = Tool(R.string.three_d_layer, PanelIcons.TabTilt, 19.4f
 private val Presets = Tool(R.string.presets, PanelIcons.Star, 19.4f)
 private val Effects = Tool(R.string.layer_tool_effects, PanelIcons.Effects, 19.6f)
 private val Crop = Tool(R.string.layer_tool_crop, PanelIcons.Crop, 18.1f)
-private val CaptionTools = Tool(R.string.auto_captions, ChromeIcons.Captions, 19.4f)
-private val AiTools = Tool(R.string.ai, PanelIcons.Bot, 19.4f)
 private val BeatLinkTool = Tool(R.string.beat_link, AudioIcons.Beat, 19.4f)
 private val BeatUnlinkTool = Tool(R.string.beat_unlink_tile, AudioIcons.Beat, 19.4f)
 private val LoopTool = Tool(R.string.loop, PanelIcons.Animate, 19.4f)
 private const val ToolPageSnapMs = 120
 private val EditGroup = Tool(R.string.layer_tool_edit_group, SelectionIcons.EnterGroup, 18.1f)
 private val FramePick = Tool(R.string.layer_tool_frame, app.absentmotion.ui.home.HomeIcons.FrameRate, 18.1f)
-private val CutoutEdge = Tool(R.string.cutout_edge, PanelIcons.TabBorder, 18.1f)
-private val ReverseTool = Tool(R.string.speed_reverse, PanelIcons.Reverse, 19.4f)
 private val ScreenshotTool = Tool(R.string.layer_tool_screenshot, PanelIcons.Screenshot, 19.4f)
 
 @Composable
@@ -544,7 +526,6 @@ fun LayerPanel(state: EditorState, modifier: Modifier = Modifier) {
             EditorPanel.BorderShadow -> BorderShadowPanel(state, layer, Modifier.fillMaxSize())
             EditorPanel.Blending -> BlendingPanel(state, layer, Modifier.fillMaxSize())
             EditorPanel.Camera -> CameraPanel(state, layer, Modifier.fillMaxSize())
-            EditorPanel.Edge -> app.absentmotion.ui.editor.panels.EdgePanel(state, layer, Modifier.fillMaxSize())
             EditorPanel.Frame -> app.absentmotion.ui.editor.panels.FramePanel(state, layer, Modifier.fillMaxSize())
             EditorPanel.Tools, EditorPanel.EditText, EditorPanel.Effects, EditorPanel.Crop -> {}
         }

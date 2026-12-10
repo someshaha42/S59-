@@ -2,7 +2,6 @@ package app.absentmotion.editor
 
 import androidx.annotation.StringRes
 import app.absentmotion.R
-import app.absentmotion.ai.AI_TAG
 import app.absentmotion.audio.AUDIO_FX_TAG
 import app.absentmotion.audio.FxKind
 import app.absentmotion.audio.audioEffects
@@ -274,7 +273,6 @@ private fun childArea(name: String, before: List<XmlNode>, after: List<XmlNode>)
     "content" -> R.string.history_text
     "property" -> if (((before - after.toSet()) + (after - before.toSet())).all { it["name"]?.startsWith("bone.") == true }) R.string.model_pose else R.string.history_shape
     "material" -> R.string.model_textures
-    AI_TAG -> R.string.history_ai
     else -> null
 }
 

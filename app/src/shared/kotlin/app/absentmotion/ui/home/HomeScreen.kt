@@ -19,8 +19,6 @@ import androidx.compose.foundation.gestures.horizontalDrag
 import androidx.compose.foundation.gestures.waitForUpOrCancellation
 import androidx.compose.ui.composed
 import androidx.compose.ui.unit.toSize
-import androidx.compose.ui.hapticfeedback.HapticFeedbackType
-import androidx.compose.ui.platform.LocalHapticFeedback
 import kotlinx.coroutines.withTimeoutOrNull
 import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.captionBar
@@ -308,7 +306,7 @@ fun HomeScreen(
                 }
                 Spacer(Modifier.height(BarHeight + navInset))
             }
-            BottomBar(onNew = newProject, page, { page = it; if (it >= 2) search = null; if (it != 2) customizingTools = false }, Modifier.align(Alignment.BottomCenter), navInset, wide, settings.vibration)
+            BottomBar(onNew = newProject, page, { page = it; if (it >= 2) search = null; if (it != 2) customizingTools = false }, Modifier.align(Alignment.BottomCenter), navInset, wide)
             HomeImportPillHost(pills, Modifier.align(Alignment.BottomCenter).padding(bottom = BarHeight + PlusOverhang + navInset + 8.dp))
             deletingMany?.let { targets ->
                 val elements = targets.all { it.isElement }
@@ -522,7 +520,6 @@ private fun ProjectsPane(
             onDelete = { menu = null; deleting = info },
             onHistory = { menu = null; onHistory(info) },
             onCollect = { menu = null; onCollect(info.id) },
-            vibrate = settings.vibration,
             selecting = chosen.isNotEmpty(),
             selected = info.id in chosen,
             onChoose = { menu = null; onChosen(if (info.id in chosen) chosen - info.id else chosen + info.id) },
@@ -705,7 +702,6 @@ private fun ProjectCard(
     onDelete: () -> Unit,
     onHistory: () -> Unit,
     onCollect: () -> Unit,
-    vibrate: Boolean,
     selecting: Boolean = false,
     selected: Boolean = false,
     onChoose: () -> Unit = {},
@@ -742,7 +738,7 @@ private fun ProjectCard(
             }
         } else Box(
             Modifier.align(Alignment.CenterEnd).size(48.dp).clickable { coords[0]?.let { onMenu(it.boundsInRoot()) } }
-                .holdToPick(pick, vibrate) { coords[0]?.let { onMenu(it.boundsInRoot()) } },
+                .holdToPick(pick) { coords[0]?.let { onMenu(it.boundsInRoot()) } },
             contentAlignment = Alignment.Center,
         ) {
             Icon(HomeIcons.More, stringResource(R.string.home_more), Modifier.size(24.dp), tint = Grey)
@@ -789,9 +785,7 @@ internal class HoldPick {
 
 private const val HoldMs = 300L
 
-internal fun Modifier.holdToPick(pick: HoldPick, vibrate: Boolean, open: () -> Unit): Modifier = composed {
-    val haptics = LocalHapticFeedback.current
-    val buzz by androidx.compose.runtime.rememberUpdatedState(vibrate)
+internal fun Modifier.holdToPick(pick: HoldPick, open: () -> Unit): Modifier = composed {
     val where = remember { arrayOfNulls<LayoutCoordinates>(1) }
     onGloballyPositioned { where[0] = it }.pointerInput(pick) {
         awaitEachGesture {
@@ -800,7 +794,6 @@ internal fun Modifier.holdToPick(pick: HoldPick, vibrate: Boolean, open: () -> U
             withTimeoutOrNull(HoldMs) { waitForUpOrCancellation().also { ended = true } }
             if (ended) return@awaitEachGesture
             open()
-            if (buzz) haptics.performHapticFeedback(HapticFeedbackType.LongPress)
             while (true) {
                 val change = awaitPointerEvent().changes.firstOrNull { it.id == down.id } ?: break
                 change.consume()
@@ -811,7 +804,6 @@ internal fun Modifier.holdToPick(pick: HoldPick, vibrate: Boolean, open: () -> U
                     over?.let(pick::run)
                     break
                 }
-                if (buzz && over != null && over != pick.hovered) haptics.performHapticFeedback(HapticFeedbackType.SegmentTick)
                 pick.hovered = over
             }
         }
@@ -928,15 +920,13 @@ internal object BarSlide {
 }
 
 @Composable
-private fun BottomBar(onNew: () -> Unit, page: Int, onPage: (Int) -> Unit, modifier: Modifier, navInset: Dp, wide: Boolean, vibrate: Boolean) {
-    val haptics = LocalHapticFeedback.current
+private fun BottomBar(onNew: () -> Unit, page: Int, onPage: (Int) -> Unit, modifier: Modifier, navInset: Dp, wide: Boolean) {
     val rtl = androidx.compose.ui.platform.LocalLayoutDirection.current == LayoutDirection.Rtl
     val gap = with(LocalDensity.current) { 56.dp.toPx() }
     val tools = app.absentmotion.platform.PlatformFeatures.tools
     var held by remember { mutableStateOf(false) }
     val current by androidx.compose.runtime.rememberUpdatedState(page)
     val go by androidx.compose.runtime.rememberUpdatedState(onPage)
-    val buzz by androidx.compose.runtime.rememberUpdatedState(vibrate)
     Box(modifier.fillMaxWidth().height(BarHeight + PlusOverhang + navInset)) {
         Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(BarHeight + navInset).shadow(8.dp).background(Am.Card))
         Row(
@@ -962,14 +952,13 @@ private fun BottomBar(onNew: () -> Unit, page: Int, onPage: (Int) -> Unit, modif
                             return true
                         }
                         held = true
-                        if (buzz) haptics.performHapticFeedback(HapticFeedbackType.LongPress)
                         slide(down.position.x)
                         try {
                             while (true) {
                                 val change = awaitPointerEvent(initial).changes.firstOrNull { it.id == down.id } ?: break
                                 change.consume()
                                 if (!change.pressed) break
-                                if (slide(change.position.x) && buzz) haptics.performHapticFeedback(HapticFeedbackType.SegmentTick)
+                                slide(change.position.x)
                             }
                         } finally { held = false }
                     }

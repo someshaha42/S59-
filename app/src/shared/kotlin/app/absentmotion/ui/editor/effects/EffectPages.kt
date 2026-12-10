@@ -22,7 +22,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.nestedscroll.nestedScroll
@@ -90,11 +89,10 @@ internal fun Modifier.pageSwipe(fav: Boolean, rtl: Boolean, go: (Boolean) -> Uni
 }
 
 @Composable
-internal fun PageDots(fav: Boolean, rtl: Boolean, tick: (HapticFeedbackType) -> Unit, modifier: Modifier, go: (Boolean) -> Unit) {
+internal fun PageDots(fav: Boolean, rtl: Boolean, modifier: Modifier, go: (Boolean) -> Unit) {
     var held by remember { mutableStateOf(false) }
     val latest by rememberUpdatedState(go)
     val onFav by rememberUpdatedState(fav)
-    val buzz by rememberUpdatedState(tick)
     val step = with(LocalDensity.current) { EffectPages.STEP_DP.dp.toPx() }
     val behind by animateColorAsState(if (held) Am.Button else Color.Transparent, tween(120), label = "dots")
     Row(modifier.clip(RoundedCornerShape(11.dp)).background(behind).pointerInput(rtl, step) {
@@ -109,7 +107,6 @@ internal fun PageDots(fav: Boolean, rtl: Boolean, tick: (HapticFeedbackType) -> 
             }
             if (early != null) return@awaitEachGesture
             held = true
-            buzz(HapticFeedbackType.LongPress)
             var anchor = down.position.x
             try {
                 while (true) {
@@ -120,7 +117,6 @@ internal fun PageDots(fav: Boolean, rtl: Boolean, tick: (HapticFeedbackType) -> 
                     if (next != onFav) {
                         anchor = change.position.x
                         latest(next)
-                        buzz(HapticFeedbackType.SegmentTick)
                     }
                 }
             } finally { held = false }

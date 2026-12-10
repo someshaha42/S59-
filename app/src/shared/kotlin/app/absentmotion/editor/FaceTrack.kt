@@ -7,7 +7,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import app.absentmotion.R
-import app.absentmotion.ai.displayTurn
+import app.absentmotion.media.displayTurn
 import app.absentmotion.i18n.AppText
 import app.absentmotion.media.FaceDetector
 import app.absentmotion.media.FaceSpot

@@ -6,11 +6,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.hapticfeedback.HapticFeedbackType
-import app.absentmotion.platform.PlatformFeatures
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.channels.BufferOverflow
-import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
@@ -26,8 +22,6 @@ object ToolEffects {
     private val toasts = java.util.concurrent.ConcurrentHashMap<String, String>()
     fun toast(key: String, text: String) { if (text.isBlank()) toasts.remove(key) else toasts[key] = text }
     fun takeToast(key: String): String? = toasts.remove(key)
-    val haptics = MutableSharedFlow<HapticFeedbackType>(extraBufferCapacity = 4, onBufferOverflow = BufferOverflow.DROP_OLDEST)
-    private val recent = ArrayDeque<Long>()
 
     private fun file(context: Context) = File(context.filesDir, "tools/.backdrop.json")
 
@@ -57,23 +51,6 @@ object ToolEffects {
 
     internal fun badge(tool: String, text: String) {
         if (text.isEmpty()) badges.remove(tool) else badges[tool] = text
-    }
-
-    @Synchronized
-    internal fun haptic(kind: String): Boolean {
-        val type = when (kind) {
-            "tick" -> HapticFeedbackType.SegmentTick
-            "click" -> HapticFeedbackType.ContextClick
-            "heavy" -> HapticFeedbackType.LongPress
-            "double" -> HapticFeedbackType.Confirm
-            else -> throw ToolStop("haptics.play needs tick, click, heavy or double")
-        }
-        if (PlatformFeatures.desktop) return false
-        val now = System.currentTimeMillis()
-        while (recent.isNotEmpty() && now - recent.first() > 60_000) recent.removeFirst()
-        if (recent.size >= 30 || recent.count { now - it < 1000 } >= 4) return false
-        recent.addLast(now)
-        return haptics.tryEmit(type)
     }
 
     fun forget(context: Context, tool: String) {

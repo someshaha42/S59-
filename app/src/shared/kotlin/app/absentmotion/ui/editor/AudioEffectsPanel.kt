@@ -60,10 +60,6 @@ import app.absentmotion.editor.EditorState
 import app.absentmotion.editor.KeypadField
 import app.absentmotion.editor.KeypadRequest
 import app.absentmotion.platform.BackHandler
-import app.absentmotion.ai.aiMarks
-import app.absentmotion.ui.editor.effects.AiMarkRow
-import app.absentmotion.ui.editor.effects.AiMarkRowGap
-import app.absentmotion.ui.editor.effects.AiMarkRowHeight
 import app.absentmotion.ui.editor.effects.EffectIcons
 import app.absentmotion.ui.editor.panels.px
 import app.absentmotion.ui.theme.Am
@@ -128,8 +124,7 @@ internal fun AudioEffectsPanel(state: EditorState, modifier: Modifier, onBack: (
 
 @Composable
 private fun EffectList(state: EditorState, effects: List<AudioFx>, cards: CardScope, scroll: ScrollState, open: (Int) -> Unit) {
-    val marks = state.selectedId?.let { state.scene.layer(it) }?.aiMarks.orEmpty()
-    val reorder = rememberReorder(state, scroll, top = RowHeight + 13.dp + (AiMarkRowHeight + AiMarkRowGap) * marks.size)
+    val reorder = rememberReorder(state, scroll, top = RowHeight + 13.dp)
     val id = state.selectedId
     Column(Modifier.fillMaxSize().deskVerticalScroll(scroll)) {
         Row(Modifier.cardAway(cards, -1).padding(start = 6.5.dp, end = 6.5.dp, top = 6.5.dp).fillMaxWidth().height(RowHeight).horizontalScroll(rememberScrollState()),
@@ -142,7 +137,6 @@ private fun EffectList(state: EditorState, effects: List<AudioFx>, cards: CardSc
                 }
             }
         }
-        for (mark in marks) Box(Modifier.cardAway(cards, -1)) { AiMarkRow(state, mark) }
         key(reorder.generation) {
             effects.forEachIndexed { i, fx ->
                 EffectRow(state, reorder, i, fx, effects.size, cards, { open(i) }) { from, to ->

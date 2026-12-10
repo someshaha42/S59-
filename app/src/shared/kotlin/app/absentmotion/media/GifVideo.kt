@@ -9,8 +9,6 @@ import android.media.MediaFormat
 import android.net.Uri
 import android.provider.OpenableColumns
 import androidx.core.content.FileProvider
-import app.absentmotion.ai.aiFile
-import app.absentmotion.ai.matteLuma
 import app.absentmotion.export.Mux
 import app.absentmotion.export.MuxerSink
 import app.absentmotion.model.MediaDeclaration
@@ -49,7 +47,7 @@ suspend fun gifVideo(context: Context, uri: Uri): GifVideo? = withContext(Dispat
         ?: error("no H.264 encoder")
     val caps = encoder.getCapabilitiesForType(MediaFormat.MIMETYPE_VIDEO_AVC).videoCapabilities ?: error("no H.264 video encoder")
     val (width, height) = gifEncodeSize(summary.width, summary.height) { w, h -> caps.isSizeSupported(w, h) } ?: error("no H.264 size for ${summary.width}x${summary.height}")
-    val colourFile = aiFile(context, "mp4")
+    val colourFile = tempMediaFile(context, "mp4")
     val matteFile = File(colourFile.parentFile, colourFile.nameWithoutExtension + "-mask.mp4").takeIf { summary.transparent }
     val made = listOfNotNull(colourFile, matteFile)
     var success = false

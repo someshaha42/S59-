@@ -501,10 +501,21 @@ class EngineThread(private val background: Int, context: Context? = null) {
         mediaScene?.let { videos?.update(it, requestedView?.timeMs ?: 0, value) }
     }
 
+    internal suspend fun setVideoPicture(uri: String, bitmap: Bitmap, layerId: Long,
+                                         exact: Boolean, crop: Rect, accept: () -> Boolean): Boolean = withContext(dispatcher) {
+        if (closed || (!exact && capturing) || !accept()) return@withContext false
+        engine().setPicture(uri, bitmap, layerId, crop = crop).also { if (it && !exact && !playing) engine().forgetHeld() }
+    }
+
     internal suspend fun setVideoPicture(uri: String, buffer: HardwareBuffer, layerId: Long,
                                          exact: Boolean, standard: Int, range: Int, crop: Rect, accept: () -> Boolean): Boolean = withContext(dispatcher) {
         if (closed || (!exact && capturing) || !accept()) return@withContext false
         engine().setPicture(uri, buffer, layerId, standard = standard, range = range, crop = crop).also { if (it && !exact && !playing) engine().forgetHeld() }
+    }
+
+    internal suspend fun setVideoFrame(uri: String, bitmap: Bitmap, layerId: Long, pts: Long, crop: Rect): Boolean = withContext(dispatcher) {
+        if (closed) return@withContext false
+        engine().setVideoFrame(uri, bitmap, layerId, pts, crop = crop)
     }
 
     internal suspend fun setVideoFrame(uri: String, buffer: HardwareBuffer, layerId: Long, pts: Long,
@@ -524,6 +535,12 @@ class EngineThread(private val background: Int, context: Context? = null) {
         engine().moshStart(uri, layerId, pts, mosh, flow).also { if (it == pts.size && !exact) renderNow() }
     }
 
+    internal suspend fun moshFrame(uri: String, bitmap: Bitmap, layerId: Long, step: Int, last: Boolean, exact: Boolean,
+                                   crop: Rect, accept: () -> Boolean): Boolean = withContext(dispatcher) {
+        if (closed || (!exact && capturing) || !accept()) return@withContext false
+        engine().moshFrame(uri, layerId, step, bitmap, crop).also { if (it && last && !exact) renderNow() }
+    }
+
     internal suspend fun moshFrame(uri: String, buffer: HardwareBuffer, layerId: Long, step: Int, last: Boolean, exact: Boolean,
                                    standard: Int, range: Int, crop: Rect, accept: () -> Boolean): Boolean = withContext(dispatcher) {
         if (closed || (!exact && capturing) || !accept()) return@withContext false
@@ -532,6 +549,12 @@ class EngineThread(private val background: Int, context: Context? = null) {
 
     internal suspend fun videoTrail(uri: String, layerId: Long, shown: Long, tags: LongArray, step: Float, exact: Boolean): LongArray = withContext(dispatcher) {
         if (closed || (!exact && capturing)) LongArray(0) else engine().videoTrail(uri, layerId, shown, tags, step)
+    }
+
+    internal suspend fun videoTrailFrame(uri: String, bitmap: Bitmap, layerId: Long, tag: Long, exact: Boolean,
+                                         crop: Rect, accept: () -> Boolean): Boolean = withContext(dispatcher) {
+        if (closed || (!exact && capturing) || !accept()) return@withContext false
+        engine().videoTrailFrame(uri, layerId, tag, bitmap, crop)
     }
 
     internal suspend fun videoTrailFrame(uri: String, buffer: HardwareBuffer, layerId: Long, tag: Long, exact: Boolean,

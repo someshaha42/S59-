@@ -3,7 +3,6 @@ package app.absentmotion.editor
 import android.view.Choreographer
 import androidx.annotation.StringRes
 import app.absentmotion.R
-import app.absentmotion.ai.withMattesFollowing
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
@@ -25,7 +24,6 @@ import app.absentmotion.model.Scene
 import app.absentmotion.model.nestedHostTime
 import app.absentmotion.model.nestedTime
 import app.absentmotion.model.EDIT_FLAG_FACE
-import app.absentmotion.model.EDIT_FLAG_GROUPS
 import app.absentmotion.model.EDIT_FLAG_OUTLINE
 import app.absentmotion.model.EDIT_FLAG_STAB
 import app.absentmotion.model.withOutlinesFollowing
@@ -34,7 +32,7 @@ enum class EditorPanel(@StringRes val title: Int) {
     Tools(0), Speed(R.string.edit_panel_time_remapping), MoveTransform(R.string.edit_panel_transform), ColorFill(R.string.edit_panel_fill_color),
     EditShape(R.string.edit_panel_shape_options), EditText(R.string.edit_panel_edit_text),
     BorderShadow(R.string.edit_panel_frame_shadow), Blending(R.string.edit_panel_opacity_blend), Effects(R.string.edit_panel_effects), Camera(R.string.edit_panel_camera_options), Crop(R.string.layer_tool_crop),
-    Edge(R.string.cutout_edge), Frame(R.string.layer_tool_frame),
+    Frame(R.string.layer_tool_frame),
 }
 
 data class KeyTarget(val ref: PropRef, val default: String, val type: String = "float")
@@ -92,7 +90,7 @@ class EditorState(
     val saver: ProjectSaver,
     val lookOnly: Boolean = false,
 ) {
-    private var root by mutableStateOf(initial.withMattesFollowing())
+    private var root by mutableStateOf(initial)
 
     var groupPath by mutableStateOf<List<Long>>(emptyList())
         private set
@@ -255,7 +253,6 @@ class EditorState(
     var toolOpen by mutableStateOf(0)
     var userTool by mutableStateOf<String?>(null)
 
-    internal var enhanceCompare by mutableStateOf<app.absentmotion.ui.editor.effects.CompareImages?>(null)
     private var browserOpen by mutableStateOf(false)
     var effectBrowserOpen: Boolean
         get() = browserOpen
@@ -273,7 +270,6 @@ class EditorState(
     var addOpen by mutableStateOf(false)
 
     var cameraOpen by mutableStateOf(false)
-    var captionsOpen by mutableStateOf(false)
     internal var recordOpen by mutableStateOf(false)
     var bodyShown = false
     var sourcePick by mutableStateOf<SourcePick?>(null)
@@ -428,7 +424,6 @@ class EditorState(
         val direct = change(before)
         val flags = direct.node.editFlags()
         var changed = direct
-        if (flags and EDIT_FLAG_GROUPS != 0) changed = changed.withMattesFollowing(before)
         if (flags and EDIT_FLAG_OUTLINE != 0) changed = changed.withOutlinesFollowing(before)
         if (flags and EDIT_FLAG_FACE != 0) changed = changed.withFacePathsFollowing()
         if (flags and EDIT_FLAG_STAB != 0) changed = changed.withStabPathsFollowing()
@@ -507,7 +502,7 @@ class EditorState(
 
     val gestureOpen: Boolean get() = history.gesturing
 
-    fun amend(next: Scene) = history.amend(root.withFocused(groupPath, next.withMattesFollowing(scene).withOutlinesFollowing(scene)))
+    fun amend(next: Scene) = history.amend(root.withFocused(groupPath, next.withOutlinesFollowing(scene)))
 
     internal fun forgetEdit(after: Scene?): Boolean = after != null && scene.node === after.node && history.forget(root)
 
@@ -517,7 +512,7 @@ class EditorState(
 
     private fun record(next: Scene) {
         val before = scene
-        history.edit(recordingKey, root.withFocused(groupPath, next.withMattesFollowing(before).withOutlinesFollowing(before)), R.string.history_record_keyframes)
+        history.edit(recordingKey, root.withFocused(groupPath, next.withOutlinesFollowing(before)), R.string.history_record_keyframes)
     }
 
     private fun recordFrames(first: Int, last: Int) {

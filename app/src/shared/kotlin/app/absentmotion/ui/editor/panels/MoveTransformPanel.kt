@@ -47,7 +47,6 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -71,7 +70,6 @@ import app.absentmotion.model.Pt
 import app.absentmotion.model.Layer
 import app.absentmotion.model.Scene
 import app.absentmotion.ui.editor.PanelIcons
-import app.absentmotion.ui.editor.rememberHaptic
 import app.absentmotion.ui.theme.Am
 import kotlin.math.abs
 import kotlin.math.atan2
@@ -126,7 +124,6 @@ private fun PositionTab(state: EditorState, layer: Layer, onFlip: (() -> Unit)?)
     LaunchedEffect(layer.node) { snapshotFlow { state.timeMs.takeUnless { state.playing } }.collectLatest { timeMs -> if (timeMs != null) box = state.engine.layerBounds(layer.id, timeMs) } }
     val start by rememberUpdatedState { state.scene.snapAxesFor(layer, state.sampleMs, box, others) }
     val now by rememberUpdatedState(layer)
-    val tick = rememberHaptic(state)
     DisposableEffect(Unit) { onDispose { state.snapGuides = emptyList() } }
     val timing = remember { LongArray(2) }
     val context = androidx.compose.ui.platform.LocalContext.current
@@ -158,7 +155,6 @@ private fun PositionTab(state: EditorState, layer: Layer, onFlip: (() -> Unit)?)
                 shown = snapped
                 val guides = if (state.playing) emptyList() else (if (step.x == 0f) axes.first.guidesAt(snapped.x) else emptyList()) +
                     (if (step.y == 0f) axes.second.guidesAt(snapped.y) else emptyList())
-                if (guides.any { it !in state.snapGuides }) tick(HapticFeedbackType.SegmentTick)
                 state.snapGuides = if (state.playing) emptyList() else guides
                 if (step != Offset.Zero) state.editSelected(key = "move") { l -> l.withTransform("location", origin[0] + snapped.x, origin[1] + snapped.y, l.location[2]) }
             }

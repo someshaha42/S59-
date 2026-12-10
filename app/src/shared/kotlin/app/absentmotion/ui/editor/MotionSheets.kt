@@ -114,62 +114,141 @@ import app.absentmotion.i18n.UiText
 import app.absentmotion.i18n.text
 import app.absentmotion.ui.HoldName
 
+import app.absentmotion.model.resolveAnimationTargets
+import app.absentmotion.model.resolveTransitionCuts
+import androidx.compose.ui.platform.testTag
+
 private val TileShape = RoundedCornerShape(6.dp)
 
 @Composable
-internal fun TransitionButton(state: EditorState, modifier: Modifier, compact: Boolean = false, fromEnd: Boolean = false) {
-    var open by remember { mutableStateOf<Pair<Long, Long>?>(null) }
-    val cut = if (state.playing || state.transitionButtonDismissed || state.selectedId != null || state.addOpen || MultiSelect.active) null else state.scene.cutAt(state.timeMs)
-    if (cut != null) {
-        var drag by remember { mutableFloatStateOf(0f) }
-        val hide = stringResource(R.string.transition_hide)
-        val press = remember { MutableInteractionSource() }
-        val desk = deskLayout
-        Box(modifier.size(if (desk) 36.dp else if (compact) 46.dp else 73.dp)
-            .semantics { customActions = listOf(CustomAccessibilityAction(hide) { state.transitionButtonDismissed = true; true }) }
-            .pointerInput(state) {
-                detectHorizontalDragGestures(
-                    onDragStart = { drag = 0f }, onDragCancel = { drag = 0f },
-                    onDragEnd = { if ((if (fromEnd) drag else -drag) >= 24.dp.toPx()) state.transitionButtonDismissed = true; drag = 0f },
-                ) { change, amount -> change.consume(); drag += amount }
-            }
-            .graphicsLayer { translationX = if (fromEnd) drag.coerceAtLeast(0f) else drag.coerceAtMost(0f) }
-            .clickable(interactionSource = press, indication = null) { open = cut.first.id to cut.second.id }, contentAlignment = Alignment.Center) {
-            Box(
-                Modifier.size(if (desk) 30.dp else if (compact) 38.dp else 47.dp).pressScale(press).shadow(if (desk) 0.dp else 4.dp, CircleShape).background(Am.Panel, CircleShape).border(if (desk) 1.2.dp else 1.8.dp, Am.OnDark, CircleShape),
-                contentAlignment = Alignment.Center,
-            ) {
-                Icon(ChromeIcons.Transition, stringResource(R.string.transition_title), Modifier.size(if (desk) 16.dp else if (compact) 18.dp else 22.dp), tint = Am.OnDark)
-            }
-            HoldName(stringResource(R.string.transition_title))
-        }
-    }
-    open?.let { (a, b) -> TransitionSheet(state, a, b) { open = null } }
-}
+internal fun MotionButtons(state: EditorState, modifier: Modifier = Modifier) {
+    val context = LocalContext.current
+    var transitionOpen by remember { mutableStateOf<List<Pair<Long, Long>>?>(null) }
+    var animateOpen by remember { mutableStateOf<Set<Long>?>(null) }
+    val clear = animateDpAsState(if (state.previewPanelOpen) PreviewPanelWidth else 0.dp, ThemeMotion.enter(), label = "motion-clear")
+    val transitionPress = remember { MutableInteractionSource() }
+    val animatePress = remember { MutableInteractionSource() }
+    val transitionLabel = stringResource(R.string.transition_title)
+    val animateLabel = stringResource(R.string.a11y_animate)
 
-@Composable
-internal fun AnimateButton(state: EditorState, modifier: Modifier) {
-    var open by remember { mutableStateOf<Long?>(null) }
-    val shown = state.selectedId?.let { state.scene.layer(it) }?.canAnimate == true && state.panel == EditorPanel.Tools && !state.addOpen && !state.volumeOpen && !MultiSelect.active
-    val clear = animateDpAsState(if (state.previewPanelOpen) PreviewPanelWidth else 0.dp, ThemeMotion.enter(), label = "animate-clear")
-    Presence(shown) {
-        val press = remember { MutableInteractionSource() }
+    Column(
+        modifier
+            .offset { IntOffset(-clear.value.roundToPx(), 0) }
+            .padding(12.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
         Box(
-            (if (deskLayout) modifier.presence(scaleFrom = 0.6f).size(30.dp) else modifier.offset { IntOffset(-clear.value.roundToPx(), 0) }.padding(12.dp).presence(scaleFrom = 0.6f).size(48.dp)).pressScale(press)
-                .shadow(if (deskLayout) 0.dp else 4.dp, CircleShape).background(Am.Panel, CircleShape).border(if (deskLayout) 1.2.dp else 1.8.dp, Am.Accent, CircleShape)
-                .clickable(press, null) {
-                    state.selectedId?.let {
-                        state.playing = false
-                        open = it
+            Modifier
+                .size(48.dp)
+                .testTag("transition_button")
+                .pressScale(transitionPress)
+                .shadow(4.dp, CircleShape)
+                .background(Am.Panel, CircleShape)
+                .border(1.8.dp, Am.OnDark, CircleShape)
+                .clickable(transitionPress, null) {
+                    state.playing = false
+                    val cuts = state.scene.resolveTransitionCuts(state.selectedId, MultiSelect.active, MultiSelect.ids, state.timeMs)
+                    if (!cuts.isNullOrEmpty()) {
+                        transitionOpen = cuts
+                    } else {
+                        val animatableCount = state.scene.layers.count { it.canAnimate && !it.hidden }
+                        val msg = if (animatableCount < 2) R.string.transition_needs_two else R.string.transition_needs_order
+                        Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
                     }
                 },
             contentAlignment = Alignment.Center,
         ) {
-            Icon(PanelIcons.Animate, stringResource(R.string.a11y_animate), Modifier.size(if (deskLayout) 18.dp else 24.dp), tint = Am.Accent)
-            HoldName(stringResource(R.string.a11y_animate))
+            Icon(ChromeIcons.Transition, transitionLabel, Modifier.size(22.dp), tint = Am.OnDark)
+            HoldName(transitionLabel)
+        }
+        Box(
+            Modifier
+                .size(48.dp)
+                .testTag("animate_button")
+                .pressScale(animatePress)
+                .shadow(4.dp, CircleShape)
+                .background(Am.Panel, CircleShape)
+                .border(1.8.dp, Am.Accent, CircleShape)
+                .clickable(animatePress, null) {
+                    state.playing = false
+                    val targets = state.scene.resolveAnimationTargets(state.selectedId, MultiSelect.active, MultiSelect.ids, state.timeMs)
+                    if (targets.isNotEmpty()) {
+                        animateOpen = targets
+                    } else {
+                        Toast.makeText(context, R.string.animation_needs_object, Toast.LENGTH_SHORT).show()
+                    }
+                },
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(PanelIcons.Animate, animateLabel, Modifier.size(24.dp), tint = Am.Accent)
+            HoldName(animateLabel)
         }
     }
-    open?.let { AnimationSheet(state, it) { open = null } }
+    transitionOpen?.let { cuts -> TransitionSheet(state, cuts) { transitionOpen = null } }
+    animateOpen?.let { ids -> AnimationSheet(state, ids) { animateOpen = null } }
+}
+
+@Composable
+internal fun TransitionButton(state: EditorState, modifier: Modifier, compact: Boolean = false, fromEnd: Boolean = false) {
+    val context = LocalContext.current
+    var open by remember { mutableStateOf<List<Pair<Long, Long>>?>(null) }
+    val press = remember { MutableInteractionSource() }
+    val desk = deskLayout
+    Box(
+        modifier
+            .size(if (desk) 32.dp else if (compact) 46.dp else 48.dp)
+            .testTag("transition_button")
+            .clickable(interactionSource = press, indication = null) {
+                state.playing = false
+                val cuts = state.scene.resolveTransitionCuts(state.selectedId, MultiSelect.active, MultiSelect.ids, state.timeMs)
+                if (!cuts.isNullOrEmpty()) {
+                    open = cuts
+                } else {
+                    val animatableCount = state.scene.layers.count { it.canAnimate && !it.hidden }
+                    val msg = if (animatableCount < 2) R.string.transition_needs_two else R.string.transition_needs_order
+                    Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
+                }
+            },
+        contentAlignment = Alignment.Center,
+    ) {
+        Box(
+            Modifier.size(if (desk) 30.dp else if (compact) 38.dp else 48.dp).pressScale(press).shadow(if (desk) 0.dp else 4.dp, CircleShape).background(Am.Panel, CircleShape).border(if (desk) 1.2.dp else 1.8.dp, Am.OnDark, CircleShape),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(ChromeIcons.Transition, stringResource(R.string.transition_title), Modifier.size(if (desk) 16.dp else if (compact) 18.dp else 22.dp), tint = Am.OnDark)
+        }
+        HoldName(stringResource(R.string.transition_title))
+    }
+    open?.let { cuts -> TransitionSheet(state, cuts) { open = null } }
+}
+
+@Composable
+internal fun AnimateButton(state: EditorState, modifier: Modifier) {
+    val context = LocalContext.current
+    var open by remember { mutableStateOf<Set<Long>?>(null) }
+    val clear = animateDpAsState(if (state.previewPanelOpen) PreviewPanelWidth else 0.dp, ThemeMotion.enter(), label = "animate-clear")
+    val press = remember { MutableInteractionSource() }
+    Box(
+        (if (deskLayout) modifier.size(30.dp) else modifier.offset { IntOffset(-clear.value.roundToPx(), 0) }.padding(12.dp).size(48.dp))
+            .testTag("animate_button")
+            .pressScale(press)
+            .shadow(if (deskLayout) 0.dp else 4.dp, CircleShape).background(Am.Panel, CircleShape).border(if (deskLayout) 1.2.dp else 1.8.dp, Am.Accent, CircleShape)
+            .clickable(press, null) {
+                state.playing = false
+                val targets = state.scene.resolveAnimationTargets(state.selectedId, MultiSelect.active, MultiSelect.ids, state.timeMs)
+                if (targets.isNotEmpty()) {
+                    open = targets
+                } else {
+                    Toast.makeText(context, R.string.animation_needs_object, Toast.LENGTH_SHORT).show()
+                }
+            },
+        contentAlignment = Alignment.Center,
+    ) {
+        Icon(PanelIcons.Animate, stringResource(R.string.a11y_animate), Modifier.size(if (deskLayout) 18.dp else 24.dp), tint = Am.Accent)
+        HoldName(stringResource(R.string.a11y_animate))
+    }
+    open?.let { ids -> AnimationSheet(state, ids) { open = null } }
 }
 
 private val PreviewPanelWidth = 55.dp

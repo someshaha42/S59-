@@ -2,19 +2,17 @@ package app.absentmotion.export
 
 import androidx.annotation.StringRes
 import app.absentmotion.R
-import app.absentmotion.ai.AiModel
 
 enum class FrameInterpolation(@StringRes val label: Int) {
     Off(R.string.export_interpolation_off),
     Blend(R.string.export_interpolation_blend),
     Flow(R.string.export_interpolation_flow),
-    Ai(R.string.export_interpolation_ai),
 }
 
-enum class SmoothLevel(@StringRes val label: Int, internal val model: AiModel, val padding: Int) {
-    Low(R.string.export_level_low, AiModel.SmoothLow, 32),
-    Medium(R.string.export_level_medium, AiModel.SmoothMedium, 32),
-    High(R.string.export_level_high, AiModel.SmoothHigh, 64),
+enum class SmoothLevel(@StringRes val label: Int, val padding: Int) {
+    Low(R.string.export_level_low, 32),
+    Medium(R.string.export_level_medium, 32),
+    High(R.string.export_level_high, 64),
 }
 
 enum class MotionBlur(@StringRes val label: Int, val soft: Float) {

@@ -60,10 +60,6 @@ import app.absentmotion.ui.export.ExportIcons
 import app.absentmotion.ui.editor.reorderGrip
 import app.absentmotion.ui.editor.reorderLift
 import app.absentmotion.ui.editor.reorderSlot
-import app.absentmotion.ai.aiMarks
-import app.absentmotion.ui.editor.effects.AiMarkRow
-import app.absentmotion.ui.editor.effects.AiMarkRowGap
-import app.absentmotion.ui.editor.effects.AiMarkRowHeight
 import app.absentmotion.ui.editor.effects.EffectIcons
 import app.absentmotion.ui.editor.effects.AddedEffectBadge
 import app.absentmotion.ui.theme.Am
@@ -74,14 +70,12 @@ import androidx.compose.animation.core.animate
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.unit.LayoutDirection
 import app.absentmotion.ui.editor.effects.EffectSwipe
 import app.absentmotion.ui.editor.effects.effectSwipe
-import app.absentmotion.ui.editor.rememberHaptic
 import app.absentmotion.ui.theme.Motion
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
@@ -168,12 +162,10 @@ internal fun EffectsPanel(state: EditorState, modifier: Modifier) {
         val listScroll = remember(layer.id) { ScrollState(0) }
         CardSwap(if (instance == null) -1 else index, Modifier.weight(1f).fillMaxHeight(), list = { cards ->
             val scroll = listScroll
-            val marks = layer.aiMarks
-            val reorder = rememberReorder(state, scroll, top = 6.5.dp + (AiMarkRowHeight + AiMarkRowGap) * marks.size)
+            val reorder = rememberReorder(state, scroll, top = 6.5.dp)
             val id = layer.id
             val effects = layer.effects
             Column(Modifier.fillMaxSize().deskVerticalScroll(scroll)) {
-                for (mark in marks) Box(Modifier.cardAway(cards, -1)) { AiMarkRow(state, mark) }
                 key(reorder.generation) {
                     effects.forEachIndexed { i, effect ->
                         EffectListRow(state, reorder, i, effects.size, effect, catalog.find(effect["id"] ?: ""), cards) { from, to ->
@@ -308,7 +300,6 @@ private fun EffectHeader(state: EditorState, index: Int, effect: XmlNode, defini
 private fun EffectListRow(state: EditorState, reorder: Reorder, index: Int, count: Int, effect: XmlNode, definition: EffectDefinition?, cards: CardScope, move: (Int, Int) -> Unit) {
     val visible = effect["hidden"] != "true"
     val scope = rememberCoroutineScope()
-    val tick = rememberHaptic(state)
     val fling = EffectSwipe.FLING_DP * LocalDensity.current.density
     val toStart = if (LocalLayoutDirection.current == LayoutDirection.Rtl) 1 else -1
     var offset by remember { mutableFloatStateOf(0f) }
@@ -322,9 +313,7 @@ private fun EffectListRow(state: EditorState, reorder: Reorder, index: Int, coun
         return true
     }
     fun drag(dx: Float, width: Float) {
-        val was = offset >= width * EffectSwipe.DELETE_SHARE
         offset = (offset + dx * toStart).coerceAtLeast(0f)
-        if (!was && offset >= width * EffectSwipe.DELETE_SHARE) tick(HapticFeedbackType.GestureThresholdActivate)
     }
     fun release(velocity: Float?, width: Float) {
         if (velocity == null || !EffectSwipe.commits(offset, width, velocity * toStart, EffectSwipe.DELETE_SHARE, fling)) {

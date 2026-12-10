@@ -10,9 +10,6 @@ import app.absentmotion.i18n.UiText
 import app.absentmotion.i18n.txt
 
 enum class Feature(@StringRes val label: Int, val inCompatible: Boolean) {
-    AiEnhance(R.string.feature_ai_enhance, inCompatible = false),
-    BestCutout(R.string.feature_best_cutout, inCompatible = false),
-    AiSmooth(R.string.export_interpolation_ai, inCompatible = false),
     FlowHigh(R.string.feature_flow_high, inCompatible = false),
 }
 

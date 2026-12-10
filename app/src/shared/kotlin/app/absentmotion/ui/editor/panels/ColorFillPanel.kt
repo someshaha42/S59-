@@ -61,7 +61,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import app.absentmotion.ai.shiftedMedia
+import app.absentmotion.media.shiftedMedia
 import app.absentmotion.editor.EditorState
 import app.absentmotion.editor.keepCopy
 import app.absentmotion.editor.FullColor

@@ -2190,7 +2190,7 @@
     <string name="transition_title">Transition</string>
     <string name="transition_add_between">Add a transition between the two clips</string>
     <string name="transition_needs_two">Select two clips to add a transition between them.</string>
-    <string name="transition_needs_visual">Sound, camera and null layers cannot have transitions.</string>
+    <string name="transition_needs_visual">Audio layers cannot have transitions.</string>
     <string name="transition_needs_order">No cut here: one clip must start and end later than the other.</string>
     <string name="transition_clip">Clip</string>
     <string name="transition_second_clip">the second clip</string>
@@ -2217,6 +2217,7 @@
     <string name="transition_flash">Flash</string>
     <string name="transition_shake">Shake</string>
     <string name="animation_title">Animations</string>
+    <string name="animation_needs_object">Add an object (text, video, image, shape, or layer) first.</string>
     <string name="animation_in">In</string>
     <string name="animation_out">Out</string>
     <string name="animation_loop">Loop</string>

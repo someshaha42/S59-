@@ -1,7 +1,6 @@
 package app.absentmotion.media
 
 import android.content.Context
-import app.absentmotion.ai.uprightToFrame
 import java.io.Closeable
 import kotlin.math.ceil
 import kotlin.math.sqrt

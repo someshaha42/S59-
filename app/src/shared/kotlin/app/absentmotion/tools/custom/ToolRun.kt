@@ -52,13 +52,12 @@ import java.io.File
 
 internal val HostCalls: Map<String, Perm?> = buildMap {
     listOf("progress", "status", "log").forEach { put(it, null) }
-    listOf("info", "trim", "compress", "extractAudio", "gif", "merge", "convertImage", "stills", "keyframes", "beats", "upscale").forEach { put(it, Perm.Media) }
+    listOf("info", "trim", "compress", "extractAudio", "gif", "merge", "convertImage", "stills", "keyframes", "beats").forEach { put(it, Perm.Media) }
     listOf("get", "set", "remove", "keep", "file").forEach { put("storage.$it", Perm.Storage) }
     listOf("info", "layers", "keyframes", "addMedia", "frame").forEach { put("project.$it", Perm.Project) }
     put("clipboard.copy", Perm.Clipboard)
     put("save", Perm.Save)
     listOf("gradient", "clear").forEach { put("theme.$it", Perm.Theme) }
-    put("haptics.play", Perm.Haptics)
     put("ui.badge", null)
     put("ui.toast", null)
 }
@@ -306,19 +305,6 @@ internal class ToolSession(
                 retriever.release()
             }
         }
-        "upscale" -> {
-            if (!app.absentmotion.platform.PlatformFeatures.ai)
-                throw ToolStop("AI upscaling isn't available")
-            val p = picked(a.opt(0))
-            if (p.source.video) throw ToolStop("upscale takes a picture")
-            val o = options(a, 1)
-            val chosen = app.absentmotion.ai.EnhanceOptions(if (o.optInt("scale", 2) >= 4) app.absentmotion.ai.EnhanceMode.Upscale4 else app.absentmotion.ai.EnhanceMode.Upscale2, cartoon = o.optBoolean("anime", false))
-            if (!app.absentmotion.ai.imageFits(p.source.width, p.source.height, chosen)) throw ToolStop("the picture is too big to upscale")
-            for (model in chosen.models) if (!model.installed(context)) throw ToolStop("Required AI model is not installed")
-            val declaration = app.absentmotion.model.MediaDeclaration(app.absentmotion.model.XmlNode("media", mapOf("uri" to p.uri.toString(), "width" to "${p.source.width}", "height" to "${p.source.height}", "orientation" to "${p.rotation}")))
-            val out = blocking { app.absentmotion.ai.AiEnhance.image(context, p.uri.toString(), declaration, chosen, { f, _ -> progress(0.1f + f * 0.9f) }, upright = true) }
-            made(Compressed(out.file, "image/png", false))
-        }
         "keyframes" -> blocking { keyframeTimes(context, fileOf(a.opt(0)).uri) }.map { it / 1000 }
         "beats" -> {
             val f = fileOf(a.opt(0))
@@ -386,7 +372,6 @@ internal class ToolSession(
             null
         }
         "theme.clear" -> { ToolEffects.clearBackdrop(context, tool.key); null }
-        "haptics.play" -> ToolEffects.haptic(a.optString(0))
         "ui.toast" -> { ToolEffects.toast(tool.key, a.optString(0).take(80).filter { !it.isISOControl() }); null }
         "ui.badge" -> { ToolEffects.badge(tool.key, a.optString(0).take(24).filter { !it.isISOControl() }); null }
         "project.addMedia" -> {

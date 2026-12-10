@@ -1,7 +1,6 @@
 package app.absentmotion.editor
 
 import app.absentmotion.R
-import app.absentmotion.ai.cutoutMatte
 import app.absentmotion.model.FrameRef
 import app.absentmotion.model.HoldEasing
 import app.absentmotion.model.formatFloats
@@ -21,7 +20,7 @@ import app.absentmotion.model.valueAt
 import app.absentmotion.model.withoutValueLinks
 import kotlin.math.roundToInt
 
-internal val Layer.isPlainGroup: Boolean get() = kind == "embedScene" && link == null && nested != null && cutoutMatte == null
+internal val Layer.isPlainGroup: Boolean get() = kind == "embedScene" && link == null && nested != null
 
 internal val Layer.picksFrames: Boolean get() = isPlainGroup || (kind == "embedScene" && link != null && nested != null)
 

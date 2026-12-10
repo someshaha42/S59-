@@ -164,7 +164,7 @@ const val LOOP_MAX_MS = 4000
 
 private const val EDGE = 1e-4f
 private val Rest = mapOf("opacity" to floatArrayOf(1f), "location" to floatArrayOf(0f, 0f, 0f), "scale" to floatArrayOf(1f, 1f), "rotation" to floatArrayOf(0f))
-private val NotVisual = setOf("audio", "camera", "nullobj")
+private val NotVisual = setOf("audio")
 
 val Layer.canAnimate: Boolean get() = kind !in NotVisual
 
@@ -303,6 +303,56 @@ fun Scene.cutAt(timeMs: Int): Pair<Layer, Layer>? {
         if (gap <= bestGap) { best = shown[i] to shown[j]; bestGap = gap }
     }
     return best
+}
+
+fun Scene.resolveAnimationTargets(selectedId: Long?, multiActive: Boolean, multiIds: Set<Long>, timeMs: Int): Set<Long> {
+    if (multiActive && multiIds.isNotEmpty()) {
+        val chosen = layers.filter { it.id in multiIds && it.canAnimate }.mapTo(LinkedHashSet()) { it.id }
+        if (chosen.isNotEmpty()) return chosen
+    }
+    selectedId?.let { id ->
+        if (layer(id)?.canAnimate == true) return setOf(id)
+    }
+    val fallback = layers.lastOrNull { it.canAnimate && !it.hidden && it.activeAt(timeMs) }
+        ?: layers.lastOrNull { it.canAnimate && !it.hidden }
+        ?: layers.lastOrNull { it.canAnimate }
+    return fallback?.let { setOf(it.id) } ?: emptySet()
+}
+
+fun Scene.resolveTransitionCuts(selectedId: Long?, multiActive: Boolean, multiIds: Set<Long>, timeMs: Int): List<Pair<Long, Long>>? {
+    if (multiActive && multiIds.isNotEmpty()) {
+        val chosen = layers.filter { it.id in multiIds && it.canAnimate }
+            .sortedWith(compareBy<Layer> { it.startTime }.thenBy { it.endTime }.thenBy { it.id })
+        val near = (1000 / fps.coerceAtLeast(1)).coerceAtLeast(1)
+        val adjacent = chosen.zipWithNext().mapNotNull { (a, b) ->
+            (a.id to b.id).takeIf { b.startTime.toLong() <= a.endTime.toLong() + near && cutBetween(a.id, b.id) != null }
+        }
+        if (adjacent.isNotEmpty()) return adjacent
+        val loose = chosen.zipWithNext().mapNotNull { (a, b) ->
+            cutBetween(a.id, b.id)?.let { it.first.id to it.second.id }
+        }
+        if (loose.isNotEmpty()) return loose
+    }
+    cutAt(timeMs)?.let { return listOf(it.first.id to it.second.id) }
+    val shown = layers.filter { it.canAnimate && !it.hidden }
+    if (shown.size < 2) return null
+    val candidates = buildList {
+        for (i in shown.indices) for (j in i + 1 until shown.size) {
+            val pair = cutBetween(shown[i].id, shown[j].id) ?: continue
+            add(pair)
+        }
+    }
+    if (candidates.isEmpty()) return null
+    val near = 2000 / fps.coerceAtLeast(1)
+    val best = candidates.minWith(
+        compareBy<Pair<Layer, Layer>>(
+            { (a, b) -> if (selectedId != null && a.id != selectedId && b.id != selectedId) 1 else 0 },
+            { (a, b) -> if (b.startTime <= a.endTime + near) 0 else 1 },
+            { (a, b) -> abs(b.startTime - a.endTime) },
+            { (a, b) -> abs(2 * timeMs - b.startTime - a.endTime) },
+        ),
+    )
+    return listOf(best.first.id to best.second.id)
 }
 
 data class TransitionResult(val scene: Scene, val note: UiText? = null)

@@ -13,7 +13,7 @@ import android.os.Environment
 import android.provider.OpenableColumns
 import androidx.core.content.FileProvider
 import app.absentmotion.R
-import app.absentmotion.ai.AudioCopy
+import app.absentmotion.media.AudioCopy
 import app.absentmotion.audio.AudioClip
 import app.absentmotion.audio.OfflineMix
 import app.absentmotion.audio.PcmDecoder

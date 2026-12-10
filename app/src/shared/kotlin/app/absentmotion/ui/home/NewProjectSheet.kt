@@ -525,7 +525,7 @@ private fun SavedPage(form: Form, settings: AppSettings, sizes: List<SavedSize>)
     var renaming by remember { mutableStateOf<SavedSize?>(null) }
     Row(Modifier.fillMaxSize().padding(start = 27.dp, end = 18.dp)) {
         sizes.forEach { size ->
-            SavedTile(size, form.shows(size), settings.vibration, { form.pick(size) }, { renaming = size }) {
+            SavedTile(size, form.shows(size), { form.pick(size) }, { renaming = size }) {
                 settings.savedSizes = SavedSizes.without(settings.savedSizes, size)
             }
         }
@@ -541,7 +541,7 @@ private fun SavedPage(form: Form, settings: AppSettings, sizes: List<SavedSize>)
 }
 
 @Composable
-private fun SavedTile(size: SavedSize, selected: Boolean, vibrate: Boolean, onClick: () -> Unit, onRename: () -> Unit, onDelete: () -> Unit) {
+private fun SavedTile(size: SavedSize, selected: Boolean, onClick: () -> Unit, onRename: () -> Unit, onDelete: () -> Unit) {
     var menu by remember { mutableStateOf(false) }
     val pick = remember { HoldPick() }
     val rename = stringResource(R.string.rename)
@@ -557,7 +557,7 @@ private fun SavedTile(size: SavedSize, selected: Boolean, vibrate: Boolean, onCl
                     onClick { onClick(); true }
                     customActions = listOf(CustomAccessibilityAction(rename) { onRename(); true }, CustomAccessibilityAction(delete) { onDelete(); true })
                 }
-                .clickable(onClick = onClick).holdToPick(pick, vibrate) { menu = true }.padding(horizontal = 9.25.dp),
+                .clickable(onClick = onClick).holdToPick(pick) { menu = true }.padding(horizontal = 9.25.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Box(Modifier.size(w.dp, h.dp).frameLook(selected))

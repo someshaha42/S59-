@@ -43,7 +43,6 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.CustomAccessibilityAction
@@ -62,11 +61,6 @@ import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.absentmotion.R
-import app.absentmotion.ai.AiAction
-import app.absentmotion.ai.AiKind
-import app.absentmotion.ai.AiTools
-import app.absentmotion.ai.aiMarks
-import app.absentmotion.ai.withoutAiMark
 import app.absentmotion.editor.EditorState
 import app.absentmotion.editor.applySpeedCurve
 import app.absentmotion.model.CURVE_FASTEST
@@ -93,7 +87,6 @@ import app.absentmotion.model.withPointNear
 import app.absentmotion.model.without
 import app.absentmotion.ui.editor.ChromeIcons
 import app.absentmotion.ui.editor.PanelIcons
-import app.absentmotion.ui.editor.rememberHaptic
 import app.absentmotion.ui.editor.videoStripPicture
 import app.absentmotion.ui.theme.Am
 import app.absentmotion.ui.theme.animatedColor
@@ -147,7 +140,7 @@ private fun CurveTile(label: String, points: List<CurvePoint>?, chosen: Boolean,
 }
 
 @Composable
-internal fun SpeedCurveEditor(state: EditorState, layer: Layer, ai: AiTools, base: List<CurvePoint>, close: () -> Unit, modifier: Modifier) {
+internal fun SpeedCurveEditor(state: EditorState, layer: Layer, base: List<CurvePoint>, close: () -> Unit, modifier: Modifier) {
     val timing = remember(layer.node) { VideoTiming(layer) }
     val span = remember(layer.node) { layer.curveSpan(timing) }
     val stored = remember(layer.node) { layer.speedCurve() ?: flatCurve(timing.speed(0.0)) }
@@ -193,12 +186,6 @@ internal fun SpeedCurveEditor(state: EditorState, layer: Layer, ai: AiTools, bas
             } else RampChip(stringResource(R.string.speed_curve_add_point), points.size < CURVE_MOST_POINTS, modifier = Modifier.weight(1f)) {
                 points.withPointNear(playhead ?: -1f)?.let { (next, index) -> state.applySpeedCurve(next); picked = index }
             }
-            val canSmooth = layer.mediaFill?.video == true && ai.running == null
-            Text(stringResource(R.string.smooth_clip), Modifier.alpha(if (canSmooth) 1f else 0.35f), color = Am.OnDark, fontSize = 12.sp, maxLines = 1, softWrap = false)
-            ThinSwitch(layer.aiMarks.any { it.kind == AiKind.Smooth }, enabled = canSmooth) { on ->
-                state.playing = false
-                if (on) ai.apply(AiAction.Smooth) else state.edit { it.withoutAiMark(layer.id, AiKind.Smooth) }
-            }
         }
     }
 }
@@ -213,7 +200,6 @@ private fun CurveGraph(
     val onScrub by rememberUpdatedState(scrub)
     val onMove by rememberUpdatedState(move)
     val onDrop by rememberUpdatedState(drop)
-    val haptic = rememberHaptic(state)
     val outline = remember(points) { points.outline() }
     val measurer = rememberTextMeasurer(cacheSize = 4)
     val labelStyle = TextStyle(color = PanelCaption, fontSize = deskSp(9f), fontFamily = androidx.compose.material3.LocalTextStyle.current.fontFamily)
@@ -259,7 +245,6 @@ private fun CurveGraph(
                         }
                         val target = g.at(start[near]) + (change.position - down.position)
                         val speed = steppedSpeed(snappedToOne(g.speed(target.y), snapReach)).coerceIn(CURVE_SLOWEST, CURVE_FASTEST)
-                        if (speed == 1f && !snapped) haptic(HapticFeedbackType.SegmentTick)
                         snapped = speed == 1f
                         result = start.moved(near, g.u(target.x), speed)
                         onMove(result)

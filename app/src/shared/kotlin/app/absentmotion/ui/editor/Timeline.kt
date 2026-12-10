@@ -114,8 +114,6 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import app.absentmotion.R
 import androidx.compose.ui.platform.LocalFocusManager
-import androidx.compose.ui.platform.LocalHapticFeedback
-import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import app.absentmotion.platform.SystemClock
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.TextMeasurer
@@ -161,8 +159,8 @@ import app.absentmotion.model.Layer
 import app.absentmotion.model.videoTiming
 import androidx.compose.foundation.background
 import androidx.compose.ui.Alignment
-import app.absentmotion.ai.trimmedClip
-import app.absentmotion.ai.withClip
+import app.absentmotion.media.trimmedClip
+import app.absentmotion.media.withClip
 import app.absentmotion.model.KeyScope
 import app.absentmotion.model.withKeyframesMoved
 import app.absentmotion.ui.theme.Am
@@ -293,14 +291,9 @@ private class TimelineStyles(font: androidx.compose.ui.text.font.FontFamily?) {
 fun Timeline(state: EditorState, modifier: Modifier = Modifier) {
     val density = LocalDensity.current
     val scope = rememberCoroutineScope()
-    val haptic = LocalHapticFeedback.current
     val focus = LocalFocusManager.current
     val wide = LocalWide.current
-    val view = remember(state, density) {
-        TimelineView(state, density, scope).also { v ->
-            v.onTick = { if (state.settings.vibration) haptic.performHapticFeedback(HapticFeedbackType.SegmentFrequentTick) }
-        }
-    }
+    val view = remember(state, density) { TimelineView(state, density, scope) }
     view.wide = wide
     view.rail = LocalRail.current
     val measurer = rememberTextMeasurer(cacheSize = if (deskLayout) 128 else 64)
@@ -366,7 +359,7 @@ fun Timeline(state: EditorState, modifier: Modifier = Modifier) {
             .then(if (deskLayout) Modifier.onGloballyPositioned { view.coordinates = it } else Modifier)
             .pointerInput(view) {
                 if (deskLayout) desktopTimelineGestures(view, focus)
-                else timelineGestures(view) { if (state.settings.vibration) haptic.performHapticFeedback(HapticFeedbackType.LongPress) }
+                else timelineGestures(view) {}
             }
             .drawBehind { drawTimeline(view, measurer, styles, eye, eyeOff, locks, outline, mediaPictures, appear.value) },
     ) {

@@ -32,7 +32,6 @@ class AppSettings(private val context: Context) {
         set(value) = Unit
     private var playbackSpeedState by mutableIntStateOf(prefs.getInt("playbackSpeed", 4).takeIf { it in listOf(1, 2, 4) } ?: 4)
     private var xmlUploadState by mutableStateOf(prefs.getBoolean("xmlUpload", true))
-    private var vibrationState by mutableStateOf(prefs.getBoolean("trimLimitVibration", true))
     private var basicTransformState by mutableStateOf(prefs.getBoolean("basicTransform", true))
     private var rotate3dState by mutableStateOf(prefs.getBoolean("rotate3d", false))
     private var rotateFreeState by mutableStateOf(prefs.getBoolean("rotateFree", false))
@@ -153,21 +152,11 @@ class AppSettings(private val context: Context) {
         get() = ffampState
         set(value) { ffampState = value; prefs.edit().putBoolean(app.absentmotion.media.FFAMP_PREF, value).apply() }
 
-    var vibration: Boolean
-        get() = vibrationState
-        set(value) { vibrationState = value; prefs.edit().putBoolean("trimLimitVibration", value).apply() }
-
     private var scrubSnapState by mutableStateOf(prefs.getBoolean("scrubSnapBookmarks", false))
 
     var scrubSnap: Boolean
         get() = scrubSnapState
         set(value) { scrubSnapState = value; prefs.edit().putBoolean("scrubSnapBookmarks", value).apply() }
-
-    private var transitionInPreviewState by mutableStateOf(prefs.getBoolean("transitionInPreview", false))
-
-    var transitionInPreview: Boolean
-        get() = transitionInPreviewState
-        set(value) { transitionInPreviewState = value; prefs.edit().putBoolean("transitionInPreview", value).apply() }
 
     private var dragPastEdgeState by mutableStateOf(prefs.getBoolean("dragPastEdge", true))
 
@@ -348,7 +337,6 @@ class AppSettings(private val context: Context) {
 
     companion object {
         val LAYER_DURATIONS = listOf(1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 15, 20, 25, 30, 45, 60)
-        fun vibrates(context: Context) = context.getSharedPreferences("settings", Context.MODE_PRIVATE).getBoolean("trimLimitVibration", true)
     }
 }
 

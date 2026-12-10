@@ -5,7 +5,6 @@ import android.graphics.Canvas
 import android.graphics.Paint
 import android.os.Bundle
 import android.view.GestureDetector
-import app.absentmotion.platform.appHaptic
 import android.view.MotionEvent
 import android.view.View
 import android.view.ViewConfiguration
@@ -33,13 +32,13 @@ import app.absentmotion.ui.theme.Am
 internal fun EffectRuler(
     value: Float, step: Float, min: Float, max: Float, enabled: Boolean,
     onStart: () -> Unit, onValue: (Float) -> Unit, onEnd: () -> Unit,
-    modifier: Modifier = Modifier, default: Float? = null, vibrate: Boolean = true,
+    modifier: Modifier = Modifier, default: Float? = null,
 ) {
     val scope = rememberCoroutineScope()
     key(LocalDensity.current.density) {
         AndroidView(modifier = modifier, factory = { EffectRulerView(it, scope) },
             onRelease = { it.stop() },
-            update = { it.configure(value, step, min, max, enabled, onStart, onValue, onEnd, default, vibrate) })
+            update = { it.configure(value, step, min, max, enabled, onStart, onValue, onEnd, default) })
     }
 }
 
@@ -67,7 +66,6 @@ private class EffectRulerView(context: Context, private val scope: CoroutineScop
     private var fine = false
     private var fineX = 0f
     private var reset: Float? = null
-    private var vibrate = true
     private var tapUp = 0L
     private var resetting = false
     private var vertical = false
@@ -87,7 +85,6 @@ private class EffectRulerView(context: Context, private val scope: CoroutineScop
             fine = true
             fineX = e.x
             begin()
-            if (vibrate) appHaptic(click = true)
             invalidate()
         }
 
@@ -123,8 +120,7 @@ private class EffectRulerView(context: Context, private val scope: CoroutineScop
     })
 
     fun configure(value: Float, step: Float, min: Float, max: Float, enabled: Boolean,
-                  onStart: () -> Unit, onValue: (Float) -> Unit, onEnd: () -> Unit, default: Float? = null, vibrate: Boolean = true) {
-        this.vibrate = vibrate
+                  onStart: () -> Unit, onValue: (Float) -> Unit, onEnd: () -> Unit, default: Float? = null) {
         start = onStart; change = onValue; end = onEnd; reset = default
         this.step = step.takeIf { it > 0f } ?: 1f
         low = tick(min); high = tick(max)
@@ -224,7 +220,6 @@ private class EffectRulerView(context: Context, private val scope: CoroutineScop
             start()
             change(value.coerceIn(low * step, high * step))
             end()
-            if (vibrate) appHaptic(click = false)
             return true
         }
         if (event.actionMasked == MotionEvent.ACTION_MOVE && !tracking && !fine && rulerScrollsPanel(event.rawX - downX, event.rawY - downY, interceptSlop.toFloat())) {

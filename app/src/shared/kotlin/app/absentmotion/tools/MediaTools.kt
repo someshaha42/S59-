@@ -7,7 +7,7 @@ import android.media.MediaMetadataRetriever
 import android.net.Uri
 import androidx.compose.ui.graphics.ImageBitmap
 import app.absentmotion.R
-import app.absentmotion.ai.argbInto
+import app.absentmotion.media.argbInto
 import app.absentmotion.export.ExportError
 import app.absentmotion.export.GifWriter
 import app.absentmotion.export.gifSampleEstimate

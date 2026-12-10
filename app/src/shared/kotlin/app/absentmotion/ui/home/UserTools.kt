@@ -175,7 +175,6 @@ internal fun ToolPermissions(manifest: ToolManifest, added: Set<Perm> = emptySet
             Perm.Storage -> stringResource(R.string.ctool_perm_storage)
             Perm.Project -> stringResource(R.string.ctool_perm_project)
             Perm.Theme -> stringResource(R.string.ctool_perm_theme)
-            Perm.Haptics -> stringResource(R.string.ctool_perm_haptics)
             Perm.Network -> stringResource(R.string.ctool_perm_network)
             Perm.Download -> stringResource(R.string.ctool_perm_download, manifest.downloadMb)
             Perm.Clipboard -> stringResource(R.string.ctool_perm_clipboard)
@@ -600,7 +599,5 @@ internal fun Modifier.toolBackdrop(): Modifier = composed {
 
 @Composable
 fun ToolHost() {
-    val haptics = androidx.compose.ui.platform.LocalHapticFeedback.current
-    LaunchedEffect(haptics) { ToolEffects.haptics.collect { haptics.performHapticFeedback(it) } }
     ToolVerificationWarning()
 }

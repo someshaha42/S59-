@@ -1,8 +1,6 @@
 package app.absentmotion.ui.home
 
 import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
-import androidx.compose.ui.hapticfeedback.HapticFeedbackType
-import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.zIndex
@@ -98,9 +96,9 @@ import app.absentmotion.ui.theme.animatedColor
 import kotlin.math.roundToInt
 import app.absentmotion.ui.HoldName
 
-internal val DefaultToolOrder = listOf("compress", "trim", "extract", "gif", "merge", "enhance", "convert")
+internal val DefaultToolOrder = listOf("compress", "trim", "extract", "gif", "merge", "convert")
 
-internal val DefaultHiddenTools = setOf("gif", "merge", "enhance", "convert")
+internal val DefaultHiddenTools = setOf("gif", "merge", "convert")
 
 internal fun toolOrder(saved: List<String>): List<String> {
     val valid = DefaultToolOrder.toSet()
@@ -123,7 +121,6 @@ internal fun toolInfo(id: String): ToolInfo = when (id) {
     "extract" -> ToolInfo(HomeIcons.Audio, R.string.tools_extract, R.string.tools_extract_about, 4)
     "gif" -> ToolInfo(HomeIcons.Gif, R.string.tools_gif, R.string.tools_gif_about, 5)
     "merge" -> ToolInfo(HomeIcons.Merge, R.string.tools_merge, R.string.tools_merge_about, 9)
-    "enhance" -> ToolInfo(HomeIcons.Compress, R.string.tools_enhance_image, R.string.tools_enhance_image_about, 6)
     "convert" -> ToolInfo(HomeIcons.ImageConvert, R.string.tools_convert_image, R.string.tools_convert_image_about, 8)
     else -> ToolInfo(HomeIcons.Compress, R.string.tools_compress, R.string.tools_compress_about, 1)
 }
@@ -189,7 +186,6 @@ internal fun ToolsTab(modifier: Modifier, store: ProjectStore, settings: AppSett
         3 -> TrimScreen { open = 0 }
         4 -> ExtractAudioScreen { open = 0 }
         5 -> GifScreen { open = 0 }
-        6 -> EnhanceImageScreen { open = 0 }
         8 -> ConvertImageScreen { open = 0 }
         9 -> MergeScreen { open = 0 }
     }

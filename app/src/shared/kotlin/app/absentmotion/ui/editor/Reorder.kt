@@ -28,10 +28,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.graphics.drawscope.translate
-import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
@@ -43,17 +41,10 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 
 @Composable
-internal fun rememberHaptic(state: EditorState): (HapticFeedbackType) -> Unit {
-    val haptic = LocalHapticFeedback.current
-    return remember(state, haptic) { { type -> if (state.settings.vibration) haptic.performHapticFeedback(type) } }
-}
-
-@Composable
 internal fun rememberReorder(state: EditorState, scroll: ScrollState, top: Dp, pitch: Dp = 43.5.dp): Reorder {
     val scope = rememberCoroutineScope()
-    val tick = rememberHaptic(state)
     val density = LocalDensity.current
-    return remember(scroll, density, top, pitch) { with(density) { Reorder(scope, scroll, pitch.toPx(), top.toPx(), tick) } }
+    return remember(scroll, density, top, pitch) { with(density) { Reorder(scope, scroll, pitch.toPx(), top.toPx()) } }
 }
 
 @Stable
@@ -62,7 +53,6 @@ internal class Reorder(
     private val scroll: ScrollState,
     val pitch: Float,
     private val top: Float,
-    private val tick: (HapticFeedbackType) -> Unit,
 ) {
     var held by mutableIntStateOf(-1)
         private set
@@ -88,7 +78,6 @@ internal class Reorder(
         start = RowDrag.fingerY(top, index, pitch, anchor)
         held = index
         target = index
-        tick(HapticFeedbackType.GestureThresholdActivate)
         scope.launch { lift.animateTo(1f, tween(LIFT_MS, easing = Motion.EaseOut)) }
         job = scope.launch { push() }
     }
@@ -126,7 +115,6 @@ internal class Reorder(
         val to = RowDrag.target(held, offset, pitch, count)
         if (to == target) return
         target = to
-        tick(HapticFeedbackType.SegmentTick)
     }
 
     private suspend fun push() {

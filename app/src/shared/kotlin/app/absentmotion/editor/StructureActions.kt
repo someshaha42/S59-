@@ -39,8 +39,8 @@ import app.absentmotion.model.isKeyframed
 import app.absentmotion.model.keyframes
 import app.absentmotion.model.withKeyframes
 import app.absentmotion.model.withBlend
-import app.absentmotion.ai.trimmedClip
-import app.absentmotion.ai.withClip
+import app.absentmotion.media.trimmedClip
+import app.absentmotion.media.withClip
 import kotlin.math.abs
 import kotlin.math.asin
 import kotlin.math.atan2
@@ -573,7 +573,8 @@ internal fun Scene.withPastedStyle(ids: List<Long>, timeMs: Int, from: Layer, me
         val target = scene.layer(id) ?: continue
         val own = MotionSlot.entries.mapNotNull { slot -> target.motion(slot)?.let { slot to it } }
         val keepFade = StylePart.Motions !in parts && own.any { it.second.transition }
-        val pasteBlend = StylePart.Blending in parts && target.canAnimate && from.canAnimate
+        val canBlend = { l: Layer -> l.kind !in setOf("audio", "camera", "nullobj") }
+        val pasteBlend = StylePart.Blending in parts && canBlend(target) && canBlend(from)
         val refade = pasteBlend && StylePart.Motions !in parts && own.isNotEmpty() && !keepFade
         val moved = StylePart.Transform in parts && target.kind != "audio" && from.kind != "audio" && (target.kind == from.kind || target.canAnimate && from.canAnimate)
         scene = scene.update(id, timeMs) { l ->

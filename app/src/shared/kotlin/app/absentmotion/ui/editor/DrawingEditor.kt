@@ -92,13 +92,11 @@ import app.absentmotion.ui.editor.panels.drawLoupe
 import androidx.compose.foundation.gestures.drag
 import androidx.compose.ui.graphics.drawscope.Stroke as DrawStroke
 import androidx.compose.ui.graphics.toArgb
-import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.input.pointer.PointerIcon
 import androidx.compose.ui.input.pointer.isAltPressed
 import androidx.compose.ui.input.pointer.isShiftPressed
 import androidx.compose.ui.input.pointer.pointerHoverIcon
-import androidx.compose.ui.platform.LocalHapticFeedback
 import kotlin.math.abs
 import kotlin.math.sqrt
 
@@ -308,7 +306,6 @@ private fun FreehandOverlay(state: EditorState, mode: FreehandMode, modifier: Mo
     val frame = { previewFrame(size.width.toFloat(), size.height.toFloat(), 0f, state.scene.width.toFloat(), state.scene.height.toFloat(), state.canvasZoom, state.canvasPan) }
     val strokes = remember { mutableStateListOf<LiveStroke>() }
     val scope = rememberCoroutineScope()
-    val haptic = LocalHapticFeedback.current
     var cursor by remember { mutableStateOf<Offset?>(null) }
     var picking by remember { mutableStateOf<Offset?>(null) }
     val smartStrokes = remember { mutableStateListOf<SmartStroke>() }
@@ -457,7 +454,6 @@ private fun FreehandOverlay(state: EditorState, mode: FreehandMode, modifier: Mo
                             val event = if (waiting) withTimeoutOrNull((StraightenMs - (now - stillSince)).coerceAtLeast(1L)) { awaitPointerEvent() } else awaitPointerEvent()
                             if (event == null) {
                                 live.straighten()
-                                if (state.settings.vibration) haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                                 continue
                             }
                             val change = event.changes.firstOrNull { it.id == down.id } ?: break

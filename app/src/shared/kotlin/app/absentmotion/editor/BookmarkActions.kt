@@ -3,16 +3,19 @@ package app.absentmotion.editor
 import app.absentmotion.R
 import app.absentmotion.i18n.AppText
 import app.absentmotion.platform.Context
-import app.absentmotion.ai.SPEECH_RATE
-import app.absentmotion.ai.speechChunks
 import app.absentmotion.audio.Beats
 import app.absentmotion.audio.OfflineMix
 import app.absentmotion.audio.Resampler
+import app.absentmotion.audio.SincBank
 import app.absentmotion.audio.soundUri
+import app.absentmotion.export.AudioMix
+import app.absentmotion.export.ExportAudio
 import app.absentmotion.model.Scene
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
 import java.io.Closeable
+import kotlin.coroutines.coroutineContext
 import kotlin.math.abs
 import kotlin.math.roundToInt
 
@@ -61,4 +64,50 @@ suspend fun EditorState.markBeats(context: Context): Int {
         s.withBookmarks(times)
     }
     return added
+}
+
+private const val SPEECH_RATE = 16000
+private const val SPEECH_CHUNK = SPEECH_RATE
+
+private fun speechSamples(startMs: Int, endMs: Int) = maxOf(SPEECH_RATE, ((endMs - startMs) * (SPEECH_RATE / 1000L)).toInt())
+
+private suspend fun speechChunks(mix: AudioMix, startMs: Int, endMs: Int, progress: (Float) -> Unit, sink: (FloatArray, Int) -> Unit) {
+    val rate = ExportAudio.SAMPLE_RATE
+    val step = rate / SPEECH_RATE.toDouble()
+    val taps = Resampler.TAPS
+    val total = speechSamples(startMs, endMs)
+    val chunk = FloatArray(SPEECH_CHUNK)
+    var held = 0
+    val block = 4096
+    val window = FloatArray((block + 4 * taps) * 2)
+    var base = -2L * taps
+    var filled = 2 * taps
+    val first = Math.round(startMs / 1000.0 * rate)
+    var fetched = 0L
+    val pair = FloatArray(2)
+    val sinc = SincBank()
+    fun us(frame: Long) = Math.round(frame * 1e6 / rate)
+    var i = 0
+    while (i < total) {
+        coroutineContext.ensureActive()
+        val keep = ((i * step).toLong() - taps - base).toInt().coerceIn(0, filled)
+        System.arraycopy(window, 2 * keep, window, 0, 2 * (filled - keep))
+        base += keep
+        filled -= keep
+        val pcm = mix(us(first + fetched), us(first + fetched + block))
+        for (k in pcm.indices) window[2 * filled + k] = pcm[k] / 32768f
+        filled += pcm.size / 2
+        fetched += pcm.size / 2
+        while (i < total) {
+            val position = i * step
+            val j = position.toLong()
+            if (j + taps >= base + filled) break
+            Resampler.sample(window, (j - base).toInt(), (position - j).toFloat(), Resampler.ULTRA, step, pair, sinc)
+            chunk[held++] = (pair[0] + pair[1]) / 2
+            i++
+            if (held == chunk.size) { sink(chunk, held); held = 0 }
+        }
+        progress(i.toFloat() / total)
+    }
+    if (held > 0) sink(chunk, held)
 }

@@ -48,9 +48,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import app.absentmotion.ai.AiAction
-import app.absentmotion.ai.AiTools
-import app.absentmotion.ai.QUICK_SHARPEN
 import app.absentmotion.audio.AudioFx
 import app.absentmotion.audio.FxKind
 import app.absentmotion.audio.VoicePreset
@@ -77,7 +74,6 @@ import app.absentmotion.model.canAnimate
 import app.absentmotion.model.effectTargets
 import app.absentmotion.model.effects
 import app.absentmotion.model.isKeyframed
-import app.absentmotion.ui.editor.CaptionsSheet
 import app.absentmotion.ui.editor.PanelIcons
 import app.absentmotion.ui.editor.FavouriteStar
 import app.absentmotion.ui.editor.DropOrRise
@@ -174,7 +170,6 @@ private fun BrowserBody(state: EditorState, pickFile: () -> Unit) {
     val catalog by state.engine.effects.collectAsState()
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    val ai = remember(state, context, scope) { AiTools(context.applicationContext, state, scope) }
     val history = remember { context.getSharedPreferences("effects", 0) }
     var recent by remember { mutableStateOf(history.getString("recent", "")!!.split('|').filter { it.isNotEmpty() }) }
     var favourites by remember { mutableStateOf(history.getStringSet("favourites", emptySet())!!.toSet()) }
@@ -189,7 +184,6 @@ private fun BrowserBody(state: EditorState, pickFile: () -> Unit) {
     var creator by remember { mutableStateOf<String?>(null) }
     var packCategory by remember { mutableStateOf<String?>(null) }
     var searching by remember { mutableStateOf(false) }
-    var captionClip by remember { mutableStateOf<Long?>(null) }
     var query by remember { mutableStateOf("") }
     var detail by remember { mutableStateOf(state.effectDetail?.let(catalog::find)) }
     LaunchedEffect(catalog) { detail = detail?.id?.let(catalog::find) }
@@ -291,7 +285,7 @@ private fun BrowserBody(state: EditorState, pickFile: () -> Unit) {
     val creatorTiles = creators.entries.sortedBy { creatorName(it.value).lowercase() }
     val creatorCategories = creatorTiles.filter { it.key in catalog.shownAddedCreators }
         .map { (slug, effects) -> (CreatorCategoryPrefix + slug) to creatorName(effects) }
-    val listed = catalog.categories.let { all -> if (hasSound) all.filter { it.first != "ai" } + ("audio" to audioName) + all.filter { it.first == "ai" } else all } +
+    val listed = (if (hasSound) catalog.categories + ("audio" to audioName) else catalog.categories) +
         creatorCategories + (AddedEffectCategory to addedName)
     val page = listOf(searching, category, creator)
     var shownDetail by remember { mutableStateOf<EffectDefinition?>(null) }
@@ -299,7 +293,6 @@ private fun BrowserBody(state: EditorState, pickFile: () -> Unit) {
     fun pageAt() = if (audio || searching || detail != null || creator != null) -1 else listed.indexOfFirst { it.first == category }
     val at = pageAt()
     val rtl = androidx.compose.ui.platform.LocalLayoutDirection.current == androidx.compose.ui.unit.LayoutDirection.Rtl
-    val tick = app.absentmotion.ui.editor.rememberHaptic(state)
     val density = androidx.compose.ui.platform.LocalDensity.current
     var shift by remember { mutableFloatStateOf(0f) }
     var slid by remember { mutableStateOf<Any?>(null) }
@@ -426,7 +419,7 @@ private fun BrowserBody(state: EditorState, pickFile: () -> Unit) {
         Swap(page, Modifier.fillMaxSize().effectSwipe(at >= 0, ::swipeStart, ::swipeDrag, ::swipeEnd), rise = if (slid == page || way != 0) 0.dp else 8.dp, shift = if (slid == page) 0.dp else 48.dp * way * (if (rtl) -1 else 1)) {
         if (catalog.message != null && !audio && creatorPage == null && category != AddedEffectCategory &&
             (app.absentmotion.platform.effectsMessageOnHome() ||
-                (category != null && category != "ai" && category != "audio" && category != "voice" && !searching && catalog.listed(category).isEmpty()))
+                (category != null && category != "audio" && category != "voice" && !searching && catalog.listed(category).isEmpty()))
         ) {
             Box(Modifier.fillMaxSize().then(slide).padding(24.dp), contentAlignment = Alignment.Center) {
                 Text(catalog.message!!, color = Am.OnDark, fontSize = 14.sp, textAlign = TextAlign.Center)
@@ -458,12 +451,8 @@ private fun BrowserBody(state: EditorState, pickFile: () -> Unit) {
                 searching -> byName + byPreset
                 else -> catalog.listed(category).sortedWith(compareBy({ it.isAdded }, { it.name.lowercase() }))
             }
-            val actions = if (app.absentmotion.platform.PlatformFeatures.ai && (searching || category == "ai")) AiAction.entries.filter { it.offered && (!audio || it == AiAction.Noise) && matchesSearch(query, stringResource(it.title)) } else emptyList()
             val resultGrid = grids.getOrPut(if (searching) "search:$query" else creatorPage?.let { CreatorCategoryPrefix + it } ?: category.orEmpty()) { androidx.compose.foundation.lazy.grid.LazyGridState() }
             LazyVerticalGrid(if (deskLayout || twoPane) GridCells.Adaptive(120.dp) else GridCells.Fixed(3), Modifier.fillMaxSize().then(slide).deskScrollbar(resultGrid), resultGrid, contentPadding = PaddingValues(if (deskLayout) 16.dp else 10.dp)) {
-                if (app.absentmotion.platform.PlatformFeatures.ai && hasSound && (category == "ai" || searching && matchesSearch(query, context.getString(R.string.auto_captions)))) {
-                    item(key = "ai-captions") { AudioTile(stringResource(R.string.auto_captions), 5, true) { state.playing = false; captionClip = layer.id } }
-                }
                 if (!searching && folderCategories != null && packCategory == null) {
                     val names = catalog.categories.toMap()
                     items(folderCategories.entries.sortedBy { (key, _) -> catalog.categories.indexOfFirst { it.first == key }.let { if (it < 0) Int.MAX_VALUE else it } }.toList(), key = { "folder-${it.key}" }) { (key, effects) ->
@@ -477,7 +466,6 @@ private fun BrowserBody(state: EditorState, pickFile: () -> Unit) {
                     }
                     if (creators.isEmpty()) item(key = "added-empty", span = { androidx.compose.foundation.lazy.grid.GridItemSpan(maxLineSpan) }) { AddedEffectsEmpty() }
                 }
-                items(actions, key = { "ai-${it.name}" }) { action -> AiTile(action, layer, ai) }
                 items(results, key = { it.shortcut ?: it.id }) { effect ->
                     EffectTile(catalog, effect, 100f, { if (effect in byPreset) detail = effect else pick(effect) }, { detail = effect }, effect.id in favourites)
                 }
@@ -522,7 +510,7 @@ private fun BrowserBody(state: EditorState, pickFile: () -> Unit) {
                         Modifier.align(Alignment.Center).padding(horizontal = 24.dp), color = Am.OnDarkDim, fontSize = 13.sp, textAlign = TextAlign.Center)
                     }
                     }
-                    if (!twoPane) PageDots(favPage, rtl, tick, Modifier.align(Alignment.BottomCenter)) { favPage = it }
+                    if (!twoPane) PageDots(favPage, rtl, Modifier.align(Alignment.BottomCenter)) { favPage = it }
                 }
                 listed.chunked(if (twoPane) 4 else 2).forEach { row ->
                     Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(1.5.dp)) {
@@ -548,13 +536,6 @@ private fun BrowserBody(state: EditorState, pickFile: () -> Unit) {
         }
         }
     }
-    AiVideoDialog(ai, state.scene)
-    AiNoiseDialog(ai)
-    AiCutoutDialog(ai, state.scene)
-    AiRemoveDialog(ai, state.scene)
-    AiEnhanceDialog(ai, state.scene) { catalog.find(QUICK_SHARPEN)?.let(::pick) }
-    AiProgressDialog(ai)
-    captionClip?.let { id -> CaptionsSheet(state, clipId = id) { captionClip = null; close() } }
 }
 
 internal val VoiceOrder = listOf(FxKind.HighPitch, FxKind.LowPitch, FxKind.Voice)
@@ -656,7 +637,6 @@ private fun EffectsCategoryTile(
     Box(modifier.then(style).then(interaction), Alignment.Center) {
         when {
             slug != null -> Thumbnail(catalog, creators[slug]?.let { creatorPicture(it) }, Modifier.fillMaxSize(), ContentScale.Crop)
-            key == "ai" -> AiBackdrop(Modifier.fillMaxSize())
             key == "audio" -> AudioBackdrop(Modifier.fillMaxSize())
             else -> Thumbnail(catalog, catalog.listed(key).firstOrNull { (!it.isAdded || key == AddedEffectCategory) && key !in it.alsoIn }?.thumbnail, Modifier.fillMaxSize(), ContentScale.Crop)
         }

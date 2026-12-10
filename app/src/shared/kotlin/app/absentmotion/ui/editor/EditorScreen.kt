@@ -79,17 +79,9 @@ fun EditorScreen(state: EditorState, onExit: () -> Unit) {
         Box(Modifier.fillMaxSize()) {
             EditorBody(state, onExit)
             if (!state.lookOnly) ToolTicks(state)
-            state.enhanceCompare?.let { images ->
-                app.absentmotion.ui.home.ToolSheet(stringResource(R.string.ai_compare), { state.enhanceCompare = null }, bottom = {
-                    app.absentmotion.ui.home.BigButton(stringResource(R.string.action_close), Modifier.fillMaxWidth().padding(16.dp)) { state.enhanceCompare = null }
-                }) {
-                    app.absentmotion.ui.editor.effects.EnhanceCompare(images, Modifier.padding(vertical = 16.dp))
-                }
-            }
             val color = remember { arrayOfNulls<FullColor>(1) }.also { if (state.fullColor != null) it[0] = state.fullColor }[0]
             Presence(state.fullColor != null) { color?.let { PhoneScreen(onDismiss = { state.endGesture(); state.fullColor = null }, title = stringResource(R.string.color), onConfirm = { state.endGesture(); state.fullColor = null }) { Box(Modifier.fillMaxSize().presence(rise = 16.dp)) { FullColorPicker(state, it) } } } }
             if (state.cameraOpen) EditorCamera(state, scope)
-            if (state.captionsOpen) CaptionsSheet(state) { state.captionsOpen = false }
             if (state.recordOpen) RecordSheet(state, { state.recordOpen = false })
             if (deskLayout) SourcePickBar(state, Modifier.align(Alignment.BottomCenter).padding(16.dp).widthIn(max = 560.dp).fillMaxWidth().clip(androidx.compose.foundation.shape.RoundedCornerShape(12.dp)))
         }
@@ -191,7 +183,6 @@ internal fun EditorTools(state: EditorState, scope: kotlinx.coroutines.Coroutine
                 3 -> app.absentmotion.ui.home.TrimScreen { close() }
                 4 -> app.absentmotion.ui.home.ExtractAudioScreen { close() }
                 5 -> app.absentmotion.ui.home.GifScreen { close() }
-                6 -> app.absentmotion.ui.home.EnhanceImageScreen { close() }
                 8 -> app.absentmotion.ui.home.ConvertImageScreen { close() }
                 9 -> app.absentmotion.ui.home.MergeScreen { close() }
             }
@@ -223,8 +214,7 @@ private fun PhoneEditorBody(state: EditorState, onExit: () -> Unit, addLibrary: 
                     Preview(state, Modifier.fillMaxSize())
                     (state.drawing as? app.absentmotion.editor.PointMode)?.let { PointOverlay(state, it, Modifier.fillMaxSize()) }
                     Presence(state.previewPanelOpen) { PreviewModePanel(state, Modifier.align(Alignment.CenterEnd).presence(slideX = 0.4f)) }
-                    AnimateButton(state, Modifier.align(Alignment.BottomEnd))
-                    if (state.settings.transitionInPreview) TransitionButton(state, Modifier.align(Alignment.BottomStart).padding(12.dp))
+                    MotionButtons(state, Modifier.align(Alignment.BottomEnd))
                     HistoryNotes(state, Modifier.align(Alignment.BottomCenter))
                 }
                 Box(Modifier.fillMaxWidth().height(46.dp).enterFade(skip = shown)) {
@@ -253,7 +243,7 @@ private val MinPreview = 120.dp
 private val MinLower = 140.dp
 
 @Composable
-internal fun LowerPanels(state: EditorState, addLibrary: AddLibrary, top: Boolean = false, transitionHere: Boolean = true) {
+internal fun LowerPanels(state: EditorState, addLibrary: AddLibrary, top: Boolean = false) {
     Swap(
         when {
             state.sourcePick != null -> "pick"
@@ -274,7 +264,6 @@ internal fun LowerPanels(state: EditorState, addLibrary: AddLibrary, top: Boolea
             state.addOpen -> AddPopup(state, lower.height(AddPopupHeight), addLibrary)
             MultiSelect.active -> MultiBar(state, lower.height(48.dp))
             state.selectedId == null -> {
-                if (transitionHere && !state.settings.transitionInPreview) TransitionButton(state, Modifier.align(Alignment.BottomEnd).padding(bottom = 58.dp), fromEnd = true)
                 AddButton(state, Modifier.align(Alignment.BottomEnd))
             }
             state.volumeOpen && state.panel == EditorPanel.Tools -> key(state.selectedId) { app.absentmotion.ui.editor.panels.PhoneFit(lower.height(PanelHeight)) { VolumePanel(state, Modifier.fillMaxSize()) } }

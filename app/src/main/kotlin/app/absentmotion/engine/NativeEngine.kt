@@ -1,22 +1,37 @@
 package app.absentmotion.engine
 
 import android.graphics.Bitmap
+import android.graphics.BlurMaskFilter
 import android.graphics.Canvas
 import android.graphics.Color
+import android.graphics.ColorMatrix
+import android.graphics.ColorMatrixColorFilter
 import android.graphics.Matrix
 import android.graphics.Paint
 import android.graphics.Path
+import android.graphics.PorterDuff
+import android.graphics.PorterDuffXfermode
 import android.graphics.Rect
 import android.graphics.RectF
 import android.graphics.Typeface
 import android.hardware.HardwareBuffer
 import android.view.Surface
+import app.absentmotion.model.CROP_ID
+import app.absentmotion.model.DrawTool
 import app.absentmotion.model.Easing
 import app.absentmotion.model.Layer
+import app.absentmotion.model.MediaFillMode
 import app.absentmotion.model.Scene
 import app.absentmotion.model.XmlNode
 import app.absentmotion.model.content
-import app.absentmotion.model.font
+import app.absentmotion.model.cropBox
+import app.absentmotion.model.cropIndex
+import app.absentmotion.model.effectProperty
+import app.absentmotion.model.effects
+import app.absentmotion.model.finiteFloat
+import app.absentmotion.model.mediaCrop
+import app.absentmotion.model.nestedTime
+import app.absentmotion.model.strokes
 import app.absentmotion.model.textAlign
 import app.absentmotion.model.textSize
 import java.io.File
@@ -26,6 +41,7 @@ import java.util.concurrent.atomic.AtomicLong
 import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.cos
+import kotlin.math.hypot
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.pow
@@ -40,6 +56,7 @@ class NativeEngine(internal val backend: Backend = Backend.GL) : AutoCloseable {
     private val targets = ConcurrentHashMap<Long, Surface>()
     private val encoderBlitters = ConcurrentHashMap<Long, EglBitmapBlitter>()
     private val pictures = ConcurrentHashMap<String, Bitmap>()
+    private val videoFrames = ConcurrentHashMap<String, Bitmap>()
     private var encoderScratchBitmap: Bitmap? = null
     @Volatile private var scene: Scene? = null
     @Volatile private var cameraView = true
@@ -66,9 +83,6 @@ class NativeEngine(internal val backend: Backend = Backend.GL) : AutoCloseable {
     fun timing(target: Long): String = """{"drawMs":1.0}"""
 
     fun setScene(xml: String, keepHeld: Boolean = false) {
-        if (!keepHeld) {
-            // keep pictures cached unless explicitly cleared
-        }
         scene = runCatching { Scene.parse(xml) }.getOrNull()
     }
 
@@ -82,15 +96,25 @@ class NativeEngine(internal val backend: Backend = Backend.GL) : AutoCloseable {
 
     val maxPictureSize: Int get() = 4096
 
-    fun setPicture(uri: String, bitmap: Bitmap?, layerId: Long = 0): Boolean {
+    fun setPicture(uri: String, bitmap: Bitmap?, layerId: Long = 0, crop: Rect? = null): Boolean {
         val key = pictureKey(uri, layerId)
         if (bitmap == null) {
             pictures.remove(key)?.recycle()
             if (layerId == 0L) pictures.remove(uri)?.recycle()
             return true
         }
+        if (bitmap.isRecycled) return false
         val copy = runCatching {
-            bitmap.copy(Bitmap.Config.ARGB_8888, false)
+            val validCrop = crop?.takeIf {
+                it.left >= 0 && it.top >= 0 && it.right <= bitmap.width && it.bottom <= bitmap.height &&
+                    it.width() > 0 && it.height() > 0 &&
+                    (it.left != 0 || it.top != 0 || it.right != bitmap.width || it.bottom != bitmap.height)
+            }
+            if (validCrop != null) {
+                Bitmap.createBitmap(bitmap, validCrop.left, validCrop.top, validCrop.width(), validCrop.height())
+            } else {
+                bitmap.copy(Bitmap.Config.ARGB_8888, false)
+            }
         }.getOrNull() ?: return false
         pictures.put(key, copy)?.recycle()
         return true
@@ -105,6 +129,19 @@ class NativeEngine(internal val backend: Backend = Backend.GL) : AutoCloseable {
         range: Int = 0,
         crop: Rect? = null,
     ): Boolean = false
+
+    fun setVideoFrame(
+        uri: String,
+        bitmap: Bitmap,
+        layerId: Long,
+        pts: Long,
+        crop: Rect? = null,
+    ): Boolean {
+        if (bitmap.isRecycled) return false
+        val copy = runCatching { bitmap.copy(Bitmap.Config.ARGB_8888, false) }.getOrNull() ?: return false
+        videoFrames.put("${pictureKey(uri, layerId)}#$pts", copy)?.recycle()
+        return setPicture(uri, bitmap, layerId, crop)
+    }
 
     fun setVideoFrame(
         uri: String,
@@ -126,9 +163,23 @@ class NativeEngine(internal val backend: Backend = Backend.GL) : AutoCloseable {
         blur: Boolean,
         flowParams: FloatArray,
         made: Bitmap?,
-    ): Boolean = false
+    ): Boolean {
+        val chosen = if (made != null && !made.isRecycled) made else {
+            val pick = if (t < 0.5f) pts.getOrElse(1) { pts.firstOrNull() ?: 0L } else pts.getOrElse(2) { pts.lastOrNull() ?: 0L }
+            videoFrames["${pictureKey(uri, layerId)}#$pick"]
+        } ?: return true
+        return setPicture(uri, chosen, layerId)
+    }
 
     fun moshStart(uri: String, layerId: Long, pts: LongArray, mosh: FloatArray, flow: FloatArray): Int = 0
+
+    fun moshFrame(
+        uri: String,
+        layerId: Long,
+        step: Int,
+        bitmap: Bitmap,
+        crop: Rect? = null,
+    ): Boolean = setPicture(uri, bitmap, layerId, crop)
 
     fun moshFrame(
         uri: String,
@@ -143,6 +194,14 @@ class NativeEngine(internal val backend: Backend = Backend.GL) : AutoCloseable {
     fun videoTrail(uri: String, layerId: Long, shown: Long, tags: LongArray, step: Float): LongArray = LongArray(0)
 
     fun setTrailBudget(layerMb: Int) {}
+
+    fun videoTrailFrame(
+        uri: String,
+        layerId: Long,
+        tag: Long,
+        bitmap: Bitmap,
+        crop: Rect? = null,
+    ): Boolean = setPicture(uri, bitmap, layerId, crop)
 
     fun videoTrailFrame(
         uri: String,
@@ -220,6 +279,7 @@ class NativeEngine(internal val backend: Backend = Backend.GL) : AutoCloseable {
                 solo = view.solo,
                 soloIds = view.soloIds.toSet(),
                 gridSpacing = view.gridSpacing,
+                drawBackground = true,
             )
             canvas.restore()
         }
@@ -311,17 +371,18 @@ class NativeEngine(internal val backend: Backend = Backend.GL) : AutoCloseable {
         val sy = height.toFloat() / doc.height.coerceAtLeast(1)
         canvas.save()
         canvas.scale(sx, sy)
-        drawSceneContent(canvas, doc, timeMs.roundToInt(), 0, emptySet(), 0f)
+        drawSceneContent(canvas, doc, timeMs.roundToInt(), 0, emptySet(), 0f, drawBackground = true)
         canvas.restore()
     }
 
     fun layerQuad(layerId: Long, timeMs: Double): FloatArray? {
         val doc = scene ?: return null
-        val layer = doc.layerAt(layerId, timeMs.roundToInt()) ?: return null
+        val t = timeMs.roundToInt()
+        val layer = doc.layerAt(layerId, t) ?: return null
         val (w, h) = layerSize(layer)
         val hw = w / 2f
         val hh = h / 2f
-        val matrix = computeLayerMatrix(doc, layer, timeMs.roundToInt())
+        val matrix = computeLayerMatrix(doc, layer, t)
         val pts = floatArrayOf(-hw, -hh, hw, -hh, hw, hh, -hw, hh)
         matrix.mapPoints(pts)
         return pts
@@ -331,8 +392,9 @@ class NativeEngine(internal val backend: Backend = Backend.GL) : AutoCloseable {
 
     fun layerMatrix(layerId: Long, timeMs: Double): FloatArray? {
         val doc = scene ?: return null
-        val layer = doc.layerAt(layerId, timeMs.roundToInt()) ?: return null
-        val matrix = computeLayerMatrix(doc, layer, timeMs.roundToInt())
+        val t = timeMs.roundToInt()
+        val layer = doc.layerAt(layerId, t) ?: return null
+        val matrix = computeLayerMatrix(doc, layer, t)
         val values = FloatArray(9)
         matrix.getValues(values)
         return values + values
@@ -403,6 +465,8 @@ class NativeEngine(internal val backend: Backend = Backend.GL) : AutoCloseable {
         clearBufferBitmaps()
         pictures.values.forEach { it.recycle() }
         pictures.clear()
+        videoFrames.values.forEach { it.recycle() }
+        videoFrames.clear()
     }
 
     private fun pictureKey(uri: String, layerId: Long): String = if (layerId == 0L) uri else "$layerId|$uri"
@@ -420,7 +484,7 @@ class NativeEngine(internal val backend: Backend = Backend.GL) : AutoCloseable {
             val sy = height.toFloat() / doc.height.coerceAtLeast(1)
             canvas.save()
             canvas.scale(sx, sy)
-            drawSceneContent(canvas, doc, timeMs.roundToInt(), 0, emptySet(), 0f)
+            drawSceneContent(canvas, doc, timeMs.roundToInt(), 0, emptySet(), 0f, drawBackground = true)
             canvas.restore()
             val out = ByteArray(width * height * 4)
             bmp.copyPixelsToBuffer(ByteBuffer.wrap(out))
@@ -430,6 +494,134 @@ class NativeEngine(internal val backend: Backend = Backend.GL) : AutoCloseable {
         }
     }
 
+    private data class LayerFxState(
+        val matrix: Matrix = Matrix(),
+        val alphaMul: Float = 1f,
+        val exposureStops: Float = 0f,
+        val glowIntensity: Float = 0f,
+        val blurStrength: Float = 0f,
+        val overlayColor: Int? = null,
+        val overlayAmount: Float = 0f,
+        val wipeStart: Float? = null,
+        val wipeAngle: Float = 0f,
+        val radialProgress: Float? = null,
+        val radialDirection: Float = 0f,
+        val radialStart: Float = 0f,
+    )
+
+    private fun evaluateLayerEffects(layer: Layer, timeMs: Int): LayerFxState {
+        var alphaMul = 1f
+        var exposureStops = 0f
+        var glowIntensity = 0f
+        var blurStrength = 0f
+        var overlayColor: Int? = null
+        var overlayAmount = 0f
+        var wipeStart: Float? = null
+        var wipeAngle = 0f
+        var radialProgress: Float? = null
+        var radialDirection = 0f
+        var radialStart = 0f
+        val matrix = Matrix()
+        val sec = (timeMs - layer.startTime) / 1000.0
+        val t = layer.t
+
+        fun XmlNode.num(name: String, default: Float): Float =
+            effectProperty(name)?.valueAt(t)?.finiteFloat() ?: default
+
+        for (fx in layer.effects) {
+            if (fx["hidden"] == "true") continue
+            when (fx["id"]) {
+                "absent.pulsesize" -> {
+                    val shrink = fx.num("shrink", 0.92f)
+                    val grow = fx.num("grow", 1.08f)
+                    val freq = fx.num("frequency", 1f)
+                    val s = (shrink + (grow - shrink) * (0.5 + 0.5 * sin(2.0 * PI * freq * sec))).toFloat()
+                    matrix.preScale(s, s)
+                }
+                "absent.swing" -> {
+                    val a1 = fx.num("angle1", -6f)
+                    val a2 = fx.num("angle2", 6f)
+                    val freq = fx.num("freq", 2f)
+                    val angle = (a1 + (a2 - a1) * (0.5 + 0.5 * sin(2.0 * PI * freq * sec))).toFloat()
+                    matrix.preRotate(-angle)
+                }
+                "absent.oscillate" -> {
+                    val angleDeg = fx.num("angle", 90f)
+                    val mag = fx.num("magnitude", 20f)
+                    val freq = fx.num("frequency", 1f)
+                    val disp = (mag * sin(2.0 * PI * freq * sec)).toFloat()
+                    val rad = Math.toRadians(angleDeg.toDouble())
+                    matrix.preTranslate((disp * cos(rad)).toFloat(), (disp * sin(rad)).toFloat())
+                }
+                "absent.spin" -> {
+                    val rpm = fx.num("rpm", 60f)
+                    val angle = ((rpm / 60.0) * 360.0 * sec).toFloat()
+                    matrix.preRotate(-angle)
+                }
+                "absent.autoshake" -> {
+                    val mag = fx.num("magnitude", 0f)
+                    val freq = fx.num("frequency", 14f)
+                    if (mag > 0f) {
+                        val dx = (mag * sin(2.0 * PI * freq * sec + 0.7)).toFloat()
+                        val dy = (mag * cos(2.0 * PI * freq * 1.13 * sec + 1.9)).toFloat()
+                        matrix.preTranslate(dx, dy)
+                    }
+                }
+                "absent.twirl" -> {
+                    val strength = fx.num("strength", 0f)
+                    if (abs(strength) > 0.001f) {
+                        matrix.preRotate(strength * 180f)
+                    }
+                }
+                "absent.glitch" -> {
+                    val intensity = fx.num("intensity", 0f)
+                    if (intensity > 0f) {
+                        val jitter = (intensity * 18f * sin(sec * 73.0)).toFloat()
+                        matrix.preTranslate(jitter, 0f)
+                    }
+                }
+                "absent.blur" -> blurStrength = max(blurStrength, fx.num("strength", 0f))
+                "absent.directionalblur" -> blurStrength = max(blurStrength, fx.num("blurLength", 0f) * 0.4f)
+                "absent.radialblur" -> blurStrength = max(blurStrength, fx.num("zoom", 0f) * 40f)
+                "absent.spinblur" -> blurStrength = max(blurStrength, fx.num("sweep", 0f))
+                "absent.smear" -> blurStrength = max(blurStrength, fx.num("length", 0f) * 0.15f)
+                "absent.dissolve" -> alphaMul *= (1f - fx.num("progress", 0f)).coerceIn(0f, 1f)
+                "absent.solid" -> {
+                    val amt = fx.num("amount", 0f).coerceIn(0f, 1f)
+                    if (amt > 0f) {
+                        overlayColor = parseHexColor(fx.effectProperty("color")?.valueAt(t))
+                        overlayAmount = amt
+                    }
+                }
+                "absent.exposure" -> exposureStops += fx.num("stops", 0f)
+                "absent.lightglow" -> glowIntensity = max(glowIntensity, fx.num("intensity", 0f))
+                "absent.wipe" -> {
+                    wipeStart = fx.num("start", 0f).coerceIn(0f, 1f)
+                    wipeAngle = fx.num("angle", 0f)
+                }
+                "absent.radialwipe" -> {
+                    radialProgress = fx.num("progress", 0f).coerceIn(0f, 360f)
+                    radialDirection = fx.num("direction", 0f)
+                    radialStart = fx.num("start", 0f)
+                }
+            }
+        }
+        return LayerFxState(
+            matrix = matrix,
+            alphaMul = alphaMul,
+            exposureStops = exposureStops,
+            glowIntensity = glowIntensity,
+            blurStrength = blurStrength,
+            overlayColor = overlayColor,
+            overlayAmount = overlayAmount,
+            wipeStart = wipeStart,
+            wipeAngle = wipeAngle,
+            radialProgress = radialProgress,
+            radialDirection = radialDirection,
+            radialStart = radialStart,
+        )
+    }
+
     private fun drawSceneContent(
         canvas: Canvas,
         doc: Scene,
@@ -437,36 +629,98 @@ class NativeEngine(internal val backend: Backend = Backend.GL) : AutoCloseable {
         solo: Int,
         soloIds: Set<Long>,
         gridSpacing: Float,
+        drawBackground: Boolean,
+        depth: Int = 0,
     ) {
+        if (depth > 4) return
         canvas.save()
         canvas.clipRect(0f, 0f, doc.width.toFloat(), doc.height.toFloat())
-        val bg = doc.bgColor
-        if (bg != 0) {
-            val bgPaint = Paint().apply { color = bg }
-            canvas.drawRect(0f, 0f, doc.width.toFloat(), doc.height.toFloat(), bgPaint)
-        } else {
-            drawCheckerboard(canvas, doc.width.toFloat(), doc.height.toFloat())
+        if (drawBackground) {
+            val bg = doc.bgColor
+            if (bg != 0) {
+                val bgPaint = Paint().apply { color = bg }
+                canvas.drawRect(0f, 0f, doc.width.toFloat(), doc.height.toFloat(), bgPaint)
+            } else {
+                drawCheckerboard(canvas, doc.width.toFloat(), doc.height.toFloat())
+            }
         }
 
         for (layer in doc.layers) {
             if (!layer.activeAt(timeMs)) continue
             if (solo != 0 && soloIds.isNotEmpty() && layer.id !in soloIds) continue
             val at = layer.at(timeMs, doc.fps)
+            val fx = evaluateLayerEffects(at, timeMs)
+            if (fx.alphaMul <= 0.001f) continue
+            if (fx.wipeStart != null && fx.wipeStart >= 0.999f) continue
+            if (fx.radialProgress != null && fx.radialProgress >= 359.9f) continue
+
             val matrix = computeLayerMatrix(doc, at, timeMs)
+            matrix.preConcat(fx.matrix)
+            val (w, h) = layerSize(at)
+            val hw = w / 2f
+            val hh = h / 2f
+
             canvas.save()
             canvas.concat(matrix)
+
+            applyFxClips(canvas, fx, hw, hh)
+
+            val needLayer = fx.alphaMul < 0.999f || fx.exposureStops != 0f || fx.glowIntensity > 0f || fx.blurStrength > 0.5f || fx.overlayAmount > 0.001f
+            var saveCount = -1
+            if (needLayer) {
+                val layerPaint = Paint().apply {
+                    this.alpha = (fx.alphaMul.coerceIn(0f, 1f) * 255).roundToInt()
+                    val lift = if (fx.exposureStops != 0f || fx.glowIntensity > 0f) {
+                        val mult = (2f.pow(fx.exposureStops * 0.5f) * (1f + fx.glowIntensity * 0.12f)).coerceIn(0.1f, 6f)
+                        val bias = (fx.glowIntensity * 12f).coerceIn(0f, 180f)
+                        ColorMatrixColorFilter(
+                            ColorMatrix(
+                                floatArrayOf(
+                                    mult, 0f, 0f, 0f, bias,
+                                    0f, mult, 0f, 0f, bias,
+                                    0f, 0f, mult, 0f, bias,
+                                    0f, 0f, 0f, 1f, 0f,
+                                ),
+                            ),
+                        )
+                    } else null
+                    if (lift != null) colorFilter = lift
+                    if (fx.blurStrength > 0.5f) {
+                        runCatching { maskFilter = BlurMaskFilter(fx.blurStrength.coerceAtMost(48f), BlurMaskFilter.Blur.NORMAL) }
+                    }
+                }
+                val bound = max(w, h) * 1.5f + 128f
+                saveCount = canvas.saveLayer(-bound, -bound, bound, bound, layerPaint)
+            }
+
             when (layer.kind) {
-                "shape", "image", "video", "embedScene", "draw" -> drawShapeLayer(canvas, at)
+                "shape", "image", "video" -> drawShapeLayer(canvas, at)
+                "drawing" -> drawDrawingLayer(canvas, at)
+                "embedScene" -> drawNestedSceneLayer(canvas, at, doc, timeMs, depth)
                 "text" -> drawTextLayer(canvas, at)
                 "nullobj" -> {
-                    val p = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                        color = 0x99FFFFFF.toInt()
-                        style = Paint.Style.STROKE
-                        strokeWidth = 2f
+                    val nullAlpha = (at.opacity.coerceIn(0f, 1f) * 153).roundToInt()
+                    if (nullAlpha > 0) {
+                        val p = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                            color = 0xFFFFFFFF.toInt()
+                            this.alpha = nullAlpha
+                            style = Paint.Style.STROKE
+                            strokeWidth = 2f
+                        }
+                        canvas.drawRect(-40f, -40f, 40f, 40f, p)
                     }
-                    canvas.drawRect(-40f, -40f, 40f, 40f, p)
                 }
             }
+
+            if (fx.overlayColor != null && fx.overlayAmount > 0.001f) {
+                val ovPaint = Paint().apply {
+                    color = fx.overlayColor
+                    alpha = (Color.alpha(fx.overlayColor) * fx.overlayAmount.coerceIn(0f, 1f)).roundToInt()
+                }
+                canvas.drawRect(-hw, -hh, hw, hh, ovPaint)
+            }
+
+            if (saveCount != -1) canvas.restoreToCount(saveCount)
             canvas.restore()
         }
 
@@ -487,6 +741,124 @@ class NativeEngine(internal val backend: Backend = Backend.GL) : AutoCloseable {
             }
         }
         canvas.restore()
+    }
+
+    private fun applyFxClips(canvas: Canvas, fx: LayerFxState, hw: Float, hh: Float) {
+        val wipe = fx.wipeStart
+        if (wipe != null && wipe > 0.001f) {
+            val diag = hypot(hw, hh) * 2f + 16f
+            val path = Path()
+            val rad = Math.toRadians(fx.wipeAngle.toDouble())
+            val nx = cos(rad).toFloat()
+            val ny = sin(rad).toFloat()
+            val tx = -ny
+            val ty = nx
+            val edge = (wipe * 2f - 1f)
+            val cx = nx * edge * hw
+            val cy = ny * edge * hh
+            val ex = cx + nx * diag
+            val ey = cy + ny * diag
+            path.moveTo(cx - tx * diag, cy - ty * diag)
+            path.lineTo(cx + tx * diag, cy + ty * diag)
+            path.lineTo(ex + tx * diag, ey + ty * diag)
+            path.lineTo(ex - tx * diag, ey - ty * diag)
+            path.close()
+            canvas.clipPath(path)
+        }
+        val radial = fx.radialProgress
+        if (radial != null && radial > 0.01f) {
+            val visibleSweep = (360f - radial).coerceIn(0f, 360f)
+            val r = hypot(hw, hh) * 2f + 16f
+            val path = Path().apply {
+                moveTo(0f, 0f)
+                val startDeg = -90f + fx.radialStart
+                val sweep = if (fx.radialDirection >= 0.5f) -visibleSweep else visibleSweep
+                arcTo(RectF(-r, -r, r, r), startDeg, sweep, false)
+                close()
+            }
+            canvas.clipPath(path)
+        }
+    }
+
+    private fun drawDrawingLayer(canvas: Canvas, layer: Layer) {
+        val alpha = (layer.opacity.coerceIn(0f, 1f) * 255).roundToInt()
+        if (alpha <= 0) return
+        val strokeList = layer.strokes
+        if (strokeList.isEmpty()) return
+        val hasEraser = strokeList.any { it.tool == DrawTool.Eraser }
+        val layerSave = if (hasEraser) {
+            canvas.saveLayer(null, Paint().apply { this.alpha = alpha })
+        } else {
+            -1
+        }
+        val effectiveAlphaScale = if (hasEraser) 255 else alpha
+        for (stroke in strokeList) {
+            if (stroke.points.isEmpty()) continue
+            val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                strokeCap = Paint.Cap.ROUND
+                strokeJoin = Paint.Join.ROUND
+                if (stroke.tool == DrawTool.Eraser) {
+                    xfermode = PorterDuffXfermode(PorterDuff.Mode.CLEAR)
+                    style = if (stroke.area) Paint.Style.FILL else Paint.Style.STROKE
+                    strokeWidth = stroke.width
+                } else {
+                    color = stroke.color
+                    this.alpha = (Color.alpha(stroke.color) * effectiveAlphaScale / 255).coerceIn(0, 255)
+                    style = if (stroke.tool == DrawTool.Fill) Paint.Style.FILL else Paint.Style.STROKE
+                    strokeWidth = stroke.width
+                    if (stroke.hardness < 0.99f && stroke.width > 1f) {
+                        val softRadius = ((1f - stroke.hardness) * stroke.width * 0.35f).coerceAtLeast(0.5f)
+                        runCatching { maskFilter = BlurMaskFilter(softRadius, BlurMaskFilter.Blur.NORMAL) }
+                    }
+                }
+            }
+            if (stroke.points.size == 1) {
+                val p = stroke.points[0]
+                paint.style = Paint.Style.FILL
+                canvas.drawCircle(p.x, p.y, stroke.width / 2f, paint)
+            } else {
+                val path = Path().apply {
+                    moveTo(stroke.points[0].x, stroke.points[0].y)
+                    for (i in 1 until stroke.points.size) {
+                        lineTo(stroke.points[i].x, stroke.points[i].y)
+                    }
+                    if (stroke.tool == DrawTool.Fill || (stroke.tool == DrawTool.Eraser && stroke.area)) close()
+                }
+                canvas.drawPath(path, paint)
+            }
+        }
+        if (layerSave != -1) canvas.restoreToCount(layerSave)
+    }
+
+    private fun drawNestedSceneLayer(canvas: Canvas, layer: Layer, hostDoc: Scene, hostTimeMs: Int, depth: Int) {
+        val nested = layer.nested ?: return
+        val alpha = (layer.opacity.coerceIn(0f, 1f) * 255).roundToInt()
+        if (alpha <= 0) return
+        val nestedTimeMs = layer.nestedTime(hostTimeMs.toDouble(), hostDoc.fps, quantize = false).ms
+        if (nestedTimeMs < 0.0) return
+        val nw = nested.width.coerceAtLeast(1).toFloat()
+        val nh = nested.height.coerceAtLeast(1).toFloat()
+        val (lw, lh) = layerSize(layer)
+        val sx = lw / nw
+        val sy = lh / nh
+        val save = if (alpha < 255) {
+            canvas.saveLayer(-lw / 2f, -lh / 2f, lw / 2f, lh / 2f, Paint().apply { this.alpha = alpha })
+        } else {
+            canvas.save()
+        }
+        canvas.translate(-lw / 2f, -lh / 2f)
+        canvas.scale(sx, sy)
+        drawSceneContent(
+            canvas = canvas,
+            doc = nested,
+            timeMs = nestedTimeMs.roundToInt(),
+            solo = 0,
+            soloIds = emptySet(),
+            gridSpacing = 0f,
+            drawBackground = nested.bgColor != 0,
+            depth = depth + 1,
+        )
+        canvas.restoreToCount(save)
     }
 
     private fun drawCheckerboard(canvas: Canvas, w: Float, h: Float) {
@@ -517,9 +889,38 @@ class NativeEngine(internal val backend: Backend = Backend.GL) : AutoCloseable {
         val hh = h / 2f
         val fillUri = layer.node["fillImage"] ?: layer.node["fillVideo"]
         val bmp = if (overrideColor == null && fillUri != null) findPicture(fillUri, layer.id) else null
-        if (bmp != null) {
+        if (bmp != null && !bmp.isRecycled) {
             val paint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG).apply { this.alpha = alpha }
-            canvas.drawBitmap(bmp, null, RectF(-hw, -hh, hw, hh), paint)
+            val cropBox = if (layer.cropIndex >= 0 && layer.effects[layer.cropIndex]["hidden"] != "true") layer.cropBox() else null
+            val mediaCrop = layer.mediaCrop
+            val srcLeft = ((mediaCrop?.left ?: 0f) + (cropBox?.left ?: 0f) * ((mediaCrop?.width ?: 1f))).coerceIn(0f, 0.99f)
+            val srcTop = ((mediaCrop?.top ?: 0f) + (cropBox?.top ?: 0f) * ((mediaCrop?.height ?: 1f))).coerceIn(0f, 0.99f)
+            val srcRight = ((mediaCrop?.left ?: 0f) + (1f - (cropBox?.right ?: 0f)) * ((mediaCrop?.width ?: 1f))).coerceIn(srcLeft + 0.01f, 1f)
+            val srcBottom = ((mediaCrop?.top ?: 0f) + (1f - (cropBox?.bottom ?: 0f)) * ((mediaCrop?.height ?: 1f))).coerceIn(srcTop + 0.01f, 1f)
+            val srcRect = Rect(
+                (srcLeft * bmp.width).roundToInt().coerceIn(0, bmp.width - 1),
+                (srcTop * bmp.height).roundToInt().coerceIn(0, bmp.height - 1),
+                (srcRight * bmp.width).roundToInt().coerceIn(1, bmp.width),
+                (srcBottom * bmp.height).roundToInt().coerceIn(1, bmp.height),
+            )
+            val mode = layer.mediaFill?.mode ?: MediaFillMode.Fill
+            val dstRect = if (mode == MediaFillMode.Stretch) {
+                RectF(-hw, -hh, hw, hh)
+            } else {
+                val srcW = srcRect.width().coerceAtLeast(1).toFloat()
+                val srcH = srcRect.height().coerceAtLeast(1).toFloat()
+                val sx = w / srcW
+                val sy = h / srcH
+                val scale = if (mode == MediaFillMode.Fit) min(sx, sy) else max(sx, sy)
+                val dw = srcW * scale / 2f
+                val dh = srcH * scale / 2f
+                RectF(-dw, -dh, dw, dh)
+            }
+            canvas.save()
+            canvas.clipPath(buildShapePath(layer, hw, hh))
+            canvas.drawBitmap(bmp, srcRect, dstRect, paint)
+            canvas.restore()
+            drawLayerStroke(canvas, layer, hw, hh, alpha, overrideColor)
             return
         }
         val fillColor = overrideColor ?: if (layer.fillType == "none") 0 else layer.fillColor
@@ -531,6 +932,10 @@ class NativeEngine(internal val backend: Backend = Backend.GL) : AutoCloseable {
         if (paint.alpha > 0) {
             drawShapeGeometry(canvas, layer, hw, hh, paint)
         }
+        drawLayerStroke(canvas, layer, hw, hh, alpha, overrideColor)
+    }
+
+    private fun drawLayerStroke(canvas: Canvas, layer: Layer, hw: Float, hh: Float, alpha: Int, overrideColor: Int?) {
         val strokeNode = layer.node.child("stroke")
         if (strokeNode != null && overrideColor == null) {
             val strokeColor = parseHexColor(strokeNode.child("color")?.get("value") ?: strokeNode["color"]) ?: 0xFFFFFFFF.toInt()
@@ -547,26 +952,22 @@ class NativeEngine(internal val backend: Backend = Backend.GL) : AutoCloseable {
         }
     }
 
-    private fun drawShapeGeometry(canvas: Canvas, layer: Layer, hw: Float, hh: Float, paint: Paint) {
+    private fun buildShapePath(layer: Layer, hw: Float, hh: Float): Path = Path().apply {
         when (layer.shape) {
-            ".circle", ".oval" -> canvas.drawOval(RectF(-hw, -hh, hw, hh), paint)
+            ".circle", ".oval" -> addOval(RectF(-hw, -hh, hw, hh), Path.Direction.CW)
             ".roundrect" -> {
                 val r = (layer.prop("roundness")?.getOrNull(0) ?: 0.25f) * min(hw, hh)
-                canvas.drawRoundRect(RectF(-hw, -hh, hw, hh), r, r, paint)
+                addRoundRect(RectF(-hw, -hh, hw, hh), r, r, Path.Direction.CW)
             }
             ".triangle" -> {
-                val path = Path().apply {
-                    moveTo(0f, -hh)
-                    lineTo(hw, hh)
-                    lineTo(-hw, hh)
-                    close()
-                }
-                canvas.drawPath(path, paint)
+                moveTo(0f, -hh)
+                lineTo(hw, hh)
+                lineTo(-hw, hh)
+                close()
             }
             ".star" -> {
                 val points = (layer.prop("pointCount")?.getOrNull(0) ?: 5f).roundToInt().coerceIn(3, 24)
                 val innerRatio = (layer.prop("innerRadius")?.getOrNull(0) ?: 0.45f).coerceIn(0.1f, 0.95f)
-                val path = Path()
                 val total = points * 2
                 for (i in 0 until total) {
                     val angle = -PI / 2.0 + i * PI / points
@@ -574,23 +975,32 @@ class NativeEngine(internal val backend: Backend = Backend.GL) : AutoCloseable {
                     val ry = if (i % 2 == 0) hh else hh * innerRatio
                     val px = (cos(angle) * rx).toFloat()
                     val py = (sin(angle) * ry).toFloat()
-                    if (i == 0) path.moveTo(px, py) else path.lineTo(px, py)
+                    if (i == 0) moveTo(px, py) else lineTo(px, py)
                 }
-                path.close()
-                canvas.drawPath(path, paint)
+                close()
             }
             ".poly", ".polygon" -> {
                 val sides = (layer.prop("sides")?.getOrNull(0) ?: 6f).roundToInt().coerceIn(3, 24)
-                val path = Path()
                 for (i in 0 until sides) {
                     val angle = -PI / 2.0 + i * 2.0 * PI / sides
                     val px = (cos(angle) * hw).toFloat()
                     val py = (sin(angle) * hh).toFloat()
-                    if (i == 0) path.moveTo(px, py) else path.lineTo(px, py)
+                    if (i == 0) moveTo(px, py) else lineTo(px, py)
                 }
-                path.close()
-                canvas.drawPath(path, paint)
+                close()
             }
+            else -> addRect(-hw, -hh, hw, hh, Path.Direction.CW)
+        }
+    }
+
+    private fun drawShapeGeometry(canvas: Canvas, layer: Layer, hw: Float, hh: Float, paint: Paint) {
+        when (layer.shape) {
+            ".circle", ".oval" -> canvas.drawOval(RectF(-hw, -hh, hw, hh), paint)
+            ".roundrect" -> {
+                val r = (layer.prop("roundness")?.getOrNull(0) ?: 0.25f) * min(hw, hh)
+                canvas.drawRoundRect(RectF(-hw, -hh, hw, hh), r, r, paint)
+            }
+            ".triangle", ".star", ".poly", ".polygon" -> canvas.drawPath(buildShapePath(layer, hw, hh), paint)
             else -> canvas.drawRect(-hw, -hh, hw, hh, paint)
         }
     }
@@ -630,6 +1040,22 @@ class NativeEngine(internal val backend: Backend = Backend.GL) : AutoCloseable {
             val lines = max(1, layer.content.count { it == '\n' } + 1)
             val h = max(60f, lines * layer.textSize * 3.6f)
             return w to h
+        }
+        if (layer.kind == "drawing") {
+            val pts = layer.strokes.flatMap { it.points }
+            if (pts.isNotEmpty()) {
+                val maxAbsX = pts.maxOf { abs(it.x) }.coerceAtLeast(80f)
+                val maxAbsY = pts.maxOf { abs(it.y) }.coerceAtLeast(80f)
+                return (maxAbsX * 2f) to (maxAbsY * 2f)
+            }
+        }
+        if (layer.kind == "embedScene") {
+            val sz = layer.prop("size")
+            if (sz != null && sz.size >= 2) {
+                return (sz[0] * 2f).coerceAtLeast(4f) to (sz[1] * 2f).coerceAtLeast(4f)
+            }
+            val nested = layer.nested
+            if (nested != null) return nested.width.toFloat() to nested.height.toFloat()
         }
         val sz = layer.prop("size")
         if (sz != null && sz.size >= 2) {
@@ -731,8 +1157,6 @@ class NativeEngine(internal val backend: Backend = Backend.GL) : AutoCloseable {
                 else -> x
             }
         }
-
-        fun captionCpuLevel(): Int = 0
 
         fun fontOpens(bytes: ByteArray, faces: Int): Boolean = bytes.isNotEmpty()
 

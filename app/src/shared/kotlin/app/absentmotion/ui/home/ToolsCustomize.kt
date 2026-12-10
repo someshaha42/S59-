@@ -44,11 +44,9 @@ import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.onPlaced
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -216,7 +214,7 @@ internal fun CustomizeToolsSheet(settings: AppSettings, onClose: () -> Unit) {
             shown.forEach { id ->
                 key(id) {
                     CustomizeRow(id, true, Modifier.animateToolPlace(board, id, scope), { write(order, hidden + id) }) {
-                        DragGrip(board, id, tab, settings.vibration, scope) { reorder() }
+                        DragGrip(board, id, tab, scope) { reorder() }
                     }
                 }
             }
@@ -232,11 +230,9 @@ internal fun CustomizeToolsSheet(settings: AppSettings, onClose: () -> Unit) {
 }
 
 @Composable
-internal fun DragGrip(board: ToolBoard, id: String, page: Any, vibrate: Boolean, scope: kotlinx.coroutines.CoroutineScope, onMove: () -> Unit) {
+internal fun DragGrip(board: ToolBoard, id: String, page: Any, scope: kotlinx.coroutines.CoroutineScope, onMove: () -> Unit) {
     var handle by remember { mutableStateOf<LayoutCoordinates?>(null) }
-    val haptic = LocalHapticFeedback.current
     val move by androidx.compose.runtime.rememberUpdatedState(onMove)
-    val buzz by androidx.compose.runtime.rememberUpdatedState(vibrate)
     Box(
         Modifier.size(44.dp).testTag("grip-" + id).onPlaced { handle = it }.pointerInput(page, id) {
             fun at(local: Offset): Offset? {
@@ -253,7 +249,6 @@ internal fun DragGrip(board: ToolBoard, id: String, page: Any, vibrate: Boolean,
                 board.grab = point - (board.slides[id]?.at ?: Offset.Zero)
                 board.dragAt = point
                 board.dragging = id
-                if (buzz) haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                 try {
                     drag(held.id) { change ->
                         change.consume()
@@ -316,7 +311,7 @@ internal fun QuickEditor(settings: AppSettings, chosen: List<String> = settings.
                             Row(Modifier.animateToolPlace(board, id, scope), verticalAlignment = Alignment.CenterVertically) {
                                 QuickToggle(false) { onChosen(chosen - id) }
                                 Box(Modifier.width(width)) { Inert(quickLabel(id)) { QuickItem(id, settings) {} } }
-                                DragGrip(board, id, Unit, settings.vibration, scope) {
+                                DragGrip(board, id, Unit, scope) {
                                     val to = board.target() ?: return@DragGrip
                                     val next = movedToolOrder(board.order, board.order.indexOf(board.dragging), to)
                                     if (next != board.order) { board.order = next; onChosen(next) }

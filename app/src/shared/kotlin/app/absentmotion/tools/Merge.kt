@@ -7,7 +7,7 @@ import android.media.MediaFormat
 import android.media.MediaMuxer
 import android.net.Uri
 import app.absentmotion.R
-import app.absentmotion.ai.AudioCopy
+import app.absentmotion.media.AudioCopy
 import app.absentmotion.audio.AudioClip
 import app.absentmotion.audio.OfflineMix
 import app.absentmotion.audio.PcmDecoder
