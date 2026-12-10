@@ -23,7 +23,7 @@ import kotlin.math.abs
 
 val Layer.canCrop: Boolean get() = kind !in Uncroppable
 
-private val Uncroppable = setOf("audio", "camera", "nullobj", "model", "light")
+private val Uncroppable = setOf("audio", "camera", "nullobj")
 
 private val RealCropShapes = setOf("", ".rect", ".roundrect", ".circle", ".plus", ".stamp")
 

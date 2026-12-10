@@ -69,7 +69,6 @@ import app.absentmotion.library.RecoveryHandler
 import app.absentmotion.library.RecoveryOffer
 import app.absentmotion.library.ImportFailed
 import app.absentmotion.library.HomeImportBatch
-import app.absentmotion.library.ProjectLinkImportFailure
 import app.absentmotion.library.stoppableImport
 import app.absentmotion.library.ImportReport
 import app.absentmotion.library.Importer
@@ -137,7 +136,7 @@ class MainActivity : ComponentActivity() {
     internal lateinit var store: ProjectStore
     internal lateinit var settings: AppSettings
     private lateinit var templates: TemplateStore
-    internal val engine by lazy { EngineThread(background = Am.PreviewBg.toArgb(), context = applicationContext) { settings.openGl } }
+    internal val engine by lazy { EngineThread(background = Am.PreviewBg.toArgb(), context = applicationContext) }
     private val addedEffects by lazy { AddedEffectImport(applicationContext) { engine } }
     private var addedEffectsOnHome by mutableStateOf(false)
     internal var editor by mutableStateOf<EditorState?>(null)
@@ -170,7 +169,6 @@ class MainActivity : ComponentActivity() {
         override val context: Context get() = this@MainActivity
         override val editor: EditorState? get() = this@MainActivity.editor
         override val canStartProject: Boolean get() = editor == null && editingTemplate == null && exportingFromList == null && deskSheet == null && app.absentmotion.ui.home.DeskModals.open == 0
-        override val canImportLink: Boolean get() = false
         override val linkedFolders: List<Pair<String, () -> Unit>> get() = app.absentmotion.platform.LinkedMediaTrees.saved(this@MainActivity).map { raw ->
             val tree = Uri.parse(raw)
             (app.absentmotion.platform.LinkedMediaTrees.folderName(tree) ?: raw) to { app.absentmotion.platform.LinkedMediaTrees.unlinkFor(tree) }
@@ -179,9 +177,7 @@ class MainActivity : ComponentActivity() {
         override fun openSettings() { deskSheet = DeskSheet.Settings }
         override fun importMedia() = MediaPicks.openFiles()
         override fun importProjects() = projectPicker.launch(HomeProjectFileTypes)
-        override fun importLink() = Unit
         override fun closeProject() = closeEditor()
-        override fun openAbout() { deskSheet = DeskSheet.About }
     }
     private val deskBurger: @androidx.compose.runtime.Composable () -> Unit = {
         app.absentmotion.desk.DeskBurger(Am.TopBar.luminance() > 0.5f) { app.absentmotion.desk.deskMenus(deskMenu) }
@@ -268,7 +264,6 @@ class MainActivity : ComponentActivity() {
         }
         watchMemory()
         TestHooks.start(this)
-        lifecycleScope.launch { androidx.compose.runtime.snapshotFlow { settings.openGl }.drop(1).collect { engine.restart() } }
         engine.fonts?.let { fonts -> lifecycleScope.launch { fonts.revision.collect { settings.uiFont?.takeIf { FontName.parse(it).source == "imported" && fonts.localFile(it) == null }?.let { settings.uiFont = null } } } }
         lifecycleScope.launch { engineWorks() }
         firstRun = FirstRun.of(settings, TestHooks.onboarding(intent).takeIf { savedInstanceState == null })
@@ -397,7 +392,6 @@ class MainActivity : ComponentActivity() {
     private fun DeskSheetHost(sheet: DeskSheet, onClose: () -> Unit) {
         when (sheet) {
             DeskSheet.Settings -> app.absentmotion.ui.home.SettingsPage(settings, onRestored = { projectsChanged++ }, onClose = onClose)
-            DeskSheet.About -> app.absentmotion.ui.home.AboutScreen(settings, onClose)
         }
     }
 
@@ -468,12 +462,12 @@ class MainActivity : ComponentActivity() {
     }
 
     private suspend fun importProjectFiles(
-        uris: List<Uri>, asProjects: Boolean = false, fromLink: Boolean = false, quiet: Boolean = false, homeBatch: HomeImportBatch? = null,
+        uris: List<Uri>, asProjects: Boolean = false, homeBatch: HomeImportBatch? = null,
     ): List<ImportReport> =
         kotlinx.coroutines.coroutineScope {
             val reports = ArrayList<ImportReport>()
             var failure: String? = null
-            val overlay = !opening && !quiet && homeBatch == null
+            val overlay = !opening && homeBatch == null
             if (overlay) { opening = true; openJob = coroutineContext.job }
             try {
                 withContext(Dispatchers.IO) {
@@ -504,15 +498,14 @@ class MainActivity : ComponentActivity() {
                 if (overlay) opening = false
                 projectsChanged++
             }
-            if (!fromLink && !quiet) failure?.let { importFailed = it }
-            if (reports.isNotEmpty() && !quiet && homeBatch == null) imported = if (fromLink) imported + reports else reports
+            failure?.let { importFailed = it }
+            if (reports.isNotEmpty() && homeBatch == null) imported = reports
             var drawn = false
             for (report in reports) if (!report.template) {
                 val scene = withContext(Dispatchers.IO) { store.load(report.id)?.also { engine.fonts?.fetchMissing(it) } } ?: continue
                 drawn = saveThumbnail(scene, scene.totalTime / 2, report.id) || drawn
             }
             if (drawn) projectsChanged++
-            if (fromLink || quiet) failure?.let { throw ProjectLinkImportFailure(it) }
             reports
         }
 
@@ -705,7 +698,6 @@ class MainActivity : ComponentActivity() {
         if (closingEditor) return
         closingEditor = true
         closing.playing = false
-        app.absentmotion.editor.PreviewCache.remove()
         closing.commitTyping()
         closing.endGesture()
         closing.leaveGroups()
@@ -845,7 +837,6 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun freeMemory(level: Int) {
-        app.absentmotion.editor.PreviewCache.trim(level)
         if (level < TRIM_RUNNING_LOW) return
         dropThumbnails()
         dropVideoThumbnails()
@@ -860,7 +851,7 @@ class MainActivity : ComponentActivity() {
         lifecycleScope.launch { recheckVideoThumbnails(applicationContext) }
     }
 
-    private enum class DeskSheet { Settings, About }
+    private enum class DeskSheet { Settings }
 
     private companion object {
         const val AlightPackage = "com.alightcreative.motion"

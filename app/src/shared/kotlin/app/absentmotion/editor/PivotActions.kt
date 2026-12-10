@@ -171,7 +171,7 @@ private fun Scene.stance(layer: Layer, ms: Double, depth: Int = 0): Stance {
 }
 
 private fun Stance.mapped(layer: Layer, dx: Float, dy: Float): DoubleArray {
-    val skew = if (layer.kind == "model") floatArrayOf(0f, 0f) else layer.transform("skew", 0f, 0f)
+    val skew = layer.transform("skew", 0f, 0f)
     val x = dx * sx
     val y = dy * sy
     return apply(turned, doubleArrayOf(x + tan(skew[0].toDouble()) * y, tan(skew[1].toDouble()) * x + y, 0.0))

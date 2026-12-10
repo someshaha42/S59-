@@ -129,7 +129,7 @@ internal val LocalBlockedCategory = androidx.compose.runtime.staticCompositionLo
 
 internal fun EffectDefinition.usable(blocked: String?): Boolean = available && (blocked == null || category != blocked || id == "absent.pagecurl")
 
-internal fun blockedCategory(layer: app.absentmotion.model.Layer?): String? = if (layer?.kind == "model") "3d" else null
+internal fun blockedCategory(layer: app.absentmotion.model.Layer?): String? = null
 
 private val LocalAddedEffectImport = staticCompositionLocalOf<AddedEffectImport?> { null }
 private const val CreatorCategoryPrefix = "creator:"
@@ -141,7 +141,6 @@ private fun Layer.effectTargetKind(): EffectTargetKind {
     return when {
         kind == "text" -> EffectTargetKind.Text
         kind == "embedScene" -> EffectTargetKind.Group
-        kind == "model" -> EffectTargetKind.Model
         media?.video == true -> EffectTargetKind.Video
         media != null -> EffectTargetKind.Photo
         else -> EffectTargetKind.Shape

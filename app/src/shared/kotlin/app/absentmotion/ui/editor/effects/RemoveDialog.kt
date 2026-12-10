@@ -180,7 +180,7 @@ private fun RemovePicker(picture: ImageBitmap?, overlay: ImageBitmap?, turn: Int
     val latest by rememberUpdatedState(selection)
     var drawing by remember { mutableStateOf<List<Tap>>(emptyList()) }
     Box(Modifier.padding(top = 10.dp).fillMaxWidth().height(240.dp).clip(RoundedCornerShape(6.dp)).background(Am.PanelInset), Alignment.Center) {
-        if (picture == null) Text(stringResource(R.string.about_loading), color = Am.Caption, fontSize = 12.sp)
+        if (picture == null) Text(stringResource(R.string.action_loading), color = Am.Caption, fontSize = 12.sp)
         else Canvas(Modifier.fillMaxSize().pointerInput(picture, turn, brush) {
             fun frame(at: Offset): Tap? {
                 val box = fitted(picture, size.width.toFloat(), size.height.toFloat())

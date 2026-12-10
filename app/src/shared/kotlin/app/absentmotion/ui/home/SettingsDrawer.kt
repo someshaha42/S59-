@@ -1,8 +1,5 @@
 package app.absentmotion.ui.home
 
-import app.absentmotion.media.MODEL_HIGH_DETAIL_BUDGET
-import app.absentmotion.media.MODEL_TRIANGLE_BUDGET
-import app.absentmotion.media.triangles
 import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.captionBar
 import androidx.compose.foundation.layout.statusBars
@@ -90,12 +87,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.absentmotion.ai.CaptionModel
-import app.absentmotion.media.ProxyRules
-import app.absentmotion.media.VideoProxies
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.collectAsState
 import app.absentmotion.library.AppSettings
-import app.absentmotion.library.PreviewQuality
 import app.absentmotion.ui.theme.Accents
 import app.absentmotion.ui.theme.Am
 import androidx.compose.foundation.border
@@ -115,7 +108,6 @@ private const val DESK = app.absentmotion.platform.PlatformFeatures.desktop
 
 @Composable
 fun SettingsDrawer(settings: AppSettings, drawer: androidx.compose.material3.DrawerState, onAdvanced: () -> Unit) {
-    var open by remember { mutableStateOf<String?>(null) }
     ModalDrawerSheet(
         drawer, Modifier.width(DrawerWidth), drawerShape = RectangleShape, drawerContainerColor = Am.HomeDrawer,
         windowInsets = WindowInsets(0),
@@ -127,13 +119,12 @@ fun SettingsDrawer(settings: AppSettings, drawer: androidx.compose.material3.Dra
                 for (id in settings.quickSettings) {
                     if (quickGap(last, id)) Spacer(Modifier.height(CardGap))
                     last = id
-                    androidx.compose.runtime.key(id) { QuickItem(id, settings, onAdvanced) { open = it } }
+                    androidx.compose.runtime.key(id) { QuickItem(id, settings, onAdvanced) }
                 }
             }
             DrawerCog(onAdvanced)
         }
     }
-    if (open == "about") AboutScreen(settings) { open = null }
 }
 
 internal val DrawerWidth = 280.dp
@@ -158,10 +149,9 @@ internal fun DrawerCog(onClick: () -> Unit) {
 }
 
 @Composable
-internal fun QuickItem(id: String, settings: AppSettings, onAdvanced: () -> Unit, onOpen: (String) -> Unit) {
+internal fun QuickItem(id: String, settings: AppSettings, onAdvanced: () -> Unit) {
     when (id) {
         "advanced" -> LinkRow(stringResource(R.string.settings_advanced_open), onClick = onAdvanced)
-        "about" -> LinkRow(stringResource(R.string.settings_about)) { onOpen(id) }
         "theme" -> QuickCard { ThemeRow(settings) }
         "accent" -> QuickCard { AccentRow(settings) }
         "font" -> QuickCard { FontRow(settings) }
@@ -171,7 +161,7 @@ internal fun QuickItem(id: String, settings: AppSettings, onAdvanced: () -> Unit
     }
 }
 
-internal val QuickDefault = listOf("advanced", "theme", "about")
+internal val QuickDefault = listOf("advanced", "theme")
 internal val QuickAll = QuickDefault + listOf("accent", "font", "duration", "vibration", "transition")
 
 internal fun quickSettings(saved: List<String>?): List<String> = saved?.map(String::trim)?.filter { it in QuickAll }?.distinct() ?: QuickDefault
@@ -180,7 +170,6 @@ internal fun quickSettings(saved: List<String>?): List<String> = saved?.map(Stri
 internal fun quickLabel(id: String): String = when (id) {
     "advanced" -> stringResource(R.string.settings_advanced_open)
     "theme" -> stringResource(R.string.theme_select)
-    "about" -> stringResource(R.string.settings_about)
     "accent" -> stringResource(R.string.settings_theme_color)
     "font" -> stringResource(R.string.settings_app_font)
     "duration" -> stringResource(R.string.new_layer_length)
@@ -226,61 +215,11 @@ internal fun EditorRows(settings: AppSettings) {
 }
 
 @Composable
-internal fun PlaybackSettings(settings: AppSettings) {
-    PreviewRows(settings)
-    Divider(10.dp)
-    PlaybackAdvancedRows(settings)
-    PreviewCopyRows(settings)
-}
-
-@Composable
-internal fun PreviewRows(settings: AppSettings) {
-    if (DESK && settings.weakComputer) {
-        SwitchRow(stringResource(R.string.settings_lighter_preview), settings.lighterPreview, enabled = true) { settings.lighterPreview = it }
-        Divider(10.dp)
-    }
-    ChoicesBlock(R.string.preview_quality) {
-        Choices(PreviewQuality.entries.map { it.label }, settings.previewQuality.ordinal) { settings.previewQuality = PreviewQuality.entries[it] }
-    }
-    Divider(10.dp)
-    SwitchRow(stringResource(R.string.settings_background_preview), settings.backgroundPreview, enabled = true) { settings.backgroundPreview = it }
-}
-
-@Composable
-internal fun PreviewCopyRows(settings: AppSettings) {
-    SwitchRow(stringResource(R.string.settings_auto_proxies), settings.previewCopies, enabled = true) { settings.previewCopies = it }
-    ChoicesBlock(R.string.settings_proxy_size) {
-        Choices(listOf(R.string.settings_proxy_360, R.string.settings_proxy_540, R.string.settings_proxy_720), ProxyRules.SHORT_SIDES.indexOf(settings.proxySize)) {
-            settings.proxySize = ProxyRules.SHORT_SIDES[it]
-        }
-    }
-    ChoicesBlock(R.string.settings_proxy_limit) {
-        Choices(listOf(R.string.settings_proxy_1gb, R.string.settings_proxy_2gb, R.string.settings_proxy_5gb, R.string.settings_proxy_10gb, R.string.settings_proxy_20gb),
-            VideoProxies.LIMITS_GB.indexOf(settings.proxyLimitGb)) { settings.proxyLimitGb = VideoProxies.LIMITS_GB[it] }
-    }
-    PreviewCopiesRow()
-}
-
-@Composable
 internal fun PlaybackAdvancedRows(settings: AppSettings) {
-    SwitchRow(stringResource(R.string.settings_model_detail), settings.highDetailModels, enabled = true) { settings.highDetailModels = it }
-    Text(stringResource(R.string.settings_model_detail_note, triangles(MODEL_HIGH_DETAIL_BUDGET), triangles(MODEL_TRIANGLE_BUDGET)), Modifier.padding(horizontal = 10.dp),
-        color = Am.HomeMid, fontSize = 12.sp, lineHeight = 16.sp)
-    Divider(10.dp)
-    if (!DESK) {
-        val now = stringResource(R.string.settings_graphics_note, if (app.absentmotion.Tier.openGl) "OpenGL" else "Vulkan")
-        ChoicesBlock(R.string.settings_graphics, note = {
-            Text(if (settings.openGl) now else now + " " + stringResource(R.string.settings_graphics_hint), Modifier.padding(horizontal = 10.dp),
-                color = Am.HomeMid, fontSize = 12.sp, lineHeight = 16.sp)
-        }) {
-            Choices(listOf(R.string.settings_graphics_auto, R.string.settings_graphics_opengl), if (settings.openGl) 1 else 0) { settings.openGl = it == 1 }
-        }
-        Divider(10.dp)
-    }
     if (!DESK && app.absentmotion.platform.PlatformFeatures.ffamp) {
         val reading = stringResource(if (app.absentmotion.media.MediaReader.ffamp(LocalContext.current)) R.string.settings_media_ffamp else R.string.settings_media_standard)
         ChoicesBlock(R.string.settings_media, note = {
-            Text(stringResource(R.string.settings_graphics_note, reading) + " " + stringResource(R.string.settings_media_hint), Modifier.padding(horizontal = 10.dp),
+            Text(stringResource(R.string.settings_media_note, reading) + " " + stringResource(R.string.settings_media_hint), Modifier.padding(horizontal = 10.dp),
                 color = Am.HomeMid, fontSize = 12.sp, lineHeight = 16.sp)
         }) {
             Choices(listOf(R.string.settings_media_standard, R.string.settings_media_ffamp), if (settings.ffamp) 1 else 0) { settings.ffamp = it == 1 }
@@ -346,23 +285,6 @@ private fun ChoicesBlock(@StringRes label: Int, note: (@Composable () -> Unit)? 
         note()
     }
     Spacer(Modifier.height(10.dp))
-}
-
-@Composable
-private fun PreviewCopiesRow() {
-    val context = LocalContext.current
-    val made by VideoProxies.revision.collectAsState()
-    var bytes by remember { mutableLongStateOf(0L) }
-    LaunchedEffect(made) { bytes = withContext(Dispatchers.IO) { VideoProxies.bytes(context) } }
-    var ask by remember { mutableStateOf(false) }
-    ActionRow(stringResource(R.string.settings_delete_proxies), formatBytes(bytes), chevron = false) { ask = true }
-    if (ask) AlertDialog(
-        onDismissRequest = { ask = false },
-        title = { Text(stringResource(R.string.settings_delete_proxies_title), color = Am.Navy) },
-        confirmButton = { DialogPill(stringResource(R.string.delete)) { ask = false; VideoProxies.clear(context) } },
-        dismissButton = { DialogPill(stringResource(R.string.cancel), primary = false) { ask = false } },
-        containerColor = Am.Card,
-    )
 }
 
 @Composable

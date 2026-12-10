@@ -97,8 +97,6 @@ fun EditorState.goTo(spot: EditSpot): Boolean {
         R.string.history_opacity, R.string.history_blend -> EditorPanel.Blending
         R.string.history_text -> if (shown.kind == "text") EditorPanel.EditText else EditorPanel.Tools
         R.string.history_speed -> EditorPanel.Speed
-        R.string.model_pose -> EditorPanel.Pose
-        R.string.model_textures -> EditorPanel.Textures
         else -> EditorPanel.Tools
     }
     revealCount++

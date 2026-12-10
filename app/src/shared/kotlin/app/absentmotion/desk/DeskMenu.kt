@@ -92,7 +92,6 @@ interface DeskMenuHost {
     val context: Context
     val editor: EditorState?
     val canStartProject: Boolean
-    val canImportLink: Boolean
     val linkedFolders: List<Pair<String, () -> Unit>>
     val view: List<DeskMenuItem> get() = emptyList()
     val quit: (() -> Unit)? get() = null
@@ -100,9 +99,7 @@ interface DeskMenuHost {
     fun openSettings()
     fun importMedia()
     fun importProjects()
-    fun importLink()
     fun closeProject()
-    fun openAbout()
 }
 
 val LocalDeskMenu = staticCompositionLocalOf<@Composable () -> Unit> { {} }
@@ -158,7 +155,6 @@ fun deskMenus(host: DeskMenuHost): List<DeskMenuItem> {
             DeskMenuItem(t(R.string.desk_menu_previous_bookmark), editor != null, menuKey(Shortcut.PreviousBookmark), action = Shortcut.PreviousBookmark) { editor?.let { DeskJump.previous(it) } },
             DeskMenuItem(t(R.string.desk_menu_next_bookmark), editor != null, menuKey(Shortcut.NextBookmark), action = Shortcut.NextBookmark) { editor?.let { DeskJump.next(it) } },
         )),
-        DeskMenuItem(t(R.string.desk_menu_about), run = { host.openAbout() }),
     )
 }
 

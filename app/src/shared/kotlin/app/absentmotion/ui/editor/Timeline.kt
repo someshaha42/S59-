@@ -147,7 +147,6 @@ import app.absentmotion.editor.canUngroup
 import app.absentmotion.editor.EditorPanel
 import app.absentmotion.editor.MultiSelect
 import app.absentmotion.editor.EditorState
-import app.absentmotion.editor.PreviewCache
 import app.absentmotion.editor.toggleBookmark
 import app.absentmotion.editor.removeAllBookmarks
 import app.absentmotion.editor.toggleHidden
@@ -157,8 +156,6 @@ import app.absentmotion.editor.selectAll
 import app.absentmotion.editor.deselectLayer
 import app.absentmotion.editor.clearSelection
 import app.absentmotion.editor.switchLayer
-import app.absentmotion.media.VideoProxies
-import app.absentmotion.media.videoUris
 import app.absentmotion.model.LabelColour
 import app.absentmotion.model.Layer
 import app.absentmotion.model.videoTiming
@@ -235,9 +232,6 @@ private val BarShadowHeight = 2.dp
 private val LabelInset = 14.dp
 private val MaxLabel get() = if (deskLayout) 240.dp else 120.dp
 
-private val ProxyLineHeight = 2.dp
-private val ProxyLineInset = 1.dp
-
 private val GripZone = 30.dp
 private val GripGap = 1.8.dp
 
@@ -267,8 +261,6 @@ private const val FAR_OUT_MS = 600_000f
 private const val MAX_ZOOM = 1000f
 
 private val TickColor get() = Am.Line
-private val CacheBarColor = Color(0xFF45C46A)
-private val CacheBarHeight = 3.dp
 private val RulerMajor get() = Am.Inactive
 private val RulerMinor get() = Am.Inactive.copy(alpha = 0.7f)
 private val RetimeMarkColor get() = Am.Gold.copy(alpha = 0.67f)
@@ -319,13 +311,6 @@ fun Timeline(state: EditorState, modifier: Modifier = Modifier) {
     val locks = listOf(rememberVectorPainter(TimelineIcons.LockOpen), rememberVectorPainter(TimelineIcons.Lock), rememberVectorPainter(TimelineIcons.LockTiming))
     val outline = remember { Path() }
     val strips by remember(view) { derivedStateOf { view.stripWindow() } }
-    val proxies by VideoProxies.progress.collectAsState()
-    val proxyRevision by VideoProxies.revision.collectAsState()
-    val context = androidx.compose.ui.platform.LocalContext.current.applicationContext
-    val videos = remember(state.scene.node) { state.scene.videoUris() }
-    val proxied by produceState(emptySet<String>(), videos, proxyRevision) {
-        value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { VideoProxies.among(context, videos) }
-    }
     val mediaPictures = buildMap {
         for (row in strips.rows) {
             val layer = view.layerAt(row) ?: continue
@@ -383,7 +368,7 @@ fun Timeline(state: EditorState, modifier: Modifier = Modifier) {
                 if (deskLayout) desktopTimelineGestures(view, focus)
                 else timelineGestures(view) { if (state.settings.vibration) haptic.performHapticFeedback(HapticFeedbackType.LongPress) }
             }
-            .drawBehind { drawTimeline(view, measurer, styles, eye, eyeOff, locks, outline, mediaPictures, proxies, proxied, appear.value) },
+            .drawBehind { drawTimeline(view, measurer, styles, eye, eyeOff, locks, outline, mediaPictures, appear.value) },
     ) {
         HeaderPictures(view) { drawLifted(view, measurer, styles, eye, eyeOff, locks, outline, mediaPictures, appear.value) }
         RowSemantics(view)
@@ -465,7 +450,7 @@ private fun DesktopTimelineMenu(view: TimelineView) {
                 DropdownMenuItem(colors = menuColors, text = { Text(stringResource(R.string.timeline_cut), fontSize = 14.sp) }, onClick = { close { state.copySelected(); state.deleteChosen() } })
                 DropdownMenuItem(colors = menuColors, text = { Text(stringResource(R.string.crash_copy), fontSize = 14.sp) }, onClick = { close { state.copySelected() } })
             }
-            DropdownMenuItem(colors = menuColors, text = { Text(stringResource(R.string.downloader_paste), fontSize = 14.sp) }, enabled = state.canPaste, onClick = { close { state.pasteLayer() } })
+            DropdownMenuItem(colors = menuColors, text = { Text(stringResource(R.string.action_paste), fontSize = 14.sp) }, enabled = state.canPaste, onClick = { close { state.pasteLayer() } })
             if (id != null) DropdownMenuItem(colors = menuColors, text = { Text(stringResource(R.string.menu_paste_style), fontSize = 14.sp) }, enabled = state.canPaste, onClick = { close { styleAt = at } },
                 trailingIcon = { Icon(ChromeIcons.ChevronRight, null, Modifier.size(16.dp), tint = Am.OnDarkDim) })
             if (id != null) {
@@ -482,12 +467,6 @@ private fun DesktopTimelineMenu(view: TimelineView) {
                 DropdownMenuItem(colors = menuColors, text = { Text(stringResource(R.string.rename), fontSize = 14.sp) }, enabled = !MultiSelect.active, onClick = { close { view.renameId = id } })
                 DropdownMenuItem(colors = menuColors, text = { Text(stringResource(R.string.timeline_bring_forward), fontSize = 14.sp) }, onClick = { close { state.edit { scene -> scene.reorder(id, (scene.layers.indexOfFirst { it.id == id } + 1).coerceAtMost(scene.layers.lastIndex)) } } })
                 DropdownMenuItem(colors = menuColors, text = { Text(stringResource(R.string.timeline_send_backward), fontSize = 14.sp) }, onClick = { close { state.edit { scene -> scene.reorder(id, (scene.layers.indexOfFirst { it.id == id } - 1).coerceAtLeast(0)) } } })
-                layer?.mediaFill?.takeIf { it.video && !MultiSelect.active }?.let { video ->
-                    val context = androidx.compose.ui.platform.LocalContext.current
-                    val proxied = rememberProxied(video.uri)
-                    DropdownMenuItem(colors = menuColors, text = { Text(stringResource(if (proxied) R.string.menu_remove_proxy else R.string.menu_create_proxy), fontSize = 14.sp) },
-                        onClick = { close { toggleProxy(context, video.uri, proxied) } }, enabled = proxied || rememberProxyMakeable(video.uri))
-                }
             } else {
                 DropdownMenuItem(colors = menuColors, text = { Text(stringResource(R.string.timeline_add_bookmark), fontSize = 14.sp) }, onClick = { close { if (state.scene.bookmarks.none { state.scene.frameAt(it) == state.frame }) state.toggleBookmark() } })
                 DropdownMenuItem(colors = menuColors, text = { Text(stringResource(R.string.menu_remove_all_bookmarks), fontSize = 14.sp) }, enabled = state.scene.bookmarks.isNotEmpty(), onClick = { close { state.removeAllBookmarks() } })
@@ -2145,7 +2124,7 @@ private suspend fun PointerInputScope.timelineGestures(view: TimelineView, onLon
     }
 }
 
-private fun DrawScope.drawTimeline(view: TimelineView, measurer: TextMeasurer, styles: TimelineStyles, eye: Painter, eyeOff: Painter, locks: List<Painter>, outline: Path, pictures: Map<Long, StripPicture>, proxies: Map<String, Float>, proxied: Set<String>, appear: Float = 1f) {
+private fun DrawScope.drawTimeline(view: TimelineView, measurer: TextMeasurer, styles: TimelineStyles, eye: Painter, eyeOff: Painter, locks: List<Painter>, outline: Path, pictures: Map<Long, StripPicture>, appear: Float = 1f) {
     val state = view.state
     val fps = view.fps
     val time = view.timeScale()
@@ -2156,16 +2135,10 @@ private fun DrawScope.drawTimeline(view: TimelineView, measurer: TextMeasurer, s
         if (view.layers.isNotEmpty()) drawRuler(time, fps, state.scene.lastFrame, step)
         if (view.layers.isNotEmpty() && (state.scene.isElement || state.inGroup)) drawRetimeMarks(state.scene, time)
     }
-    if (view.layers.isNotEmpty() && !state.inGroup) drawCacheBar(state, time, fps, if (desktop) view.headerWidth else 0f, view.rulerH)
     val stripe = TimelineMath.frameTimeMs(2 * step, fps) * time.pxPerMs
     fun paint(row: Int, layer: Layer) {
         val rowTime = view.timeFor(layer.id, time)
         drawRow(layer, layer.id == state.selectedId, view.shownTop(row, layer.id), rowTime, stripe, measurer, styles, if (layer.hidden) eyeOff else eye, locks.of(layer), outline, state.scene, state.frame, pictures[layer.id], view.keyFrames(layer), appear, view.keyFrame.takeIf { layer.id == view.keyId }, view.limits[layer.id], view.headerWidth, layer.id == view.hoveredId, view.hoveredKey?.takeIf { it.first == layer.id }?.second, view.otherKeyFrames(layer), state.sourcePick?.let { layer.id in it.usable }, layer.usesMissing(state.missingMedia))
-        layer.mediaFill?.takeIf { it.video }?.uri?.let { uri ->
-            val done = proxies[uri]
-            if (done != null) drawProxyProgress(rowTime.x(layer.startTime.toFloat()), rowTime.x(layer.endTime + 1f), view.shownTop(row, layer.id), done)
-            else if (uri in proxied) drawProxyBadge(rowTime.x(layer.startTime.toFloat()), rowTime.x(layer.endTime + 1f), view.shownTop(row, layer.id))
-        }
     }
     clipRect(top = view.rulerH) {
         for (row in view.visibleRows()) {
@@ -2291,35 +2264,6 @@ private fun DrawScope.drawLifted(view: TimelineView, measurer: TextMeasurer, sty
 
 private fun List<Painter>.of(layer: Layer): Painter = this[if (layer.locked) 1 else if (layer.timingLocked) 2 else 0]
 
-private fun DrawScope.drawProxyProgress(left: Float, right: Float, top: Float, done: Float) {
-    val from = max(left, 0f)
-    val to = min(right, size.width)
-    if (from >= to) return
-    val height = ProxyLineHeight.toPx()
-    val y = top + (RowHeight - BarInset).toPx() - height - ProxyLineInset.toPx()
-    drawRect(Color.Black.copy(alpha = 0.35f), Offset(from, y), Size(to - from, height))
-    drawRect(Am.Accent, Offset(from, y), Size((to - from) * done.coerceIn(0f, 1f), height))
-}
-
-private fun DrawScope.drawProxyBadge(left: Float, right: Float, top: Float) {
-    val bottom = top + (RowHeight - BarInset).toPx()
-    val side = (RowHeight - BarInset * 2).toPx() * 0.44f
-    val x = min(right, size.width) - side - 8.dp.toPx()
-    if (x < max(left, 0f) + side) return
-    val y = bottom - side - 3.dp.toPx()
-    drawRoundRect(Am.Accent, Offset(x, y), Size(side, side), CornerRadius(side * 0.25f))
-    val stroke = max(1.2f, side * 0.13f)
-    val stem = x + side * 0.36f
-    val from = y + side * 0.24f
-    val to = y + side * 0.78f
-    val r = side * 0.15f
-    val bowl = stem + side * 0.14f
-    drawLine(Am.OnAccent, Offset(stem, from), Offset(stem, to), stroke, StrokeCap.Round)
-    drawLine(Am.OnAccent, Offset(stem, from), Offset(bowl, from), stroke)
-    drawLine(Am.OnAccent, Offset(stem, from + 2 * r), Offset(bowl, from + 2 * r), stroke)
-    drawArc(Am.OnAccent, -90f, 180f, false, Offset(bowl - r, from), Size(2 * r, 2 * r), style = Stroke(stroke))
-}
-
 private fun DrawScope.drawBookmark(x: Float, outline: Path) {
     if (x < -10.dp.toPx() || x > size.width + 10.dp.toPx()) return
     val colour = BookmarkColor.copy(alpha = BOOKMARK_ALPHA)
@@ -2339,22 +2283,6 @@ private fun DrawScope.drawBookmark(x: Float, outline: Path) {
     }
     outline.close()
     drawPath(outline, colour)
-}
-
-private fun DrawScope.drawCacheBar(state: EditorState, time: TimeScale, fps: Int, left: Float, rulerH: Float) {
-    PreviewCache.revision
-    val runs = PreviewCache.runsFor(state)
-    if (runs.isEmpty()) return
-    val height = CacheBarHeight.toPx()
-    val top = rulerH - height - 1.dp.toPx()
-    clipRect(left = left) {
-        for (run in runs) {
-            val start = time.x(TimelineMath.frameTimeMs(run.first, fps))
-            val end = time.x(TimelineMath.frameTimeMs(run.last + 1, fps))
-            if (end < left || start > size.width) continue
-            drawRect(CacheBarColor, Offset(start, top), Size(end - start, height))
-        }
-    }
 }
 
 private fun DrawScope.drawRuler(time: TimeScale, fps: Int, lastFrame: Int, tickFrames: Int) {

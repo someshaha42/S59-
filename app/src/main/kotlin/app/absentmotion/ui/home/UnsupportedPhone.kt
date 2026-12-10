@@ -3,7 +3,6 @@ package app.absentmotion.ui.home
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
-import android.content.pm.PackageManager
 import android.opengl.EGL14
 import android.opengl.EGLConfig
 import android.opengl.GLES20
@@ -48,33 +47,23 @@ import app.absentmotion.ui.theme.Am
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
-internal class PhoneFacts(val device: String, val android: String, val gpu: String?, val vulkan: String?)
+internal class PhoneFacts(val device: String, val android: String, val gpu: String?)
 
 @StringRes
-internal fun engineProblemText(problem: String): Int = when {
-    problem.startsWith("Vulkan 1.1") -> R.string.unsupported_old_vulkan
-    problem.startsWith("vkCreateInstance") || problem.startsWith("vkEnumeratePhysicalDevices") -> R.string.unsupported_no_vulkan
-    problem.startsWith("graphics queue") || problem.startsWith("required device extensions") || problem.startsWith("vkCreateDevice") -> R.string.unsupported_driver_features
-    problem.startsWith("SkiaVMA") || problem.startsWith("Graphite") || problem.startsWith("Ganesh") -> R.string.unsupported_skia
-    else -> R.string.unsupported_unknown
-}
+internal fun engineProblemText(problem: String): Int = R.string.unsupported_unknown
 
-internal fun openGlAlsoFailed(problem: String): Boolean = problem.contains("; OpenGL: ")
+internal fun openGlAlsoFailed(problem: String): Boolean = false
 
 internal fun engineProblemDetails(version: String, facts: PhoneFacts, problem: String): String = listOf(
     "AbsentMotion $version",
     "Device: ${facts.device}",
     "Android: ${facts.android}",
     "Graphics chip: ${facts.gpu ?: "unknown"}",
-    "Vulkan: ${facts.vulkan ?: "none"}",
     "Problem: $problem",
 ).joinToString("\n")
 
-private fun phoneFacts(context: Context): PhoneFacts {
-    val vulkan = context.packageManager.systemAvailableFeatures.firstOrNull { it.name == PackageManager.FEATURE_VULKAN_HARDWARE_VERSION }?.version
-        ?.takeIf { it > 0 }?.let { "${it ushr 22}.${(it ushr 12) and 0x3ff}" }
-    return PhoneFacts("${Build.MANUFACTURER} ${Build.MODEL}", "${Build.VERSION.RELEASE} (API ${Build.VERSION.SDK_INT})", glRenderer(), vulkan)
-}
+private fun phoneFacts(context: Context): PhoneFacts =
+    PhoneFacts("${Build.MANUFACTURER} ${Build.MODEL}", "${Build.VERSION.RELEASE} (API ${Build.VERSION.SDK_INT})", glRenderer())
 
 private fun glRenderer(): String? = runCatching {
     val display = EGL14.eglGetDisplay(EGL14.EGL_DEFAULT_DISPLAY)
@@ -84,7 +73,7 @@ private fun glRenderer(): String? = runCatching {
     val count = IntArray(1)
     val wanted = intArrayOf(EGL14.EGL_RENDERABLE_TYPE, EGL14.EGL_OPENGL_ES2_BIT, EGL14.EGL_SURFACE_TYPE, EGL14.EGL_PBUFFER_BIT, EGL14.EGL_NONE)
     check(EGL14.eglChooseConfig(display, wanted, 0, configs, 0, 1, count, 0) && count[0] > 0)
-    val context = EGL14.eglCreateContext(display, configs[0], EGL14.EGL_NO_CONTEXT, intArrayOf(EGL14.EGL_CONTEXT_CLIENT_VERSION, 2, EGL14.EGL_NONE), 0)
+    val context = EGL14.eglCreateContext(display, configs[0], EGL14.EGL_NO_CONTEXT, intArrayOf(EGL14.EGL_CONTEXT_CLIENT_VERSION, 3, EGL14.EGL_NONE), 0)
     val surface = EGL14.eglCreatePbufferSurface(display, configs[0], intArrayOf(EGL14.EGL_WIDTH, 1, EGL14.EGL_HEIGHT, 1, EGL14.EGL_NONE), 0)
     try {
         check(EGL14.eglMakeCurrent(display, surface, surface, context))

@@ -186,11 +186,9 @@ internal suspend fun EditorState.addToolResult(context: Context, uri: Uri) {
     }
 }
 
-internal suspend fun EditorState.addPicked(context: Context, uri: Uri, video: Boolean? = null, svg: Boolean = false, alwaysCopy: Boolean = false, mime: String? = null) {
+internal suspend fun EditorState.addPicked(context: Context, uri: Uri, video: Boolean? = null, alwaysCopy: Boolean = false, mime: String? = null) {
     val type = mime ?: runCatching { context.contentResolver.getType(uri) }.getOrNull().orEmpty()
-    val name = uri.lastPathSegment.orEmpty()
     when {
-        svg || type == "image/svg+xml" || name.endsWith(".svg", ignoreCase = true) -> importSvgFile(context, uri)
         video == null && (type.startsWith("audio/") || type == "application/ogg" || type == "application/x-flac") -> {
             val media = audioDeclaration(context, uri, mime) ?: return unsupportedPick(context, uri)
             val kept = keepPickedCopy(context, media, alwaysCopy) ?: return
@@ -360,8 +358,6 @@ internal fun MediaTab(state: EditorState, modifier: Modifier, library: AddLibrar
                         }
                     }) {
                     bitmap?.let { Image(it.asImageBitmap(), null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop) }
-                    if (file.svg && bitmap == null) Text(file.name, Modifier.align(Alignment.Center).padding(6.dp), color = Am.OnDarkDim, fontSize = 11.sp, maxLines = 3,
-                        textAlign = androidx.compose.ui.text.style.TextAlign.Center)
                     if (file.video) {
                         MediaPlayIcon(Modifier.align(Alignment.BottomStart).padding(5.dp).size(12.dp))
                         val seconds = file.durationMs / 1000
@@ -392,7 +388,7 @@ private fun EditorState.addDeviceMedia(context: Context, scope: kotlinx.coroutin
     scope.launch {
         addingMedia = true
         try {
-            for (file in files) addPicked(context, file.uri, video = file.video, svg = file.svg)
+            for (file in files) addPicked(context, file.uri, video = file.video)
         } finally { addingMedia = false }
     }
 }

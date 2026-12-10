@@ -82,7 +82,7 @@ private suspend fun fetchWithProgress(context: Context, link: String, folder: Fi
             if (now >= 0 && now != last) {
                 last = now
                 shown?.cancel()
-                shown = Toast.makeText(context, context.getString(R.string.downloader_downloading, now), Toast.LENGTH_LONG).also { it.show() }
+                shown = Toast.makeText(context, context.getString(R.string.media_inbox_downloading, now), Toast.LENGTH_LONG).also { it.show() }
             }
             delay(500)
         }
@@ -97,7 +97,7 @@ internal suspend fun EditorState.receive(context: Context, incoming: Incoming, f
         listOfNotNull(still ?: incoming.links.firstNotNullOfOrNull { link -> fetchWithProgress(context, link, inbox)?.let(Uri::fromFile) } ?: incoming.picture)
     }
     if (picked.isEmpty()) {
-        Toast.makeText(context, context.getString(if (incoming.links.isEmpty()) R.string.paste_no_media else R.string.downloader_error_unknown), Toast.LENGTH_LONG).show()
+        Toast.makeText(context, context.getString(if (incoming.links.isEmpty()) R.string.paste_no_media else R.string.media_inbox_error), Toast.LENGTH_LONG).show()
         return
     }
     app.absentmotion.platform.addToLibrary(picked)

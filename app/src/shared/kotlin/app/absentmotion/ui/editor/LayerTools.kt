@@ -104,13 +104,11 @@ import app.absentmotion.editor.trimStart
 import app.absentmotion.ui.editor.panels.BlendingPanel
 import app.absentmotion.ui.editor.panels.BorderShadowPanel
 import app.absentmotion.ui.editor.panels.CameraPanel
-import app.absentmotion.ui.editor.panels.LightPanel
 import app.absentmotion.ui.editor.panels.BorderShadowTabs
 import app.absentmotion.ui.editor.panels.OpacityRef
 import app.absentmotion.ui.editor.panels.borderShadowTarget
 import app.absentmotion.ui.editor.panels.ColorFillPanel
 import app.absentmotion.ui.editor.panels.EditShapePanel
-import app.absentmotion.ui.editor.panels.ModelPanel
 import app.absentmotion.ui.editor.panels.MoveTransformPanel
 import app.absentmotion.ui.editor.panels.PanelDark
 import app.absentmotion.ui.editor.panels.keypadChar
@@ -228,11 +226,6 @@ fun LayerTools(state: EditorState, modifier: Modifier = Modifier, side: Boolean 
                 listOf(Tile(CameraOptions) { state.panel = EditorPanel.Camera }, transform, effects),
                 listOf(presets, Tile(CameraMoves) { state.playing = false; moving = true }),
             )
-            "model" -> listOf(
-                listOf(Tile(ModelOptions) { state.panel = EditorPanel.Model }, blending),
-                listOf(transform, presets, effects),
-            )
-            "light" -> listOf(listOf(Tile(LightOptions) { state.panel = EditorPanel.Light }, transform))
             "nullobj" -> listOf(listOf(transform, presets, effects))
             else -> {
                 val edit = when {
@@ -258,10 +251,7 @@ fun LayerTools(state: EditorState, modifier: Modifier = Modifier, side: Boolean 
         val outside = stringResource(R.string.screenshot_outside)
         val saved = stringResource(R.string.screenshot_saved)
         val failed = stringResource(R.string.screenshot_failed)
-        val modelFacts = if (kind == "model") app.absentmotion.ui.editor.panels.rememberModelFacts(still) else null
         val more = listOfNotNull(
-            if (kind == "model") Tile(TexturesTool) { state.panel = EditorPanel.Textures } else null,
-            if (kind == "model" && modelFacts?.bones?.isNotEmpty() == true) Tile(PoseTool) { state.panel = EditorPanel.Pose } else null,
             if (kind == "shape" && still.isShapeTemplate == true) Tile(EditPoints) { state.requestPoints(enter = true) } else null,
             if (kind == "shape" && drawn && still.let(ShapeCatalog::paramsFor).orEmpty().isNotEmpty()) Tile(EditShape) { state.panel = EditorPanel.EditShape } else null,
             if (state.scene.depthOrder && kind in setOf("shape", "text", "drawing", "embedScene")) Tile(ThreeDLayer, active = still?.node?.get("threeD") == "true") {
@@ -331,8 +321,6 @@ internal fun PanelRail(state: EditorState, modifier: Modifier) {
         else -> when (layer.kind) {
             "audio" -> emptyList()
             "camera" -> listOf(CameraOptions to EditorPanel.Camera, MoveTransform to EditorPanel.MoveTransform, Effects to EditorPanel.Effects)
-            "model" -> listOf(ModelOptions to EditorPanel.Model, Blending to EditorPanel.Blending, MoveTransform to EditorPanel.MoveTransform, Effects to EditorPanel.Effects)
-            "light" -> listOf(LightOptions to EditorPanel.Light, MoveTransform to EditorPanel.MoveTransform)
             "nullobj" -> listOf(MoveTransform to EditorPanel.MoveTransform, Effects to EditorPanel.Effects)
             else -> listOf(ColorFill to EditorPanel.ColorFill, BorderShadow to EditorPanel.BorderShadow, Blending to EditorPanel.Blending, MoveTransform to EditorPanel.MoveTransform, Effects to EditorPanel.Effects)
         }
@@ -407,8 +395,6 @@ private val EditDrawing = Tool(R.string.layer_tool_edit_drawing, PanelIcons.Edit
 private val DrawOnLayer = Tool(R.string.layer_tool_draw_on_layer, ChromeIcons.Freehand, 19.4f)
 private val CameraOptions = Tool(R.string.layer_tool_camera_options, PanelIcons.Camera, 19.4f)
 private val CameraMoves = Tool(R.string.camera_moves, PanelIcons.Animate, 19.4f)
-private val ModelOptions = Tool(R.string.layer_tool_model_options, PanelIcons.TabTilt, 19.4f)
-private val LightOptions = Tool(R.string.light_options, PanelIcons.Brightness, 19.4f)
 private val ThreeDLayer = Tool(R.string.three_d_layer, PanelIcons.TabTilt, 19.4f)
 private val Presets = Tool(R.string.presets, PanelIcons.Star, 19.4f)
 private val Effects = Tool(R.string.layer_tool_effects, PanelIcons.Effects, 19.6f)
@@ -424,8 +410,6 @@ private val FramePick = Tool(R.string.layer_tool_frame, app.absentmotion.ui.home
 private val CutoutEdge = Tool(R.string.cutout_edge, PanelIcons.TabBorder, 18.1f)
 private val ReverseTool = Tool(R.string.speed_reverse, PanelIcons.Reverse, 19.4f)
 private val ScreenshotTool = Tool(R.string.layer_tool_screenshot, PanelIcons.Screenshot, 19.4f)
-private val TexturesTool = Tool(R.string.model_textures, PanelIcons.Textures, 19.4f)
-private val PoseTool = Tool(R.string.model_pose, PanelIcons.Bone, 19.4f)
 
 @Composable
 private fun SmallTool(icon: ImageVector, description: String, modifier: Modifier, shape: RoundedCornerShape, enabled: Boolean = true, iconSize: Dp = 24.dp, onClick: () -> Unit = {}) {
@@ -500,7 +484,7 @@ fun LayerPanel(state: EditorState, modifier: Modifier = Modifier) {
     val threeD = !desk && shown == ROTATE_TAB && (state.settings.rotate3d || layer.hasTilt()) && (selected.kind != "camera" || state.scene.depthOrder)
     val turn = if (move) turnFor(selected, catalog, shown, threeD) else null
     var menuOpen by remember { mutableStateOf(false) }
-    val named = panel != EditorPanel.EditShape && panel != EditorPanel.Camera && panel != EditorPanel.Model && panel != EditorPanel.Light && panel != EditorPanel.Pose && !(move && shown == ROTATE_TAB && turn != null)
+    val named = panel != EditorPanel.EditShape && panel != EditorPanel.Camera && !(move && shown == ROTATE_TAB && turn != null)
     val known = if (!named) null else when {
         move -> if (selected.kind == "camera" && shown == SIZE_TAB) KeyTarget(app.absentmotion.model.CameraFov, "60.000000") else TransformTargets[shown]
         panel == EditorPanel.ColorFill && layer.fillType == "color" && !fillMedia -> KeyTarget(PropRef.FillColor, formatColor(layer.fillColor))
@@ -560,12 +544,8 @@ fun LayerPanel(state: EditorState, modifier: Modifier = Modifier) {
             EditorPanel.BorderShadow -> BorderShadowPanel(state, layer, Modifier.fillMaxSize())
             EditorPanel.Blending -> BlendingPanel(state, layer, Modifier.fillMaxSize())
             EditorPanel.Camera -> CameraPanel(state, layer, Modifier.fillMaxSize())
-            EditorPanel.Model -> ModelPanel(state, layer, Modifier.fillMaxSize())
-            EditorPanel.Light -> LightPanel(state, layer, Modifier.fillMaxSize())
             EditorPanel.Edge -> app.absentmotion.ui.editor.panels.EdgePanel(state, layer, Modifier.fillMaxSize())
             EditorPanel.Frame -> app.absentmotion.ui.editor.panels.FramePanel(state, layer, Modifier.fillMaxSize())
-            EditorPanel.Textures -> app.absentmotion.ui.editor.panels.TexturesPanel(state, layer, Modifier.fillMaxSize())
-            EditorPanel.Pose -> app.absentmotion.ui.editor.panels.PosePanel(state, layer, Modifier.fillMaxSize())
             EditorPanel.Tools, EditorPanel.EditText, EditorPanel.Effects, EditorPanel.Crop -> {}
         }
         Box(Modifier.width(2.px).fillMaxHeight().background(PanelDark))

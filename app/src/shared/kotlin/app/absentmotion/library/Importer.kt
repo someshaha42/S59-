@@ -96,7 +96,6 @@ class Importer(
         if (head.size >= 2 && head[0] == 'P'.code.toByte() && head[1] == 'K'.code.toByte()) fromPackage(::stream)
         else if (head.size >= 4 && head.copyOf(4).contentEquals(byteArrayOf(0xD0.toByte(), 0xCF.toByte(), 0x11, 0xE0.toByte()))) throw ImportFailed(txt(R.string.fla_err_old))
         else {
-            if (isModel(head)) throw ImportFailed(txt(R.string.library_err_is_model))
             val start = head.toString(Charsets.UTF_8).removePrefix("\uFEFF").trimStart()
             if (start.isNotEmpty() && !start.startsWith("<") && !start.startsWith("PROXY-CS5")) throw ImportFailed(txt(R.string.library_err_unsupported_type))
             val own = OwnMark in start
@@ -389,14 +388,6 @@ class Importer(
             }
             made += target
             return "imported?name=${target.name}"
-        }
-
-        internal fun isModel(head: ByteArray): Boolean {
-            if (head.size >= 4 && head.copyOf(4).decodeToString() == "glTF") return true
-            val text = head.decodeToString().removePrefix("\uFEFF").trimStart()
-            if (text.startsWith("{")) return "\"asset\"" in text && "\"version\"" in text
-            val words = text.lineSequence().map { it.trim() }.firstOrNull { it.isNotEmpty() && !it.startsWith("#") }?.split(Regex("\\s+")) ?: return false
-            return words.size >= 2 && when (words[0]) { "v", "vt", "vn" -> words[1].toFloatOrNull() != null; "o", "g", "mtllib", "usemtl" -> true; else -> false }
         }
 
         private fun leaf(name: String): String? = name.substringAfterLast('/').substringAfterLast('\\').takeIf { it.isNotEmpty() && it != "." && it != ".." }

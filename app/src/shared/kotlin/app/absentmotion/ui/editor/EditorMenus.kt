@@ -47,8 +47,6 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.collectAsState
-import androidx.compose.runtime.produceState
 import androidx.compose.runtime.rememberCoroutineScope
 import app.absentmotion.editor.MultiSelect
 import app.absentmotion.editor.openCrop
@@ -62,10 +60,6 @@ import app.absentmotion.editor.markBeatsNote
 import app.absentmotion.editor.toggleClippingMask
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
-import app.absentmotion.media.VideoProxies
-import app.absentmotion.media.videoUris
 import app.absentmotion.editor.compositionArea
 import app.absentmotion.editor.convertToOutline
 import androidx.compose.runtime.rememberUpdatedState
@@ -251,13 +245,6 @@ internal fun LayerMenu(state: EditorState, onDismiss: () -> Unit) {
                 onDismiss()
                 state.startTracking()
             }
-            if (!MultiSelect.active) {
-                val proxied = rememberProxied(video.uri)
-                MenuRow(stringResource(if (proxied) R.string.menu_remove_proxy else R.string.menu_create_proxy), enabled = proxied || rememberProxyMakeable(video.uri)) {
-                    toggleProxy(context, video.uri, proxied)
-                    onDismiss()
-                }
-            }
         }
         val beatLayer = state.selectedLayer
         if (beatLayer?.soundUri != null && !MultiSelect.active) {
@@ -394,32 +381,9 @@ internal fun CopyPasteMenu(state: EditorState, below: Boolean = false, onDismiss
             MenuRow(stringResource(R.string.menu_set_intro_end), divider = true) { state.markIntroEnd(); onDismiss() }
             MenuRow(stringResource(R.string.menu_set_outro_start)) { state.markOutroStart(); onDismiss() }
         }
-        val videos = remember(state.project.node) { state.project.videoUris() }
-        if (videos.isNotEmpty()) MenuRow(stringResource(R.string.menu_create_all_proxies), divider = true) {
-            videos.forEach { VideoProxies.create(context, it) }
-            onDismiss()
-        }
     }
     Presence(styleOpen) { PasteStyleMenu(state) { styleOpen = false; onDismiss() } }
 }
-
-@Composable
-internal fun rememberProxied(uri: String): Boolean {
-    val context = LocalContext.current
-    val making by VideoProxies.progress.collectAsState()
-    val revision by VideoProxies.revision.collectAsState()
-    val ready by produceState(false, uri, revision) { value = withContext(Dispatchers.IO) { VideoProxies.has(context, uri) } }
-    return ready || uri in making
-}
-
-@Composable
-internal fun rememberProxyMakeable(uri: String): Boolean {
-    val context = LocalContext.current
-    return produceState(true, uri) { value = withContext(Dispatchers.IO) { VideoProxies.makeable(context, uri) } }.value
-}
-
-internal fun toggleProxy(context: android.content.Context, uri: String, proxied: Boolean) =
-    if (proxied) VideoProxies.remove(context, uri) else VideoProxies.create(context, uri)
 
 @Composable
 private fun LabelColours(state: EditorState, onDismiss: () -> Unit) {

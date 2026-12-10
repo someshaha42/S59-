@@ -205,7 +205,6 @@ fun HomeScreen(
     onCollect: (String) -> Unit = {},
     changes: Int = 0,
     engine: (() -> app.absentmotion.engine.EngineThread)? = null,
-    onImportLink: (() -> Unit)? = null,
     dropEnabled: Boolean = true,
 ) {
     var projects by remember { mutableStateOf<List<ProjectInfo>>(emptyList()) }

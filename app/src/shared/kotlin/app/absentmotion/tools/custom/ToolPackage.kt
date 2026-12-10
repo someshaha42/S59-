@@ -49,7 +49,7 @@ data class ToolManifest(
 internal val FileTypes = setOf("video", "image", "audio", "media", "videos")
 internal val InputTypes = FileTypes + setOf("number", "choice", "switch", "text", "colour")
 internal val SettingTypes = setOf("number", "choice", "switch", "text", "colour")
-internal val LayerKinds = setOf("text", "shape", "image", "video", "audio", "drawing", "camera", "model", "group", "light", "null")
+internal val LayerKinds = setOf("text", "shape", "image", "video", "audio", "drawing", "camera", "group", "null")
 private val IdPattern = Regex("[a-z0-9][a-z0-9._-]{0,63}")
 private val FieldPattern = Regex("[A-Za-z][A-Za-z0-9_]{0,31}")
 private val Colour = Regex("#[0-9A-Fa-f]{6}")

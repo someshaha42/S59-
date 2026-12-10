@@ -57,7 +57,7 @@ internal fun BeatLinkSheet(state: EditorState, audio: Layer, onClose: () -> Unit
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val candidates = remember(state.scene) {
-        state.scene.layers.filter { it.kind != "audio" && it.kind != "camera" && it.kind != "light" }
+        state.scene.layers.filter { it.kind != "audio" && it.kind != "camera" }
     }
     val bands = listOf(BeatBand.All, BeatBand.Bass, BeatBand.Mid, BeatBand.High)
     val properties = listOf(BeatProperty.Scale, BeatProperty.Rotation, BeatProperty.Position)

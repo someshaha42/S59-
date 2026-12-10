@@ -61,8 +61,8 @@ internal const val StaleTempMs = 24 * 60 * 60 * 1000L
 internal const val ImportMarker = "importing.part"
 
 private val TempTargets = setOf(
-    "xml", "mp4", "mov", "m4v", "mkv", "webm", "avi", "png", "jpg", "jpeg", "webp", "gif", "svg",
-    "glb", "gltf", "obj", "mtl", "ttf", "otf", "mp3", "m4a", "wav", "flac", "ogg", "aac", "json", "bin",
+    "xml", "mp4", "mov", "m4v", "mkv", "webm", "avi", "png", "jpg", "jpeg", "webp", "gif",
+    "ttf", "otf", "mp3", "m4a", "wav", "flac", "ogg", "aac", "json", "bin",
 )
 
 private fun appTemp(name: String): Boolean {

@@ -252,8 +252,6 @@ fun stagedExportUri(context: Context, file: java.io.File): Uri = androidx.core.c
 
 suspend fun compressVideoOnDesktop(uri: String, job: app.absentmotion.tools.VideoJob, audio: Boolean, durationUs: Long, out: java.io.File, progress: (Float) -> Unit, startUs: Long = 0, endUs: Long = 0) = Unit
 
-fun makeProxyOnDesktop(uri: String, out: java.io.File, width: Int, height: Int, bitrate: Int, durationUs: Long, cancelled: () -> Boolean, progress: (Float) -> Unit): Boolean = false
-
 suspend fun extractAudioOnDesktop(uri: String, job: app.absentmotion.tools.AudioJob, durationUs: Long, out: java.io.File, progress: (Float) -> Unit) = Unit
 
 suspend fun trimCopyOnDesktop(uri: String, startUs: Long, endUs: Long, out: java.io.File, progress: (Float) -> Unit) = Unit
@@ -276,8 +274,6 @@ object PlatformFeatures {
 }
 
 fun textFieldFocused(): Boolean = app.absentmotion.desk.DeskTyping.active > 0
-
-fun weakComputer(): Boolean = false
 
 fun systemDark(context: Context): Boolean =
     context.resources.configuration.uiMode and android.content.res.Configuration.UI_MODE_NIGHT_MASK == android.content.res.Configuration.UI_MODE_NIGHT_YES
@@ -565,8 +561,6 @@ internal fun premultiplied(rgba: ByteArray): ByteArray {
 }
 
 fun releaseFrameImage(image: androidx.compose.ui.graphics.ImageBitmap) = Unit
-
-fun videoDownloader(): app.absentmotion.tools.VideoFetcher = app.absentmotion.tools.VideoDownloader
 
 fun bundleStore(context: android.content.Context, folder: String?): app.absentmotion.export.ExportStore? =
     folder?.let { app.absentmotion.export.TreeExport(context, android.net.Uri.parse(it)) }

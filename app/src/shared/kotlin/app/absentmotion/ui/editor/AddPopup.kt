@@ -239,15 +239,14 @@ private fun ShapePages(state: EditorState, modifier: Modifier) = androidx.compos
 
 @Composable
 private fun ToolsPage(state: EditorState, modifier: Modifier) {
-    val importLink = app.absentmotion.ui.home.LocalImportLink.current
-    val tools = app.absentmotion.ui.home.projectTools(state.settings, importLink != null)
+    val tools = app.absentmotion.ui.home.projectTools(state.settings)
     val userTools = app.absentmotion.ui.home.rememberUserTools().filter { "editor" in it.manifest.where && it.usable }
     LazyVerticalGrid(GridCells.Adaptive(80.dp), modifier.clipToBounds()) {
         items(tools, key = { it }) { id ->
             val tool = app.absentmotion.ui.home.toolInfo(id)
             val press = remember { MutableInteractionSource() }
             Column(
-                Modifier.fillMaxWidth().height(96.dp).pressScale(press, TilePress).clickable(press, LocalIndication.current) { state.openTool(id, importLink) },
+                Modifier.fillMaxWidth().height(96.dp).pressScale(press, TilePress).clickable(press, LocalIndication.current) { state.openTool(id) },
                 horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center,
             ) {
                 Icon(tool.icon, null, Modifier.size(28.dp), tint = Am.OnDark)
@@ -267,8 +266,7 @@ private fun ToolsPage(state: EditorState, modifier: Modifier) {
     }
 }
 
-internal fun EditorState.openTool(id: String, importLink: (() -> Unit)?) {
-    if (id == "downloader" || id == "importer" || id == "send") return
+internal fun EditorState.openTool(id: String) {
     toolOpen = app.absentmotion.ui.home.toolInfo(id).open
 }
 

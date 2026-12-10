@@ -102,16 +102,6 @@ fun EditorState.addNull() = addAndSelect(
     ),
 )
 
-fun EditorState.addModel(uri: String, name: String) {
-    fun value(name: String, v: Float) = XmlNode("property", mapOf("name" to name, "type" to "float", "value" to formatFloats(floatArrayOf(v))))
-    addAndSelect(
-        XmlNode("model", newLayerAttrs(name.substringBeforeLast('.').ifBlank { numbered(AppText.get(R.string.model_layer_model)) }) + ("src" to uri) + ("pose" to app.absentmotion.media.MODEL_SKIN_POSE), listOf(
-            XmlNode("transform", children = listOf(XmlNode("location", mapOf("value" to formatFloats(floatArrayOf(scene.width / 2f, scene.height / 2f, 0f)))))),
-            value("size", min(scene.width, scene.height) * 0.3f), value("lightAngle", 135f), value("ambient", 0.35f), value("intensity", 1f), value("spin", 0f),
-        )),
-    )
-}
-
 internal val Scene.cameraZoom: Float get() = max(width, height) / tan(Math.toRadians(30.0)).toFloat() / 2f
 
 fun EditorState.addCamera() {
@@ -130,18 +120,6 @@ fun EditorState.addCamera() {
             XmlNode("fog", mapOf("enabled" to "false"), listOf(XmlNode("color", mapOf("value" to "#ffffffff")), value("near-z", zoom), value("far-z", zoom * 2))),
         )),
     )
-}
-
-fun EditorState.addLight() {
-    val attrs = newLayerAttrs(numbered(AppText.get(R.string.light_layer)))
-    if (scene.totalTime > 0) attrs["endTime"] = "${scene.totalTime}"
-    attrs["type"] = "directional"
-    addAndSelect(XmlNode("light", attrs, listOf(
-        XmlNode("transform", children = listOf(XmlNode("location", mapOf("value" to formatFloats(floatArrayOf(scene.width / 2f, scene.height / 2f, -scene.cameraZoom)))))),
-        XmlNode("property", mapOf("name" to "color", "type" to "color", "value" to "#ffffffff")),
-        XmlNode("property", mapOf("name" to "intensity", "type" to "float", "value" to "1")),
-        XmlNode("property", mapOf("name" to "falloff", "type" to "float", "value" to "1")),
-    )))
 }
 
 private fun Scene.groupNode(attrs: Map<String, String>, children: List<XmlNode>, totalTime: Int): XmlNode = XmlNode(
@@ -537,7 +515,7 @@ internal fun Scene.shiftedInWorld(moves: List<Pair<Layer, Float>>, horizontal: B
         acc.update(l.id, timeMs) { layer -> acc.withWorldLocation(layer, timeMs) { _, _ -> if (horizontal) w.x + d to w.y else w.x to w.y + d } }
     }
 
-private val NotPlaced = setOf("camera", "light", "audio")
+private val NotPlaced = setOf("camera", "audio")
 
 internal fun Scene.movedTogether(ids: Set<Long>, timeMs: Int, aboutX: Float, aboutY: Float, factor: Float, dx: Float, dy: Float): Scene =
     updateAll(layers.filter { l -> l.id in ids && l.kind !in NotPlaced && chain(l).drop(1).none { it.id in ids } }.mapTo(HashSet()) { it.id }, timeMs) { layer ->
@@ -565,7 +543,7 @@ suspend fun EditorState.distributeSelection(horizontal: Boolean) {
     edit { it.shiftedInWorld(moves, horizontal, at) }
 }
 
-private val NO_FILL_KINDS = setOf("audio", "camera", "nullobj", "light", "embedScene")
+private val NO_FILL_KINDS = setOf("audio", "camera", "nullobj", "embedScene")
 
 enum class StylePart { ColorFill, BorderShadow, Blending, Effects, Motions, Transform }
 

@@ -209,7 +209,7 @@ internal fun CustomizeToolsSheet(settings: AppSettings, onClose: () -> Unit) {
         }
         if (project) {
             Spacer(Modifier.height(16.dp))
-            app.absentmotion.ui.editor.ProjectToolsPreview(projectTools(settings, importer = true), Modifier.fillMaxWidth())
+            app.absentmotion.ui.editor.ProjectToolsPreview(projectTools(settings), Modifier.fillMaxWidth())
         }
         Spacer(Modifier.height(16.dp))
         Column(Modifier.fillMaxWidth().onPlaced { board.coords = it }, verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -315,7 +315,7 @@ internal fun QuickEditor(settings: AppSettings, chosen: List<String> = settings.
                         key(id) {
                             Row(Modifier.animateToolPlace(board, id, scope), verticalAlignment = Alignment.CenterVertically) {
                                 QuickToggle(false) { onChosen(chosen - id) }
-                                Box(Modifier.width(width)) { Inert(quickLabel(id)) { QuickItem(id, settings, {}, {}) } }
+                                Box(Modifier.width(width)) { Inert(quickLabel(id)) { QuickItem(id, settings) {} } }
                                 DragGrip(board, id, Unit, settings.vibration, scope) {
                                     val to = board.target() ?: return@DragGrip
                                     val next = movedToolOrder(board.order, board.order.indexOf(board.dragging), to)
@@ -333,7 +333,7 @@ internal fun QuickEditor(settings: AppSettings, chosen: List<String> = settings.
                     off.forEach { id ->
                         key(id) {
                             QuickLine(width, true, { onChosen(chosen + id) }) {
-                                Box(Modifier.fillMaxWidth().clip(frame).background(Am.Card).padding(vertical = 6.dp)) { Inert(quickLabel(id)) { QuickItem(id, settings, {}, {}) } }
+                                Box(Modifier.fillMaxWidth().clip(frame).background(Am.Card).padding(vertical = 6.dp)) { Inert(quickLabel(id)) { QuickItem(id, settings) {} } }
                             }
                         }
                     }

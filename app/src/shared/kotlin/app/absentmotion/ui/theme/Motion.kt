@@ -332,8 +332,7 @@ object ThemeFade {
     private val jobs = java.util.concurrent.atomic.AtomicInteger()
 
     val busy: Boolean
-        get() = jobs.get() > 0 || app.absentmotion.export.ExportRun.running ||
-            app.absentmotion.editor.PreviewCache.phase == app.absentmotion.editor.PreviewCache.Phase.Rendering
+        get() = jobs.get() > 0 || app.absentmotion.export.ExportRun.running
 
     @Composable
     fun Hold(running: Boolean) {

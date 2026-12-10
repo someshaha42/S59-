@@ -144,7 +144,6 @@ internal fun DeskHome(
     newTick: Int,
     onCollect: ((String) -> Unit)? = null,
     engine: (() -> app.absentmotion.engine.EngineThread)? = null,
-    onImportLink: () -> Unit = {},
     dropEnabled: Boolean = true,
 ) {
     var projects by remember { mutableStateOf<List<ProjectInfo>>(emptyList()) }

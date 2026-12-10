@@ -12,7 +12,6 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import app.absentmotion.media.FrameGrabber
-import app.absentmotion.media.VideoProxies
 import app.absentmotion.media.VideoSources
 import app.absentmotion.media.openGrabber
 import app.absentmotion.media.ptsAt
@@ -27,7 +26,6 @@ import kotlinx.coroutines.withContext
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.ensureActive
-import kotlinx.coroutines.delay
 import kotlin.coroutines.coroutineContext
 import kotlin.math.floor
 import app.absentmotion.library.openableUri
@@ -112,15 +110,10 @@ private suspend fun thumbnailsAt(context: Context, uri: String, version: String,
     var retriever: FrameGrabber? = null
     return try {
         val pts = VideoSources.timestamps(context, uri)
-        val source = VideoProxies.ready(context, uri, version) ?: uri
+        val source = uri
         tiles.withIndex().mapNotNull { (i, tile) ->
             val (projectTime, timeUs) = tile
             coroutineContext.ensureActive()
-            while (VideoProxies.paused) {
-                retriever?.release()
-                retriever = null
-                delay(250)
-            }
             val time = pts.ptsAt(timeUs)
             val key = FrameKey(uri, version, timeUs)
             val picture = thumbnails[key] ?: (retriever ?: openGrabber(context, Uri.parse(openableUri(source))).also { retriever = it }).tileFrame(time, tileReach(tiles, i), 160, 96)?.asImageBitmap()?.also { thumbnails[key] = it }

@@ -1,8 +1,5 @@
 package app.absentmotion.ui.editor
 
-import kotlinx.coroutines.flow.drop
-import kotlinx.coroutines.flow.collectLatest
-import app.absentmotion.media.videoUris
 import app.absentmotion.ui.adaptive.deskLayout
 import app.absentmotion.platform.Log
 import app.absentmotion.platform.BackHandler
@@ -35,7 +32,6 @@ import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.unit.Dp
@@ -78,21 +74,9 @@ internal val LocalEditorScope = staticCompositionLocalOf<CoroutineScope> { error
 @Composable
 fun EditorScreen(state: EditorState, onExit: () -> Unit) {
     val scope = rememberCoroutineScope()
-    LaunchedEffect(state) {
-        androidx.compose.runtime.snapshotFlow { state.project }.collectLatest { project ->
-            app.absentmotion.media.VideoProxies.inUse(state, withContext(kotlinx.coroutines.Dispatchers.Default) { project.videoUris() })
-        }
-    }
-    DisposableEffect(state) { onDispose { app.absentmotion.media.VideoProxies.inUse(state, emptySet()); app.absentmotion.editor.MultiSelect.clear(); app.absentmotion.ui.editor.DeskDrop.clear() } }
+    DisposableEffect(state) { onDispose { app.absentmotion.editor.MultiSelect.clear(); app.absentmotion.ui.editor.DeskDrop.clear() } }
     CompositionLocalProvider(LocalEditorScope provides scope, LocalDeskEditor provides deskLayout) {
-        Box(Modifier.fillMaxSize().pointerInput(Unit) {
-            awaitPointerEventScope {
-                while (true) {
-                    awaitPointerEvent(PointerEventPass.Initial)
-                    app.absentmotion.editor.PreviewCache.interaction()
-                }
-            }
-        }) {
+        Box(Modifier.fillMaxSize()) {
             EditorBody(state, onExit)
             if (!state.lookOnly) ToolTicks(state)
             state.enhanceCompare?.let { images ->
@@ -134,7 +118,6 @@ private fun EditorBody(state: EditorState, onExit: () -> Unit) {
     val addLibrary = rememberAddLibrary(state.settings.demoMode)
     Playback(state)
     LaunchedEffect(state.playing) { state.engine.setPlaying(state.playing) }
-    LaunchedEffect(state) { app.absentmotion.media.ModelDetail.budget.drop(1).collect { state.engine.refreshMedia() } }
     LaunchedEffect(state.panel, state.selectedId) {
         state.easingOpen = false
         state.keypad = null

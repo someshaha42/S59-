@@ -32,8 +32,8 @@ import kotlin.math.pow
 import kotlin.math.roundToInt
 import kotlin.math.sin
 
-class NativeEngine(internal val backend: Backend) : AutoCloseable {
-    enum class Backend { GRAPHITE, GANESH, GL }
+class NativeEngine(internal val backend: Backend = Backend.GL) : AutoCloseable {
+    enum class Backend { GL }
 
     private var closed = false
     private val nextTargetId = AtomicLong(1L)
@@ -46,7 +46,7 @@ class NativeEngine(internal val backend: Backend) : AutoCloseable {
     @Volatile private var accurateBlur = false
 
     val failed: Boolean get() = closed
-    val info: String get() = """{"backend":"gl","displayTiming":true,"device":"Android GLES2/Canvas"}"""
+    val info: String get() = """{"backend":"gl","displayTiming":true,"device":"Android GLES 3.2/Canvas"}"""
 
     fun attach(surface: Surface, forEncoder: Boolean): Long {
         val id = nextTargetId.getAndIncrement()
@@ -347,8 +347,6 @@ class NativeEngine(internal val backend: Backend) : AutoCloseable {
         return floatArrayOf(minX, minY, maxX, maxY)
     }
 
-    fun modelJoints(layerId: Long, timeMs: Double): FloatArray? = null
-
     fun layerOutline(layerId: Long, timeMs: Double): String? = null
 
     fun hitTest(x: Float, y: Float, timeMs: Double): Long {
@@ -394,8 +392,6 @@ class NativeEngine(internal val backend: Backend) : AutoCloseable {
             bmp.recycle()
         }
     }
-
-    fun setModel(uri: String, mesh: app.absentmotion.media.Mesh?): Boolean = false
 
     override fun close() {
         closed = true
@@ -741,8 +737,6 @@ class NativeEngine(internal val backend: Backend) : AutoCloseable {
         fun fontOpens(bytes: ByteArray, faces: Int): Boolean = bytes.isNotEmpty()
 
         fun shapeOutline(scene: String, t: Float, rounded: Boolean): String? = null
-
-        fun vulkanDevice(): String? = null
 
         fun frameDebug(poison: Int): IntArray = IntArray(0)
 

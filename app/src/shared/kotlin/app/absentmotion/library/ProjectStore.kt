@@ -31,8 +31,8 @@ data class ProjectInfo(
     val damaged: Boolean = false,
 )
 
-class ProjectStore(private val root: File, private val dropProxies: (Collection<String>, (String) -> Boolean) -> Unit = { _, _ -> }) {
-    constructor(context: Context) : this(context.filesDir, proxyDropper(context.applicationContext))
+class ProjectStore(private val root: File) {
+    constructor(context: Context) : this(context.filesDir)
 
     private val dir = File(root, "projects").apply { mkdirs() }
 
@@ -248,11 +248,6 @@ class ProjectStore(private val root: File, private val dropProxies: (Collection<
             recoveryFile(id).delete()
             versions.delete(id)
         }
-        val others by lazy {
-            (dir.listFiles { f -> f.extension == "xml" }.orEmpty().toList() + File(root, "templates").listFiles { f -> f.isDirectory }.orEmpty().map { File(it, "scene.xml") })
-                .flatMapTo(HashSet()) { f -> runCatching { Scene.parse(f.readText()).node.keptUris().map(::fileForm) }.getOrDefault(emptyList()) }
-        }
-        runCatching { dropProxies(ownUris) { fileForm(it) in others } }
         val targets = owners.filter { it in ids || !sceneFile(it).exists() }
         if (aiDir?.list().isNullOrEmpty() && targets.all { mediaDir(it).list().isNullOrEmpty() }) {
             targets.forEach { mediaDir(it).delete() }
@@ -340,8 +335,6 @@ internal fun projectScene(text: String): Scene? = runCatching { Scene.parse(text
 private fun validProjectScene(scene: Scene): Boolean = run {
     scene.node.name == "scene" && (scene.node["width"]?.toIntOrNull() ?: 0) > 0 && (scene.node["height"]?.toIntOrNull() ?: 0) > 0
 }
-
-private fun proxyDropper(context: Context): (Collection<String>, (String) -> Boolean) -> Unit = { uris, used -> app.absentmotion.media.VideoProxies.drop(context, uris, used) }
 
 internal fun XmlNode.keptUris(): Set<String> = mediaUris() + buildSet {
     fun walk(n: XmlNode) {

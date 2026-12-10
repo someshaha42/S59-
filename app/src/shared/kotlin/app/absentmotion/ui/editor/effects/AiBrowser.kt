@@ -221,7 +221,7 @@ internal fun fitted(picture: ImageBitmap, width: Float, height: Float): Rect {
 private fun SubjectPicker(picture: ImageBitmap?, turn: Int, taps: List<Tap>, hint: String, onTaps: (List<Tap>) -> Unit) {
     val latest by rememberUpdatedState(taps)
     Box(Modifier.padding(top = 12.dp).fillMaxWidth().height(180.dp).clip(RoundedCornerShape(6.dp)).background(Am.PanelInset), Alignment.Center) {
-        if (picture == null) Text(stringResource(R.string.about_loading), color = Am.Caption, fontSize = 12.sp)
+        if (picture == null) Text(stringResource(R.string.action_loading), color = Am.Caption, fontSize = 12.sp)
         else Canvas(Modifier.fillMaxSize().pointerInput(picture, turn) {
             detectTapGestures { at ->
                 val box = fitted(picture, size.width.toFloat(), size.height.toFloat())

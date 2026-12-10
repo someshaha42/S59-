@@ -58,7 +58,7 @@ internal class SharedMedia(val uri: Uri, val name: String, val mime: String, val
 
 private val mediaExtensions = mapOf(
     "mp4" to "video/mp4", "m4v" to "video/mp4", "mov" to "video/quicktime", "mkv" to "video/x-matroska", "webm" to "video/webm", "3gp" to "video/3gpp", "avi" to "video/x-msvideo",
-    "jpg" to "image/jpeg", "jpeg" to "image/jpeg", "png" to "image/png", "webp" to "image/webp", "gif" to "image/gif", "heic" to "image/heic", "bmp" to "image/bmp", "svg" to "image/svg+xml",
+    "jpg" to "image/jpeg", "jpeg" to "image/jpeg", "png" to "image/png", "webp" to "image/webp", "gif" to "image/gif", "heic" to "image/heic", "bmp" to "image/bmp",
     "mp3" to "audio/mpeg", "m4a" to "audio/mp4", "aac" to "audio/aac", "wav" to "audio/wav", "ogg" to "audio/ogg", "opus" to "audio/ogg", "flac" to "audio/flac",
 )
 
@@ -88,7 +88,7 @@ internal fun queueSharedMedia(project: String, media: List<SharedMedia>) {
 internal suspend fun createSharedProject(context: Context, store: ProjectStore, settings: AppSettings, media: List<SharedMedia>): String? {
     val first = media.firstOrNull { it.kind != SharedMediaKind.Sound } ?: media.first()
     val title = first.name.substringBeforeLast('.').take(60)
-    val scene = if (first.kind == SharedMediaKind.Sound || first.mime.equals("image/svg+xml", ignoreCase = true)) {
+    val scene = if (first.kind == SharedMediaKind.Sound) {
         Form(settings.newProject, emptyList(), DefaultNames(context), false).apply { name = title }.scene()
     } else {
         val visual = if (first.kind == SharedMediaKind.Video) videoDeclaration(context, first.uri, first.mime) else imageDeclaration(context, first.uri)

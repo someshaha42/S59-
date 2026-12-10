@@ -36,9 +36,7 @@ fun ShapeThumbnail(def: ShapeDef, engine: EngineThread, modifier: Modifier = Mod
 fun LayerThumbnail(layer: Layer, engine: EngineThread, modifier: Modifier = Modifier) {
     if (layer.mediaFill?.video == true) { VideoLayerThumbnail(layer, modifier); return }
     if (layer.kind == "audio") { androidx.compose.material3.Icon(AudioIcons.Note, layer.label, modifier, tint = Am.OnDark.copy(alpha = 0.8f)); return }
-    if (layer.kind == "model") { androidx.compose.material3.Icon(PanelIcons.TabTilt, layer.label, modifier, tint = Am.OnDark.copy(alpha = 0.8f)); return }
     if (layer.kind == "camera") { androidx.compose.material3.Icon(PanelIcons.Camera, layer.label, modifier, tint = Am.OnDark.copy(alpha = 0.8f)); return }
-    if (layer.kind == "light") { androidx.compose.material3.Icon(PanelIcons.Brightness, layer.label, modifier, tint = Am.OnDark.copy(alpha = 0.8f)); return }
     ShapeIcon(iconShape(layer), layer.fillColor or 0xFF000000.toInt(), layer.label, engine, modifier)
 }
 

@@ -124,10 +124,9 @@ internal fun DeskLibrary(state: EditorState, library: AddLibrary, tab: Int, modi
                 4 -> DeskObjects(state)
                 5 -> DeskTemplates(state)
                 7 -> Column(Modifier.fillMaxSize().deskVerticalScroll().padding(horizontal = 12.dp, vertical = 4.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    val importLink = app.absentmotion.ui.home.LocalImportLink.current
-                    app.absentmotion.ui.home.projectTools(state.settings, importLink != null).forEach { id ->
+                    app.absentmotion.ui.home.projectTools(state.settings).forEach { id ->
                         val tool = app.absentmotion.ui.home.toolInfo(id)
-                        androidx.compose.runtime.key(id) { DeskToolRow(tool.icon, stringResource(tool.title), stringResource(tool.about)) { state.openTool(id, importLink) } }
+                        androidx.compose.runtime.key(id) { DeskToolRow(tool.icon, stringResource(tool.title), stringResource(tool.about)) { state.openTool(id) } }
                     }
                     app.absentmotion.ui.home.rememberUserTools().filter { "editor" in it.manifest.where && it.usable }.forEach { tool ->
                         androidx.compose.runtime.key(app.absentmotion.ui.home.UserToolPrefix + tool.key) {
@@ -262,7 +261,6 @@ internal object DeskGhost { var picture by mutableStateOf<(@Composable () -> Uni
 internal fun DeskObjects(state: EditorState) {
     var picking by remember { mutableStateOf(false) }
     var speaking by remember { mutableStateOf(false) }
-    val import = rememberObjectImport(state)
     if (picking) Column(Modifier.fillMaxSize()) {
         Row(Modifier.fillMaxWidth().height(36.dp).padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
             DeskIcon(ChromeIcons.Back, stringResource(R.string.topbar_back)) { picking = false }
@@ -271,12 +269,9 @@ internal fun DeskObjects(state: EditorState) {
         DeskElementPicker(state)
     } else DeskGrid(Modifier.fillMaxSize()) {
         item { DeskIconTile(state, stringResource(R.string.camera), PanelIcons.Camera, enabled = !state.inGroup) { state.addCamera() } }
-        item { DeskIconTile(state, stringResource(R.string.light_layer), PanelIcons.Brightness) { state.addLight() } }
         item { DeskIconTile(state, stringResource(R.string.structure_null), ChromeIcons.NullObject) { state.addNull() } }
         item { DeskIconTile(state, stringResource(R.string.structure_empty_group), SelectionIcons.Group) { state.addEmptyGroup() } }
         item { DeskIconTile(state, stringResource(R.string.structure_asset_project), ChromeIcons.AssetProject, direct = false) { picking = true } }
-        item { DeskIconTile(state, stringResource(R.string.structure_import_svg), ChromeIcons.ImportSvg, direct = false) { if (!import.reading) import.svg() } }
-        item { DeskIconTile(state, stringResource(R.string.structure_3d_model), ChromeIcons.Model3d, direct = false) { if (!import.reading) import.model() } }
         item { DeskIconTile(state, stringResource(R.string.text_to_speech), ChromeIcons.Captions, direct = false) { speaking = true } }
     }
     if (speaking) VoiceSheet(state) { speaking = false }

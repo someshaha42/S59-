@@ -243,7 +243,7 @@ internal class SmartStroke(
 internal fun XmlNode.aloneWith(id: Long): XmlNode = copy(attrs = attrs + ("bgcolor" to "#00000000"), children = children.map { it.keptFor(id) })
 
 private fun XmlNode.keptFor(id: Long): XmlNode = when {
-    name !in Scene.LAYER_TAGS || name == "camera" || name == "light" -> this
+    name !in Scene.LAYER_TAGS || name == "camera" -> this
     this["id"]?.toLongOrNull() == id -> copy(attrs = attrs - "hidden" - "clippingMask", children = children.filter { it.name != "brushMask" })
     holdsLayer(id) -> copy(children = children.filter { it.name != "brushMask" }.map { child -> if (child.name == "scene") child.copy(children = child.children.map { it.keptFor(id) }) else child })
     else -> copy(attrs = attrs + ("hidden" to "true"))

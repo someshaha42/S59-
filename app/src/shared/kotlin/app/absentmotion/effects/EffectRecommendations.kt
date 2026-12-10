@@ -5,7 +5,7 @@ import org.json.JSONObject
 import kotlin.math.ln
 import kotlin.math.pow
 
-internal enum class EffectTargetKind { Photo, Video, Text, Shape, Group, Model }
+internal enum class EffectTargetKind { Photo, Video, Text, Shape, Group }
 
 internal enum class ScreenColor { Green, Blue }
 
@@ -90,9 +90,9 @@ private val RecommendationRules = listOf(
     RecommendationRule("dropshadow", setOf(EffectTargetKind.Photo), needs = { it.look.cutout }, boost = { 6 }),
     RecommendationRule("textshake", setOf(EffectTargetKind.Text), family = "shake", needs = { it.short || it.beats }, boost = { 5 }),
     RecommendationRule("autoshake", FootageAndGroups + Artwork, family = "shake", needs = { it.short }, boost = { 4 }),
-    RecommendationRule("exposure", FootageAndGroups + EffectTargetKind.Model, alongside = setOf("absent.vignette"), boost = { if (it.look.dark) 5 else 0 }),
+    RecommendationRule("exposure", FootageAndGroups, alongside = setOf("absent.vignette"), boost = { if (it.look.dark) 5 else 0 }),
     RecommendationRule("sharpen", PhotoAndVideo, family = "detail", alongside = setOf("absent.exposure")),
-    RecommendationRule("vignette", FootageAndGroups + EffectTargetKind.Model, alongside = setOf("absent.exposure")),
+    RecommendationRule("vignette", FootageAndGroups, alongside = setOf("absent.exposure")),
     RecommendationRule("glow", Artwork, alongside = setOf("absent.texttransform", "absent.textprogress")),
     RecommendationRule("texttransform", setOf(EffectTargetKind.Text)),
     RecommendationRule("pulseopacity", Artwork),

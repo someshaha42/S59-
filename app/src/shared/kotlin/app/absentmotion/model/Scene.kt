@@ -217,7 +217,7 @@ value class Scene(val node: XmlNode) {
     internal fun savedNode(): XmlNode = node.with("modifiedTime", "${System.currentTimeMillis()}")
 
     companion object {
-        val LAYER_TAGS = setOf("shape", "text", "drawing", "embedScene", "camera", "audio", "nullobj", "model", "light")
+        val LAYER_TAGS = setOf("shape", "text", "drawing", "embedScene", "camera", "audio", "nullobj")
 
         fun parse(xml: String) = parse(xml.reader())
 
@@ -475,7 +475,7 @@ fun parseColor(text: String?): Int? = text?.removePrefix("#")?.takeIf { it.lengt
 
 fun formatColor(argb: Int): String = String.format(Locale.US, "#%08x", argb)
 
-private val Unblended = setOf("audio", "camera", "nullobj", "light")
+private val Unblended = setOf("audio", "camera", "nullobj")
 
 internal fun XmlNode.withoutStrayBlends(): XmlNode {
     var changed = false

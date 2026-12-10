@@ -222,10 +222,10 @@ internal object LinkedMediaTrees {
                 val key = docUri.toString()
                 val stamp = "${item.lastModifiedMs}:${item.size}"
                 val video = item.kind == LinkedTreeStore.MediaKind.Video
+                if (!video && LinkedTreeStore.isSvg(item.mime, item.name)) continue
                 val durationMs = if (video) videoDuration(app, docUri, key, stamp) else 0L
                 val date = LinkedTreeStore.secondsOf(item.lastModifiedMs)
-                val svg = !video && LinkedTreeStore.isSvg(item.mime, item.name)
-                found += DeviceMedia(docUri, item.name, albumId, folder, video, durationMs, date, date, svg)
+                found += DeviceMedia(docUri, item.name, albumId, folder, video, durationMs, date, date)
             }
         }
         saveMeta(app)

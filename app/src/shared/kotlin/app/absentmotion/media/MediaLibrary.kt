@@ -20,7 +20,6 @@ import app.absentmotion.model.Scene
 import app.absentmotion.model.XmlNode
 import app.absentmotion.model.exifOrientation
 import app.absentmotion.model.imageUris
-import app.absentmotion.model.modelUris
 import app.absentmotion.platform.readAtMost
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
@@ -33,7 +32,6 @@ class MediaLibrary(context: Context, private val engine: EngineThread) {
     private val resolver = context.applicationContext.contentResolver
     private val lock = Mutex()
     private val loaded = mutableMapOf<String, Triple<MediaDeclaration?, String?, Pair<Int, Int>>>()
-    private val models = mutableMapOf<String, Triple<String?, Pair<Pair<Int, Int>, Int>, Int>>()
     @Volatile var pinned: Scene? = null
 
     suspend fun update(scene: Scene) = lock.withLock {
@@ -44,12 +42,6 @@ class MediaLibrary(context: Context, private val engine: EngineThread) {
                 engine.setPicture(uri, null)
                 loaded.remove(uri)
                 engine.publishSource(uri, null)
-            }
-        }
-        for (uri in models.keys - kept.flatMapTo(HashSet()) { it.node.modelUris() }) {
-            withContext(NonCancellable) {
-                engine.setModel(uri, null, List(models.getValue(uri).third) { null })
-                models.remove(uri)
             }
         }
         prepareLocked(scene)
@@ -70,17 +62,6 @@ class MediaLibrary(context: Context, private val engine: EngineThread) {
             forget = { uri -> engine.setPicture(uri, null) },
         ) { uri, bitmap -> try { engine.setPicture(uri, bitmap) } finally { bitmap.recycle() } }
         for (uri in scene.node.imageUris()) engine.publishSource(uri, pictureIdentity(loaded[uri]?.second, loaded[uri]?.third?.first, engine.instance))
-        val budget = ModelDetail.budget.value
-        for (uri in scene.node.modelUris()) {
-            val version = withContext(Dispatchers.IO) { fileVersion(resolver, Uri.parse(modelSource(uri))) }
-            if (models[uri]?.let { it.first == version && it.second == generation to budget } == true) continue
-            val (mesh, textures) = withContext(Dispatchers.IO) { loadModel(resolver, uri, limit, budget) } ?: continue
-            withContext(NonCancellable) {
-                try {
-                    if (engine.setModel(uri, mesh, textures)) models[uri] = Triple(version, generation to budget, textures.size)
-                } finally { textures.forEach { it?.recycle() } }
-            }
-        }
     }
 
     internal companion object {
@@ -138,83 +119,6 @@ internal fun decodePicture(resolver: ContentResolver, uri: Uri, limit: Int, keep
     null
 }
 
-internal const val MAX_MODEL_BYTES = 256L shl 20
-
-internal fun modelFiles(resolver: ContentResolver, uri: String): Pair<ByteArray, (String) -> ByteArray?> {
-    val parsed = Uri.parse(uri)
-    if (parsed.scheme != "file") return requireNotNull(resolver.openInputStream(parsed)?.use { it.readAtMost(MAX_MODEL_BYTES.toInt() + 1) }?.also { require(it.size <= MAX_MODEL_BYTES) { "the model file is too large" } }) { "cannot open $uri" } to { _ -> null }
-    val file = java.io.File(requireNotNull(parsed.path))
-    require(file.length() <= MAX_MODEL_BYTES) { "the model file is too large" }
-    val folder = file.parentFile!!.canonicalFile
-    return file.readBytes() to { name ->
-        companionName(name, folder.list()?.toList().orEmpty())?.let { java.io.File(folder, it).canonicalFile }
-            ?.takeIf { it.parentFile == folder && it.isFile && it.length() <= MAX_MODEL_BYTES }?.readBytes()
-    }
-}
-
-class ModelFacts(val materials: List<ModelMaterial>, val bones: List<ModelBone>, val pictures: List<Bitmap?>)
-
-object ModelFactsCache {
-    val known = kotlinx.coroutines.flow.MutableStateFlow<Map<String, ModelFacts>>(emptyMap())
-
-    fun put(key: String, facts: ModelFacts) = known.update { old -> (old - key + (key to facts)).entries.toList().takeLast(24).associate { it.key to it.value } }
-}
-
-private const val MODEL_THUMB = 96
-
-internal fun loadModel(resolver: ContentResolver, uri: String, limit: Int, budget: Int = ModelDetail.budget.value): Pair<Mesh, List<Bitmap?>>? = try {
-    val source = modelSource(uri)
-    val (bytes, open) = modelFiles(resolver, source)
-    val mesh = decimated(parseModel(source.substringAfterLast('/'), bytes, open, modelSkinned(uri), modelLooks(uri)), budget)
-    Log.i("AMMedia", "model $uri ${mesh.triangleCount} triangles ${mesh.textures.size} pictures")
-    val pictures = mesh.textures.map { decodeBytes(it, limit) }
-    ModelFactsCache.put(uri, ModelFacts(mesh.materials, mesh.skin?.bones.orEmpty(), pictures.map { picture ->
-        picture?.let { val k = minOf(1f, MODEL_THUMB.toFloat() / maxOf(it.width, it.height)); Bitmap.createScaledBitmap(it, (it.width * k).toInt().coerceAtLeast(1), (it.height * k).toInt().coerceAtLeast(1), true).let { thumb -> if (thumb === it) it.copy(Bitmap.Config.ARGB_8888, false) else thumb } }
-    }))
-    mesh to pictures
-} catch (e: Exception) {
-    Log.w("AMMedia", "cannot read model $uri", e)
-    null
-} catch (_: OutOfMemoryError) { null }
-
-internal const val MODEL_PICTURE_PREFIX = "texture-"
-
-internal fun modelPictureName(picked: String, taken: Collection<String>): String {
-    val clean = modelFileName(picked).replace(Regex("[^A-Za-z0-9._-]"), "_").takeLast(80).trimStart('.').ifEmpty { "picture.png" }
-    val name = if ('.' in clean) clean else "$clean.png"
-    val lower = taken.mapTo(HashSet()) { it.lowercase() }
-    return generateSequence(1) { it + 1 }.map { if (it == 1) MODEL_PICTURE_PREFIX + name else "$MODEL_PICTURE_PREFIX$it~$name" }.first { it.lowercase() !in lower }
-}
-
-internal fun modelPictureShown(stored: String): String = Regex("^${MODEL_PICTURE_PREFIX}(\\d+~)?").replace(stored, "")
-
-internal fun copyModelPicture(resolver: ContentResolver, folder: java.io.File, uri: Uri, picked: String): String? {
-    val name = modelPictureName(picked, folder.list()?.toList().orEmpty())
-    val target = java.io.File(folder, name)
-    return try {
-        val size = resolver.openInputStream(uri)?.use { input -> target.outputStream().use { input.copyTo(it) } } ?: return null
-        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-        BitmapFactory.decodeFile(target.path, bounds)
-        if (size <= MAX_MODEL_BYTES && bounds.outWidth > 0 && bounds.outHeight > 0) name else { target.delete(); null }
-    } catch (e: Exception) {
-        Log.w("AMMedia", "cannot copy picture $uri", e)
-        target.delete()
-        null
-    }
-}
-
-private fun decodeBytes(bytes: ByteArray, limit: Int): Bitmap? = try {
-    val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-    BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
-    val ratio = maxOf(bounds.outWidth, bounds.outHeight).toDouble() / limit.coerceAtLeast(1)
-    BitmapFactory.decodeByteArray(bytes, 0, bytes.size, BitmapFactory.Options().apply {
-        inPreferredConfig = Bitmap.Config.ARGB_8888
-        inPreferredColorSpace = android.graphics.ColorSpace.get(android.graphics.ColorSpace.Named.SRGB)
-        inScaled = false
-        inSampleSize = Integer.highestOneBit(kotlin.math.ceil(ratio).toInt().coerceAtLeast(1))
-    })
-} catch (_: Exception) { null } catch (_: OutOfMemoryError) { null }
-
 internal fun fileVersion(resolver: ContentResolver, uri: Uri): String? = try {
     resolver.openFileDescriptor(uri, "r")?.use { fd ->
         Os.fstat(fd.fileDescriptor).run { "$st_dev:$st_ino:$st_size:" + if (android.os.Build.VERSION.SDK_INT >= 27) "${st_mtim.tv_sec}.${st_mtim.tv_nsec}" else "$st_mtime" }
@@ -235,7 +139,7 @@ internal object MediaLibrarySource {
 }
 
 data class DeviceMedia(val uri: Uri, val name: String, val albumId: String, val album: String,
-                       val video: Boolean, val durationMs: Long, val date: Long, val modified: Long, val svg: Boolean = false)
+                       val video: Boolean, val durationMs: Long, val date: Long, val modified: Long)
 
 suspend fun deviceMedia(context: Context, demoOnly: Boolean = false): List<DeviceMedia> = withContext(Dispatchers.IO) {
     val resolver = context.contentResolver
@@ -245,10 +149,13 @@ suspend fun deviceMedia(context: Context, demoOnly: Boolean = false): List<Devic
         val columns = arrayOf("_id", "_display_name", "bucket_id", "bucket_display_name", "date_added", "date_modified", "mime_type") + if (video) arrayOf("duration") else emptyArray()
         try {
             resolver.query(collection, columns, null, null, "date_added DESC, _id DESC")?.use { c ->
-                while (c.moveToNext()) found += DeviceMedia(ContentUris.withAppendedId(collection, c.getLong(0)),
-                    c.getString(1) ?: "", c.getString(2) ?: "", c.getString(3) ?: "", video,
-                    if (video) c.getLong(7) else 0, c.getLong(4), c.getLong(5),
-                    svg = !video && (c.getString(6) == "image/svg+xml" || c.getString(1).orEmpty().endsWith(".svg", ignoreCase = true)))
+                while (c.moveToNext()) {
+                    val name = c.getString(1) ?: ""
+                    if (!video && (c.getString(6) == "image/svg+xml" || name.endsWith(".svg", ignoreCase = true))) continue
+                    found += DeviceMedia(ContentUris.withAppendedId(collection, c.getLong(0)),
+                        name, c.getString(2) ?: "", c.getString(3) ?: "", video,
+                        if (video) c.getLong(7) else 0, c.getLong(4), c.getLong(5))
+                }
             }
         } catch (_: Exception) { }
     }
@@ -301,8 +208,6 @@ private fun thumbnail(resolver: ContentResolver, uri: Uri, isVideo: Boolean): Bi
 
 private fun fallbackThumbnail(context: Context, uri: Uri, isVideo: Boolean): Bitmap? {
     if (isVideo) return firstFrame(context, uri, 272)
-    val mime = context.contentResolver.getType(uri)
-    if (mime == "image/svg+xml" || uri.lastPathSegment.orEmpty().endsWith(".svg", ignoreCase = true)) return null
     val decoded = decodePicture(context.contentResolver, uri, 272) ?: return null
     val turn = exifOrientation(exifTag(context.contentResolver, uri)).first
     if (turn == 0) return decoded

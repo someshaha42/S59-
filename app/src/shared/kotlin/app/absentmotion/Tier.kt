@@ -22,7 +22,7 @@ internal fun <T> stateReadableFromOpenSnapshots(value: T) = globalState { mutabl
 
 object Tier {
     val compatible: Boolean = false
-    var openGl by stateReadableFromOpenSnapshots(false)
+    const val openGl: Boolean = true
 
     fun has(feature: Feature): Boolean = true
 

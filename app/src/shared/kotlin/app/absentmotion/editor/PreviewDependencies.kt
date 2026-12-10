@@ -36,7 +36,7 @@ private fun Scene.visualHeader(): XmlNode = node.copy(
     children = node.children.filter { it.name !in Scene.LAYER_TAGS && it.name != "bookmark" },
 )
 
-private fun Layer.drivesEverything(): Boolean = kind == "camera" || kind == "light"
+private fun Layer.drivesEverything(): Boolean = kind == "camera"
 
 private fun XmlNode.references(): Set<String> = buildSet {
     fun walk(node: XmlNode) {
