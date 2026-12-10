@@ -52,11 +52,10 @@ import app.absentmotion.editor.moveClipEdges
 import app.absentmotion.editor.pasteStyleOnChosen
 import app.absentmotion.editor.StyleAll
 import app.absentmotion.editor.removeAudioOfChosen
-import app.absentmotion.editor.selectedCuts
 import app.absentmotion.editor.split
 import app.absentmotion.model.canAnimate
 import app.absentmotion.model.canSplitAt
-import app.absentmotion.model.cutBetween
+import app.absentmotion.model.resolveTransitionCuts
 import app.absentmotion.platform.LocalContext
 import app.absentmotion.platform.Toast
 import app.absentmotion.ui.theme.Am
@@ -97,8 +96,8 @@ internal fun DeskMulti(state: EditorState, modifier: Modifier) {
     val scope = rememberCoroutineScope()
     var parentMenu by remember { mutableStateOf(false) }
     val ids = layers.map { it.id }
-    val cuts = remember(state.scene, ids) {
-        if (ids.size == 2) listOfNotNull(state.scene.cutBetween(ids[0], ids[1])?.let { it.first.id to it.second.id }) else state.scene.selectedCuts(ids.toSet())
+    val cuts = remember(state.scene, ids, state.timeMs) {
+        state.scene.resolveTransitionCuts(state.selectedId, true, ids.toSet(), state.timeMs) ?: emptyList()
     }
     var transition by remember { mutableStateOf<List<Pair<Long, Long>>?>(null) }
     var animation by remember { mutableStateOf<Set<Long>?>(null) }
@@ -116,12 +115,6 @@ internal fun DeskMulti(state: EditorState, modifier: Modifier) {
     val noSound = stringResource(R.string.desk_no_video_sound)
     val needsTwo = stringResource(R.string.desk_needs_two_layers)
     val needsThree = stringResource(R.string.desk_needs_three_layers)
-    val noTransition = stringResource(when {
-        layers.size > 2 -> R.string.multi_no_cut
-        layers.size != 2 -> R.string.transition_needs_two
-        layers.any { !it.canAnimate } -> R.string.transition_needs_visual
-        else -> R.string.transition_needs_order
-    })
     fun paste(parts: Set<StylePart>) = styleToast(context, state.pasteStyleOnChosen(parts))
     val chosen = MultiSelect.ids
     val tiles = listOf(
@@ -149,7 +142,6 @@ internal fun DeskMulti(state: EditorState, modifier: Modifier) {
             else Toast.makeText(context, context.resources.getQuantityString(R.plurals.multi_applied_count, 0, "0"), Toast.LENGTH_SHORT).show()
         },
         MultiTile(PanelIcons.Speed, R.string.multi_stretch_timing, layers.any { it.endTime > it.startTime }) { state.playing = false; stretch = layers.map { it.id }.toSet() },
-        MultiTile(PanelIcons.Star, R.string.multi_presets, some) { state.playing = false; state.presetsOpen = true },
         MultiTile(PanelIcons.PaintBucket, R.string.structure_paste_fill_color, some && style, if (style) null else noStyle) { paste(setOf(StylePart.ColorFill)) },
         MultiTile(PanelIcons.BorderShadow, R.string.structure_paste_border_shadow, some && style, if (style) null else noStyle) { paste(setOf(StylePart.BorderShadow)) },
         MultiTile(PanelIcons.Blending, R.string.structure_paste_blending, some && style, if (style) null else noStyle) { paste(setOf(StylePart.Blending)) },
@@ -161,7 +153,7 @@ internal fun DeskMulti(state: EditorState, modifier: Modifier) {
             val n = state.removeAudioOfChosen()
             Toast.makeText(context, context.resources.getQuantityString(R.plurals.structure_audio_removed, n, n.toString()), Toast.LENGTH_SHORT).show()
         },
-        MultiTile(ChromeIcons.Transition, R.string.transition_title, cuts.isNotEmpty(), noTransition, R.string.transition_add_between) { state.playing = false; transition = cuts },
+        MultiTile(ChromeIcons.Transition, R.string.transition_title, cuts.isNotEmpty(), null, R.string.transition_add_between) { state.playing = false; transition = cuts },
         MultiTile(PanelIcons.Split, R.string.timeline_split, splits) { state.split() },
         MultiTile(if (end) ChromeIcons.SkipForward else ChromeIcons.SkipBack, if (end) R.string.structure_move_ends else R.string.structure_move_starts, some) { state.moveClipEdges(end, false) },
         MultiTile(SelectionIcons.Align[0], R.string.structure_align_starts, layers.size > 1, needsTwo) { state.alignClipTimes(0) },

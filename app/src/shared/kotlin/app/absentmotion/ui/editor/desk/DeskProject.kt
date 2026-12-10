@@ -1,5 +1,6 @@
 package app.absentmotion.ui.editor
 
+import app.absentmotion.ui.home.blurSwatch
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -130,7 +131,7 @@ internal fun DeskSettings(state: EditorState, modifier: Modifier = Modifier, hea
             Aspects.forEach { a -> DeskChip(a.key, aspect == a.key, Modifier.weight(1f)) { state.commitTyping(); focus.clearFocus(); custom = false; resize(a, resolution) } }
             DeskChip(stringResource(R.string.menu_custom), aspect == CUSTOM, Modifier.weight(1.5f)) { focus.clearFocus(); custom = true }
         }
-        DeskSetting(stringResource(if (scene.isElement) R.string.menu_asset_resolution else R.string.menu_resolution)) {
+        DeskSetting(stringResource(R.string.menu_resolution)) {
             if (aspect == CUSTOM) Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
                 DeskNumber(state, scene.width, Modifier.width(64.dp)) { change(width = it) }
                 Text("×", color = Am.OnDarkDim, fontSize = 13.sp)
@@ -145,8 +146,8 @@ internal fun DeskSettings(state: EditorState, modifier: Modifier = Modifier, hea
         DeskSetting(stringResource(R.string.menu_background)) {
             Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
                 val presets = Backgrounds.map { it.argb }
-                val matched = Backgrounds.firstOrNull { it.argb == scene.bgColor || (it.argb ushr 24 == 0 && scene.bgColor ushr 24 == 0) }
-                Backgrounds.forEach { choice -> DeskSwatch(Color(choice.argb), choice.argb ushr 24 == 0, matched === choice, stringResource(choice.name)) { change(bgColor = choice.argb) } }
+                val matched = Backgrounds.firstOrNull { it.argb == scene.bgColor || (it.argb == 0 && scene.bgColor ushr 24 == 0) }
+                Backgrounds.forEach { choice -> DeskSwatch(Color(choice.argb), choice.argb == 0, matched === choice, stringResource(choice.name), blur = choice.argb == app.absentmotion.model.BackgroundBlurArgb) { change(bgColor = choice.argb) } }
                 DeskSwatch(Color(scene.bgColor), false, matched == null || scene.bgColor !in presets, stringResource(R.string.menu_custom), picker = true) {
                     focus.clearFocus()
                     state.fullColor = FullColor(scene.bgColor) { color, drag -> state.edit(if (drag) "desk-background" else null) { it.withSettings(it.width, it.height, it.fps, color) } }
@@ -154,16 +155,6 @@ internal fun DeskSettings(state: EditorState, modifier: Modifier = Modifier, hea
             }
         }
         DeskSetting(stringResource(R.string.desk_duration)) { Text(TimelineMath.timecode(scene.lastFrame + 1, scene.fps), color = Am.OnDark, fontSize = 13.sp) }
-        if (scene.isElement) {
-            DeskSetting(stringResource(R.string.menu_precompose)) {
-                val shown = PrecomposeOptions.firstOrNull { it.first == scene.precompose } ?: PrecomposeOptions[0]
-                DeskSelect(stringResource(shown.second), PrecomposeOptions.map { stringResource(it.second) }) { state.setElementOption("precompose", PrecomposeOptions[it].first) }
-            }
-            DeskSetting(stringResource(R.string.menu_retiming)) {
-                val shown = RetimingOptions.firstOrNull { it.first == scene.retime } ?: RetimingOptions[0]
-                DeskSelect(stringResource(shown.second), RetimingOptions.map { stringResource(it.second) }) { state.setElementOption("retime", RetimingOptions[it].first) }
-            }
-        }
         Row(Modifier.fillMaxWidth().padding(top = 4.dp).height(36.dp).clip(RoundedCornerShape(6.dp)).background(Am.Field).hoverFill(6.dp, Color.White.copy(alpha = .08f)).handCursor().clickable { state.historyOpen = true }.padding(start = 10.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
             Text(stringResource(R.string.earlier_versions), Modifier.weight(1f), color = Am.OnDark, fontSize = 13.sp, maxLines = 1)
             Icon(ChromeIcons.ChevronRight, null, Modifier.size(20.dp), tint = Am.OnDarkDim)
@@ -187,9 +178,14 @@ private fun DeskChip(label: String, selected: Boolean, modifier: Modifier, onCli
 }
 
 @Composable
-private fun DeskSwatch(color: Color, transparent: Boolean, selected: Boolean, description: String, picker: Boolean = false, onClick: () -> Unit) {
+private fun DeskSwatch(color: Color, transparent: Boolean, selected: Boolean, description: String, blur: Boolean = false, picker: Boolean = false, onClick: () -> Unit) {
     app.absentmotion.platform.Hint(description) {
-        Box(Modifier.size(24.dp).clip(CircleShape).background(if (transparent) Color(0xFFCCCCCC) else color)
+        val fill = when {
+            blur -> Modifier.blurSwatch()
+            transparent -> Modifier.background(Color(0xFFCCCCCC))
+            else -> Modifier.background(color)
+        }
+        Box(Modifier.size(24.dp).clip(CircleShape).then(fill)
             .border(if (selected) 2.dp else 1.dp, if (selected) Am.Accent else Color(0x40808080), CircleShape).handCursor().clickable(onClick = onClick), Alignment.Center) {
             if (transparent) Text("/", color = Color(0xFFE44D4D), fontSize = 14.sp)
             if (picker) Icon(ChromeIcons.Pencil, null, Modifier.size(12.dp), tint = if (color.red * 0.3f + color.green * 0.6f + color.blue * 0.1f > 0.55f) Color.Black else Color.White)

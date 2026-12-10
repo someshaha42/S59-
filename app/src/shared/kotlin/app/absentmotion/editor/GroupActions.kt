@@ -81,6 +81,25 @@ private fun Scene.replaceInside(path: List<Long>, inner: Scene): Scene {
     return Scene(node.copy(children = node.children.map { if (it === group) it.withChild("scene", next.node) else it }))
 }
 
+private val PLAIN_GROUP_ATTRS = setOf("id", "label", "startTime", "endTime", "hidden", "lock", "tag", "mixPieces")
+private val PLACEMENT = setOf("location", "pivot", "scale", "rotation", "skew", "opacity")
+
+private fun Layer.zeroFrom(prop: String, fromIndex: Int): Boolean {
+    val arr = transform(prop, 0f, 0f, 0f)
+    for (i in fromIndex until arr.size) {
+        if (arr[i] != 0f) return false
+    }
+    return true
+}
+
+private fun Layer.flatOnScreen(): Boolean =
+    zeroFrom("location", 2) && tilt.all { it == 0f }
+
+private fun Layer.flattensIntoAsset(): Boolean = true
+
+private fun Scene.elementNodes(plain: Layer, target: Any?): List<XmlNode> =
+    plain.nested?.node?.children?.filter { it.name in Scene.LAYER_TAGS } ?: emptyList()
+
 internal val Layer.canUngroup: Boolean get() = isPlainGroup && zeroFrom("location", 2) && nested!!.layers.all { it.flatOnScreen() }
 
 private val UNGROUP_KEEPS = PLAIN_GROUP_ATTRS + setOf("inTime", "retimeLength", "speed")

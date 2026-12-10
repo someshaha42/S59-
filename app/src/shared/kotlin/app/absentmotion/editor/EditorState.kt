@@ -248,8 +248,6 @@ class EditorState(
 
     var historyOpen by mutableStateOf(false)
 
-    var presetsOpen by mutableStateOf(false)
-
     var toolOpen by mutableStateOf(0)
     var userTool by mutableStateOf<String?>(null)
 

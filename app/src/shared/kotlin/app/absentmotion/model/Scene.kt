@@ -464,6 +464,8 @@ data class Layer(val node: XmlNode, val t: Float = 0f, val snap: ClosedFloatingP
     }
 }
 
+const val BackgroundBlurArgb = 0x01000000
+
 internal fun floats(text: String?, defaults: FloatArray): FloatArray {
     val parsed = text?.split(',')?.map { it.trim().finiteFloat() }?.dropLastWhile { it == null } ?: emptyList()
     return FloatArray(maxOf(parsed.size, defaults.size)) { parsed.getOrNull(it) ?: defaults.getOrElse(it) { 0f } }
@@ -471,9 +473,13 @@ internal fun floats(text: String?, defaults: FloatArray): FloatArray {
 
 fun formatFloats(values: FloatArray): String = values.joinToString(",") { String.format(Locale.US, "%.6f", if (it.isFinite()) it else 0f) }
 
-fun parseColor(text: String?): Int? = text?.removePrefix("#")?.takeIf { it.length == 8 }?.toLongOrNull(16)?.toInt()
+fun parseColor(text: String?): Int? = when (text?.lowercase(Locale.US)?.trim()) {
+    "blur", "#01000000" -> BackgroundBlurArgb
+    else -> text?.removePrefix("#")?.takeIf { it.length == 8 }?.toLongOrNull(16)?.toInt()
+}
 
-fun formatColor(argb: Int): String = String.format(Locale.US, "#%08x", argb)
+fun formatColor(argb: Int): String =
+    if (argb == BackgroundBlurArgb) "blur" else String.format(Locale.US, "#%08x", argb)
 
 private val Unblended = setOf("audio", "camera", "nullobj")
 

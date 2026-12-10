@@ -19,7 +19,11 @@ class ExportPrefs(context: Context) {
 }
 
 internal fun forScene(kind: ExportKind, saved: ExportSettings, fallback: ExportSettings): ExportSettings =
-    if (kind != ExportKind.Video) saved else saved.copy(shortSide = minOf(saved.shortSide, fallback.shortSide), fps = fallback.fps)
+    when (kind) {
+        ExportKind.Video -> saved.copy(shortSide = minOf(saved.shortSide, fallback.shortSide), fps = fallback.fps, container = Container.Mp4)
+        ExportKind.Audio -> saved.copy(audioFormat = AudioFormat.Mp3)
+        else -> saved
+    }
 
 internal fun settingsToJson(s: ExportSettings): JSONObject = JSONObject()
     .put("shortSide", s.shortSide).put("fps", s.fps).put("codec", s.codec.name).put("quality", s.quality.toDouble())

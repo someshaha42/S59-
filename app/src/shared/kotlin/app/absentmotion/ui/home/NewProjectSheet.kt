@@ -145,7 +145,8 @@ internal class BackgroundChoice(@StringRes val name: Int, val argb: Int)
 internal val Backgrounds = listOf(
     BackgroundChoice(R.string.newproject_bg_black, 0xFF000000.toInt()), BackgroundChoice(R.string.newproject_bg_white, 0xFFFFFFFF.toInt()),
     BackgroundChoice(R.string.newproject_bg_light_grey, 0xFFD8D8D8.toInt()), BackgroundChoice(R.string.newproject_bg_green, 0xFF00B140.toInt()),
-    BackgroundChoice(R.string.newproject_bg_blue, 0xFF0047BB.toInt()), BackgroundChoice(R.string.newproject_bg_transparent, 0x00000000),
+    BackgroundChoice(R.string.newproject_bg_blue, 0xFF0047BB.toInt()), BackgroundChoice(R.string.bg_blur, app.absentmotion.model.BackgroundBlurArgb),
+    BackgroundChoice(R.string.newproject_bg_transparent, 0x00000000),
 )
 
 internal class AspectDef(val key: String, val w: Int, val h: Int, val boxW: Dp, val boxH: Dp)
@@ -158,9 +159,8 @@ internal val Aspects = listOf(
 
 internal const val CUSTOM = "custom"
 
-internal class Form(saved: NewProjectChoice, val titles: List<String>, val names: DefaultNames, initialElement: Boolean) {
-    var element by mutableStateOf(initialElement)
-    var name by mutableStateOf(names.of(initialElement, titles))
+internal class Form(saved: NewProjectChoice, val titles: List<String>, val names: DefaultNames) {
+    var name by mutableStateOf(names.of(titles))
     var aspect by mutableStateOf(saved.aspect)
     var resolution by mutableIntStateOf(saved.resolution)
     var customW by mutableStateOf(saved.customWidth.toString())
@@ -179,12 +179,6 @@ internal class Form(saved: NewProjectChoice, val titles: List<String>, val names
             val long = ((resolution * maxOf(a, b) / minOf(a, b).toDouble()) / 2).roundToInt() * 2
             return if (a >= b) long to resolution else resolution to long
         }
-
-    fun switchType(on: Boolean) {
-        if (on == element) return
-        if (name == names.of(element, titles)) name = names.of(on, titles)
-        element = on
-    }
 
     fun editWidth(text: String) {
         customW = text.filter(Char::isDigit).take(4)
@@ -230,9 +224,8 @@ internal class Form(saved: NewProjectChoice, val titles: List<String>, val names
 
     fun scene(): Scene {
         val (w, h) = size
-        val title = name.trim().ifEmpty { names.of(element, titles) }
-        val scene = Scene.create(title, w, h, fps, if (element) 0 else background)
-        return if (element) Scene(scene.node.with("type", "element")) else scene
+        val title = name.trim().ifEmpty { names.of(titles) }
+        return Scene.create(title, w, h, fps, background)
     }
 }
 
@@ -284,8 +277,7 @@ internal class DefaultNames(private val context: Context) {
     private val numbered = context.getString(R.string.newproject_default_project, "\u0000").split('\u0000', limit = 2)
     private val pattern = Regex(Regex.escape(numbered[0]) + """(\d+)""" + Regex.escape(numbered.getOrElse(1) { "" }))
 
-    fun of(element: Boolean, titles: List<String>): String {
-        if (element) return context.getString(R.string.newproject_default_asset)
+    fun of(titles: List<String>): String {
         val highest = titles.mapNotNull { pattern.matchEntire(it)?.groupValues?.get(1)?.toIntOrNull() }.maxOrNull()
         return context.getString(R.string.newproject_default_project, ((highest ?: titles.size) + 1).toString())
     }
@@ -296,14 +288,13 @@ fun NewProjectSheet(
     store: ProjectStore,
     settings: AppSettings,
     existingTitles: List<String>,
-    initialElement: Boolean,
     opening: Int,
     onClose: () -> Unit,
     onOpen: (String) -> Unit,
 ) {
     BackHandler(onBack = onClose)
     val context = LocalContext.current
-    val form = remember(opening) { Form(settings.newProject, existingTitles, DefaultNames(context), initialElement) }
+    val form = remember(opening) { Form(settings.newProject, existingTitles, DefaultNames(context)) }
     val scope = rememberCoroutineScope()
     var creating by remember { mutableStateOf(false) }
     val card = app.absentmotion.ui.editor.LocalTablet.current
@@ -365,8 +356,6 @@ private fun SheetBody(form: Form, settings: AppSettings, card: Boolean, onClose:
         val pages = if (PlatformFeatures.desktop) null else rememberPagerState { 1 + savedPages.size }
         val identity: @Composable ColumnScope.() -> Unit = {
             Spacer(Modifier.height(if (card) 12.dp else 30.dp))
-            TypeToggle(form)
-            Spacer(Modifier.height(35.dp))
             NameField(form)
             Spacer(Modifier.height(10.dp))
             if (pages == null) AspectRow(form) else BoxWithConstraints(Modifier.fillMaxWidth()) {
@@ -408,12 +397,12 @@ private fun SheetBody(form: Form, settings: AppSettings, card: Boolean, onClose:
         }
         if (card) {
             Spacer(Modifier.height(12.dp))
-            AccentPill(stringResource(if (form.element) R.string.newproject_create_asset else R.string.newproject_create_project), Modifier.padding(horizontal = 32.dp).fillMaxWidth(), onClick = onCreate)
+            AccentPill(stringResource(R.string.newproject_create_project), Modifier.padding(horizontal = 32.dp).fillMaxWidth(), onClick = onCreate)
             Spacer(Modifier.height(32.dp))
             return@Column
         }
         Spacer(Modifier.height(12.dp))
-        AccentPill(stringResource(if (form.element) R.string.newproject_create_asset else R.string.newproject_create_project), Modifier.padding(horizontal = 32.dp).fillMaxWidth(), onClick = onCreate)
+        AccentPill(stringResource(R.string.newproject_create_project), Modifier.padding(horizontal = 32.dp).fillMaxWidth(), onClick = onCreate)
         Spacer(Modifier.height(28.dp))
         Box(
             Modifier.align(Alignment.CenterHorizontally).size(60.dp).clickable(onClick = onClose),
@@ -422,27 +411,6 @@ private fun SheetBody(form: Form, settings: AppSettings, card: Boolean, onClose:
             Icon(HomeIcons.Close, stringResource(R.string.cancel), Modifier.size(24.dp), tint = Am.Navy)
             HoldName(stringResource(R.string.cancel))
         }
-    }
-}
-
-@Composable
-private fun TypeToggle(form: Form) {
-    val shift by androidx.compose.animation.core.animateFloatAsState(if (form.element) 1f else 0f, androidx.compose.animation.core.tween(220), label = "type")
-    BoxWithConstraints(Modifier.padding(horizontal = 32.dp).fillMaxWidth().height(44.dp).background(Am.Card, FieldShape).padding(3.dp)) {
-        val gap = 6.dp
-        val half = (maxWidth - gap) / 2
-        Box(Modifier.offset(x = (half + gap) * shift).width(half).fillMaxHeight().shadow(3.dp, FieldShape).background(Am.Navy, FieldShape))
-        Row(Modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(gap)) {
-            Segment(stringResource(R.string.newproject_segment_project), 1f - shift, Modifier.weight(1f)) { form.switchType(false) }
-            Segment(stringResource(R.string.newproject_segment_asset), shift, Modifier.weight(1f)) { form.switchType(true) }
-        }
-    }
-}
-
-@Composable
-private fun Segment(text: String, selected: Float, modifier: Modifier, onClick: () -> Unit) {
-    Box(modifier.fillMaxHeight().clip(FieldShape).clickable(onClick = onClick), contentAlignment = Alignment.Center) {
-        Text(text, color = androidx.compose.ui.graphics.lerp(Am.Navy, Am.OnNavyAccent, selected), fontSize = 15.sp, fontWeight = FontWeight.Medium)
     }
 }
 
@@ -663,8 +631,8 @@ private fun FrameRateField(form: Form) {
 
 @Composable
 private fun BackgroundField(form: Form) {
-    val shown = if (form.element) Backgrounds.last() else Backgrounds.firstOrNull { it.argb == form.background } ?: Backgrounds.last()
-    DropdownField(stringResource(shown.name), enabled = !form.element, swatch = shown.argb, selected = Backgrounds.indexOf(shown)) { close ->
+    val shown = Backgrounds.firstOrNull { it.argb == form.background } ?: Backgrounds.last()
+    DropdownField(stringResource(shown.name), swatch = shown.argb, selected = Backgrounds.indexOf(shown)) { close ->
         Backgrounds.forEachIndexed { i, choice ->
             PickRow(stringResource(choice.name), swatch = choice.argb, divider = i < Backgrounds.lastIndex) { form.background = choice.argb; close() }
         }
@@ -717,8 +685,22 @@ private fun PickRow(text: String, swatch: Int? = null, divider: Boolean, onClick
 @Composable
 private fun Swatch(argb: Int) {
     val shape = RoundedCornerShape(5.dp)
-    val fill = if (argb ushr 24 == 0) Modifier.checkerboard(3.dp) else Modifier.background(Color(argb))
+    val fill = when {
+        argb == app.absentmotion.model.BackgroundBlurArgb -> Modifier.blurSwatch()
+        argb ushr 24 == 0 -> Modifier.checkerboard(3.dp)
+        else -> Modifier.background(Color(argb))
+    }
     Box(Modifier.size(24.dp).clip(shape).then(fill).border(1.dp, Color(0x40808080), shape))
+}
+
+internal fun Modifier.blurSwatch(): Modifier = drawBehind {
+    drawRect(
+        androidx.compose.ui.graphics.Brush.linearGradient(
+            listOf(Color(0xFF475B8C), Color(0xFF93A6D4), Color(0xFF283044)),
+        ),
+    )
+    drawCircle(Color(0x55FFFFFF), radius = size.minDimension * 0.36f, center = Offset(size.width * 0.35f, size.height * 0.35f))
+    drawCircle(Color(0x406EC8FF), radius = size.minDimension * 0.42f, center = Offset(size.width * 0.72f, size.height * 0.68f))
 }
 
 @Composable

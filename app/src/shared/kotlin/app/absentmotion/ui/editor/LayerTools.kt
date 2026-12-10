@@ -193,7 +193,6 @@ fun LayerTools(state: EditorState, modifier: Modifier = Modifier, side: Boolean 
         Spacer(Modifier.height(28.px))
         val kind = still?.kind
         if (kind == "camera" && moving) state.selectedId?.let { CameraMovesSheet(state, it) { moving = false } }
-        val presets = Tile(Presets) { openPresets(state) }
         val effects = Tile(Effects) { state.effectIndex = -1; state.panel = EditorPanel.Effects }
         val transform = Tile(MoveTransform, onLongClick = if (deskLayout) { { controls = true } } else null, menu = {
             Presence(controls) { TransformControlsMenu(state) { basic -> controls = false; if (basic != null) state.panel = EditorPanel.MoveTransform } }
@@ -205,7 +204,6 @@ fun LayerTools(state: EditorState, modifier: Modifier = Modifier, side: Boolean 
                 val audioId = still.id
                 listOf(
                     listOfNotNull(
-                        presets,
                         Tile(Effects) { openEffectBrowser(state, "audio") },
                         Tile(if (links.isEmpty()) BeatLinkTool else BeatUnlinkTool, active = links.isNotEmpty()) {
                             if (links.isEmpty()) beatLink = true else state.unlinkAllBeatLinks(audioId)
@@ -215,9 +213,9 @@ fun LayerTools(state: EditorState, modifier: Modifier = Modifier, side: Boolean 
             }
             "camera" -> listOf(
                 listOf(Tile(CameraOptions) { state.panel = EditorPanel.Camera }, transform, effects),
-                listOf(presets, Tile(CameraMoves) { state.playing = false; moving = true }),
+                listOf(Tile(CameraMoves) { state.playing = false; moving = true }),
             )
-            "nullobj" -> listOf(listOf(transform, presets, effects))
+            "nullobj" -> listOf(listOf(transform, effects))
             else -> {
                 val edit = when {
                     kind == "text" -> Tile(EditText) { state.panel = EditorPanel.EditText }
@@ -230,7 +228,7 @@ fun LayerTools(state: EditorState, modifier: Modifier = Modifier, side: Boolean 
                 listOf(
                     listOfNotNull(Tile(ColorFill) { state.panel = EditorPanel.ColorFill }, Tile(BorderShadow) { state.panel = EditorPanel.BorderShadow }, blending,
                         if (still?.picksFrames == true) Tile(FramePick, active = still.element(FrameRef) != null) { state.panel = EditorPanel.Frame } else null),
-                    listOfNotNull(transform, edit, presets, effects),
+                    listOfNotNull(transform, edit, effects),
                 )
             }
         }
@@ -356,11 +354,6 @@ private fun openEffectBrowser(state: EditorState, category: String) {
     state.effectBrowserOpen = true
 }
 
-private fun openPresets(state: EditorState) {
-    state.playing = false
-    state.presetsOpen = true
-}
-
 private val ToolShape = RoundedCornerShape(4.dp)
 private val Square = androidx.compose.foundation.shape.CornerSize(0.dp)
 private val ToolLabel get() = Am.OnDarkDim
@@ -382,7 +375,6 @@ private val DrawOnLayer = Tool(R.string.layer_tool_draw_on_layer, ChromeIcons.Fr
 private val CameraOptions = Tool(R.string.layer_tool_camera_options, PanelIcons.Camera, 19.4f)
 private val CameraMoves = Tool(R.string.camera_moves, PanelIcons.Animate, 19.4f)
 private val ThreeDLayer = Tool(R.string.three_d_layer, PanelIcons.TabTilt, 19.4f)
-private val Presets = Tool(R.string.presets, PanelIcons.Star, 19.4f)
 private val Effects = Tool(R.string.layer_tool_effects, PanelIcons.Effects, 19.6f)
 private val Crop = Tool(R.string.layer_tool_crop, PanelIcons.Crop, 18.1f)
 private val BeatLinkTool = Tool(R.string.beat_link, AudioIcons.Beat, 19.4f)

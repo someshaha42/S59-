@@ -630,11 +630,13 @@ private fun Scene.withPastedTransition(id: Long, slot: MotionSlot, record: Motio
     val out = slot == MotionSlot.Out
     val other = if (out) MotionSlot.In else MotionSlot.Out
     val mine = target.motion(slot)?.takeIf { it.transition }?.partner
-    val near = (1000 / fps.coerceAtLeast(1)).coerceAtLeast(1)
     fun gap(p: Layer) = if (out) p.startTime - target.endTime else target.startTime - p.endTime
-    fun cut(p: Layer) = p.canAnimate && if (out) p.startTime > target.startTime && p.endTime > target.endTime else p.startTime < target.startTime && p.endTime < target.endTime
+    if (mine == id) {
+        val result = withTransition(id, id, kind, record.ms)
+        return result.scene.takeIf { it.node !== node }?.also { result.note?.let(notes::add) }
+    }
     val partner = layers.filter { p ->
-        p.id != id && cut(p) && p.motion(other)?.let { !it.transition || it.partner == id } != false && (p.id == mine || !p.hidden && gap(p) <= near)
+        p.id != id && p.motion(other)?.let { !it.transition || it.partner == id } != false && (p.id == mine || !p.hidden)
     }.minWithOrNull(compareBy<Layer>({ it.id != mine }, { abs(gap(it)) })) ?: return null
     val result = withTransition(if (out) id else partner.id, if (out) partner.id else id, kind, record.ms)
     return result.scene.takeIf { it.node !== node }?.also { result.note?.let(notes::add) }
@@ -711,9 +713,10 @@ internal fun Scene.withClipEdgesAt(ids: List<Long>, frame: Int, end: Boolean, ex
 
 internal fun Scene.selectedCuts(ids: Set<Long>): List<Pair<Long, Long>> {
     val chosen = layers.filter { it.id in ids }.sortedWith(compareBy<Layer> { it.startTime }.thenBy { it.endTime }.thenBy { it.id })
-    val near = (1000 / fps.coerceAtLeast(1)).coerceAtLeast(1)
-    return chosen.zipWithNext().mapNotNull { (a, b) ->
-        (a.id to b.id).takeIf { b.startTime.toLong() <= a.endTime.toLong() + near && cutBetween(a.id, b.id) != null }
+    return when {
+        chosen.isEmpty() -> emptyList()
+        chosen.size == 1 -> listOf(chosen[0].id to chosen[0].id)
+        else -> chosen.zipWithNext().map { (a, b) -> a.id to b.id }
     }
 }
 

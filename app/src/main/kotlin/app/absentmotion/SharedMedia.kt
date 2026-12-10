@@ -89,7 +89,7 @@ internal suspend fun createSharedProject(context: Context, store: ProjectStore, 
     val first = media.firstOrNull { it.kind != SharedMediaKind.Sound } ?: media.first()
     val title = first.name.substringBeforeLast('.').take(60)
     val scene = if (first.kind == SharedMediaKind.Sound) {
-        Form(settings.newProject, emptyList(), DefaultNames(context), false).apply { name = title }.scene()
+        Form(settings.newProject, emptyList(), DefaultNames(context)).apply { name = title }.scene()
     } else {
         val visual = if (first.kind == SharedMediaKind.Video) videoDeclaration(context, first.uri, first.mime) else imageDeclaration(context, first.uri)
         if (visual == null || first.kind == SharedMediaKind.Video && visual.duration <= 0) return null

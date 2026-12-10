@@ -13,7 +13,6 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.rememberUpdatedState
 import app.absentmotion.ui.editor.DeskDrop
 import app.absentmotion.platform.PlatformFeatures
-import app.absentmotion.ui.editor.effects.Thumbnail
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -41,9 +40,6 @@ import androidx.compose.ui.unit.sp
 import app.absentmotion.editor.*
 import app.absentmotion.effects.AddedEffectPrefix
 import app.absentmotion.effects.EffectDefinition
-import app.absentmotion.effects.PresetFavouriteStore
-import app.absentmotion.platform.LocalContext
-import app.absentmotion.ui.editor.FavouriteStar
 import app.absentmotion.model.*
 import app.absentmotion.ui.editor.AboveLeft
 import app.absentmotion.ui.editor.ChromeIcons
@@ -236,36 +232,10 @@ private fun CopyEffectsDialog(names: List<String>, onDismiss: () -> Unit, onCopy
 @Composable
 private fun EffectHeader(state: EditorState, index: Int, effect: XmlNode, definition: EffectDefinition?) {
     var menu by remember { mutableStateOf(false) }
-    var presets by remember { mutableStateOf(false) }
     Row(Modifier.fillMaxWidth().height(37.dp).background(Am.CardHeader).deleteWhenHovered { state.editSelected { it.removeEffect(index) }; state.effectIndex = -1 }.clickable { state.effectIndex = -1 }.padding(start = 3.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
         Icon(EffectIcons.Expanded, null, Modifier.padding(start = 8.dp).size(18.dp).alpha(0.9f), tint = Am.OnDark)
         if (effect["id"]?.startsWith(AddedEffectPrefix) == true) AddedEffectBadge(Modifier.padding(start = 6.dp))
         Text(definition?.name ?: effect["id"]?.substringAfterLast('.') ?: "", Modifier.weight(1f).padding(start = 6.dp, end = 4.dp), color = Am.OnDark, fontSize = 14.sp, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
-        if (definition != null && definition.presets.isNotEmpty()) Box {
-            Text(stringResource(R.string.presets), Modifier.widthIn(max = 104.dp).clip(RowShape).background(Color(0x33000000)).clickable { presets = true }.padding(horizontal = 9.dp, vertical = 5.dp),
-                color = Am.OnDark, maxLines = 1, autoSize = androidx.compose.foundation.text.TextAutoSize.StepBased(9.sp, 13.sp, 0.5.sp))
-            Presence(presets) {
-                MenuPopup(DropOrRise, { presets = false }) {
-                    val catalog by state.engine.effects.collectAsState()
-                    val context = LocalContext.current
-                    val presetFavourites = remember { PresetFavouriteStore.get(context) }
-                    Column(Modifier.heightIn(max = 360.dp).deskVerticalScroll()) {
-                        definition.presets.forEach { preset ->
-                            Row(Modifier.fillMaxWidth().height(52.dp), verticalAlignment = Alignment.CenterVertically) {
-                                Row(Modifier.weight(1f).fillMaxHeight().clickable {
-                                    state.editSelected { layer -> layer.withEffect(index) { old -> old.copy(children = definition.instance(preset, layer.endTime - layer.startTime).children) } }
-                                    presets = false
-                                }.padding(start = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                                    Thumbnail(catalog, definition.thumbnail(preset), Modifier.size(40.dp).clip(RowShape))
-                                    Text(preset.name, Modifier.weight(1f).padding(start = 12.dp), color = Am.OnDark, fontSize = 15.sp, maxLines = 1)
-                                }
-                                FavouriteStar(presetFavourites.contains(definition, preset), { presetFavourites.toggle(definition, preset) }, stringResource(R.string.effectbrowser_favorite_preset), Modifier.size(48.dp))
-                            }
-                        }
-                    }
-                }
-            }
-        }
         Box(Modifier.size(36.dp).clickable { menu = true }, contentAlignment = Alignment.Center) {
             DeskTip(stringResource(R.string.effects_more)) { Icon(EffectIcons.MoreVert, stringResource(R.string.effects_more), Modifier.size(24.dp), tint = Am.OnDark) }
             HoldName(stringResource(R.string.effects_more))

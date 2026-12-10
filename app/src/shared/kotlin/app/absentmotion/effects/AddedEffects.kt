@@ -12,7 +12,6 @@ import app.absentmotion.model.XmlNode
 import app.absentmotion.model.addEffect
 import app.absentmotion.platform.Context
 import app.absentmotion.platform.Uri
-import app.absentmotion.library.sha256String
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.ByteArrayOutputStream
@@ -66,6 +65,11 @@ private val MovedEffects = mapOf(
 
 private fun movedCategory(effect: String, category: String?): String? =
     category?.let { MovedEffects[it]?.get(effect) ?: OldCategories[it] ?: it }
+
+private fun sha256String(text: String): String =
+    java.security.MessageDigest.getInstance("SHA-256")
+        .digest(text.toByteArray(Charsets.UTF_8))
+        .joinToString("") { "%02x".format(it) }
 
 internal fun creatorSlug(author: String): String {
     if (author.isBlank()) return "unknown"

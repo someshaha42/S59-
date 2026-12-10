@@ -40,7 +40,6 @@ import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
 import app.absentmotion.media.dropThumbnails
 import app.absentmotion.ui.editor.LocalWide
-import app.absentmotion.ui.editor.dropShapeIcons
 import app.absentmotion.ui.editor.dropVideoThumbnails
 import app.absentmotion.ui.editor.distrustVideoThumbnails
 import app.absentmotion.ui.editor.recheckVideoThumbnails
@@ -75,15 +74,12 @@ import app.absentmotion.library.Importer
 import app.absentmotion.library.MediaKeeper
 import app.absentmotion.library.MediaRelink
 import app.absentmotion.library.ProjectStore
-import app.absentmotion.library.TemplateStore
 import app.absentmotion.model.Layer
 import app.absentmotion.model.XmlNode
 import app.absentmotion.model.formatFloats
 import app.absentmotion.model.fontNames
 import app.absentmotion.fonts.FontName
 import kotlinx.coroutines.job
-import app.absentmotion.ui.home.EmbedRequest
-import app.absentmotion.ui.home.TemplateEditor
 import app.absentmotion.model.Scene
 import app.absentmotion.model.withCopiedLayerIds
 import app.absentmotion.model.ShapeCatalog
@@ -134,7 +130,6 @@ class MainActivity : ComponentActivity() {
     private val projectPicker = registerForActivityResult(androidx.activity.result.contract.ActivityResultContracts.OpenMultipleDocuments()) { if (it.isNotEmpty()) importUris(it) }
     internal lateinit var store: ProjectStore
     internal lateinit var settings: AppSettings
-    private lateinit var templates: TemplateStore
     internal val engine by lazy { EngineThread(background = Am.PreviewBg.toArgb(), context = applicationContext) }
     private val addedEffects by lazy { AddedEffectImport(applicationContext) { engine } }
     private var addedEffectsOnHome by mutableStateOf(false)
@@ -146,7 +141,6 @@ class MainActivity : ComponentActivity() {
     private var exportingFromList by mutableStateOf<Scene?>(null)
     private var imported by mutableStateOf<List<ImportReport>>(emptyList())
     private var sharedMedia by mutableStateOf<List<SharedMedia>>(emptyList())
-    private var editingTemplate by mutableStateOf<String?>(null)
     private var firstRun by mutableStateOf<FirstRun?>(null)
     private var opening by mutableStateOf(false)
     private var openingProject by mutableStateOf(false)
@@ -159,7 +153,6 @@ class MainActivity : ComponentActivity() {
     private lateinit var recovery: Recovery
     private var recovered by mutableStateOf<RecoveryOffer?>(null)
     private var importFailed by mutableStateOf<String?>(null)
-    private var elementNav: ((String) -> Unit)? = null
     private var effectLanguage = ""
     internal var memoryLow: () -> Boolean = { false }
     private var deskNewTick by mutableIntStateOf(0)
@@ -167,7 +160,7 @@ class MainActivity : ComponentActivity() {
     private val deskMenu = object : app.absentmotion.desk.DeskMenuHost {
         override val context: Context get() = this@MainActivity
         override val editor: EditorState? get() = this@MainActivity.editor
-        override val canStartProject: Boolean get() = editor == null && editingTemplate == null && exportingFromList == null && deskSheet == null && app.absentmotion.ui.home.DeskModals.open == 0
+        override val canStartProject: Boolean get() = editor == null && exportingFromList == null && deskSheet == null && app.absentmotion.ui.home.DeskModals.open == 0
         override val linkedFolders: List<Pair<String, () -> Unit>> get() = app.absentmotion.platform.LinkedMediaTrees.saved(this@MainActivity).map { raw ->
             val tree = Uri.parse(raw)
             (app.absentmotion.platform.LinkedMediaTrees.folderName(tree) ?: raw) to { app.absentmotion.platform.LinkedMediaTrees.unlinkFor(tree) }
@@ -203,7 +196,6 @@ class MainActivity : ComponentActivity() {
         settings = AppSettings(this)
         if (BuildConfig.DEBUG) app.absentmotion.platform.DeskDetect.forced = intent.getBooleanExtra("desklayout", false)
         app.absentmotion.platform.DeskDetect.refresh(this)
-        templates = TemplateStore(this)
         recovery = Recovery(File(filesDir, "recovery"))
         crashSaver = RecoveryHandler.install(recovery) { editor?.let { it.projectId to it.project } }
         val reopen = savedInstanceState?.getString(OPEN_PROJECT)
@@ -224,7 +216,7 @@ class MainActivity : ComponentActivity() {
         }
         lifecycleScope.launch {
             kotlinx.coroutines.delay(15_000)
-            while (editor != null || opening || editingTemplate != null || exportingFromList != null || firstRun != null || !lifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.RESUMED)) kotlinx.coroutines.delay(30_000)
+            while (editor != null || opening || exportingFromList != null || firstRun != null || !lifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.RESUMED)) kotlinx.coroutines.delay(30_000)
             app.absentmotion.library.sweepStorageDaily(applicationContext)
         }
         lifecycleScope.launch(Dispatchers.IO) { ShapeCatalog.load(applicationContext) }
@@ -233,13 +225,6 @@ class MainActivity : ComponentActivity() {
             runCatching { app.absentmotion.platform.keepFolderGrants(applicationContext) }
             runCatching { app.absentmotion.library.sweepStaleTemps(filesDir, cacheDir) }
         }
-        val openElement: (String) -> Unit = { id ->
-            editor?.let { it.playing = false; it.commitTyping(); it.endGesture(); it.saver.snapshot(it.project) }
-            MultiSelect.clear()
-            open(id)
-        }
-        elementNav = openElement
-        app.absentmotion.editor.ElementNav.open = openElement
         MediaPicks.install(
             this,
             { visualPicker.launch(androidx.activity.result.PickVisualMediaRequest(androidx.activity.result.contract.ActivityResultContracts.PickVisualMedia.ImageAndVideo)) },
@@ -268,7 +253,7 @@ class MainActivity : ComponentActivity() {
             app.absentmotion.ui.theme.ThemeFadeHost { app.absentmotion.ui.theme.UiFontHost(settings) {
             app.absentmotion.ui.theme.FollowSystemTheme(settings)
             val open = editor
-            val light = if ((open == null || open.toolOpen != 0) && editingTemplate == null) Am.homeIsLight else Am.editorIsLight
+            val light = if (open == null || open.toolOpen != 0) Am.homeIsLight else Am.editorIsLight
             val homeBg = Am.HomeBg
             LaunchedEffect(homeBg) { window.setBackgroundDrawable(android.graphics.drawable.ColorDrawable(homeBg.toArgb())) }
             LaunchedEffect(light) { SystemBars.screen(this@MainActivity, light) }
@@ -295,10 +280,9 @@ class MainActivity : ComponentActivity() {
                                             store, settings, onOpen = ::open, onExport = ::exportFromList,
                                             imported = imported, onImportShown = { imported = emptyList() },
                                             onImportFiles = { importUris(it) }, onHomeImport = ::importHomeFiles,
-                                            onTemplate = ::openTemplate, onTemplateProject = ::projectFromTemplate,
                                             onHistory = { historyFor = Triple(it.id, it.title, it.damaged) }, onSettings = deskMenu::openSettings, changes = projectsChanged,
-                                            newTick = deskNewTick, onCollect = ::collectMedia, engine = { engine },
-                                            dropEnabled = editingTemplate == null && exportingFromList == null && !opening && deskSheet == null,
+                                            newTick = deskNewTick, onCollect = ::collectMedia,
+                                            dropEnabled = exportingFromList == null && !opening && deskSheet == null,
                                         )
                                     }
                                 }
@@ -306,26 +290,18 @@ class MainActivity : ComponentActivity() {
                                 store, settings, onOpen = ::open, onExport = ::exportFromList,
                                 imported = imported, onImportShown = { imported = emptyList() },
                                 onImportFile = { importUris(listOf(it)) }, onHomeImport = ::importHomeFiles,
-                                onTemplate = ::openTemplate, onTemplateProject = ::projectFromTemplate,
-                                onHistory = { historyFor = Triple(it.id, it.title, it.damaged) }, onCollect = ::collectMedia, changes = projectsChanged, engine = { engine },
-                                dropEnabled = editingTemplate == null && exportingFromList == null && !opening,
+                                onHistory = { historyFor = Triple(it.id, it.title, it.damaged) }, onCollect = ::collectMedia, changes = projectsChanged,
+                                dropEnabled = exportingFromList == null && !opening,
                             )
-                        }
-                        editingTemplate?.let { id ->
-                            CompositionLocalProvider(LocalDensity provides dense) { TemplateEditor(id, engine, settings, onClose = { editingTemplate = null }, onContinue = ::projectFromTemplate) }
                         }
                         exportingFromList?.let { ExportScreen(it, 0, engine, settings, fromProjectList = true) { exportingFromList = null } }
                         LowMemoryNotice()
                     }
                 } else {
                     Box(Modifier.fillMaxSize().enterZoom().editorDrop(open)) {
-                        val embed = EmbedRequest.templateId
-                        if (embed != null) CompositionLocalProvider(LocalDensity provides dense) { TemplateEditor(embed, engine, settings, onClose = { endEmbed(open) }) { scene -> embedTemplate(open, scene) } }
-                        else {
-                            val screen = LocalConfiguration.current
-                            CompositionLocalProvider(LocalWide provides tabletEditor(screen.smallestScreenWidthDp, screen.screenWidthDp), LocalTablet provides isTablet(screen.smallestScreenWidthDp), LocalDensity provides dense) {
-                                key(open) { Ltr { app.absentmotion.desk.DeskTyping.Track { CompositionLocalProvider(app.absentmotion.desk.LocalDeskMenu provides deskBurger) { EditorScreen(open, onExit = ::closeEditor) } } } }
-                            }
+                        val screen = LocalConfiguration.current
+                        CompositionLocalProvider(LocalWide provides tabletEditor(screen.smallestScreenWidthDp, screen.screenWidthDp), LocalTablet provides isTablet(screen.smallestScreenWidthDp), LocalDensity provides dense) {
+                            key(open) { Ltr { app.absentmotion.desk.DeskTyping.Track { CompositionLocalProvider(app.absentmotion.desk.LocalDeskMenu provides deskBurger) { EditorScreen(open, onExit = ::closeEditor) } } } }
                         }
                         if (open.exportOpen) ExportScreen(open.project, open.exportFrame, engine, settings, fromProjectList = false) { open.exportOpen = false }
                     }
@@ -356,12 +332,12 @@ class MainActivity : ComponentActivity() {
                     VersionHistory(store, id, title, engine, onRestore = { restoreVersion(id, it) }, onDelete = if (damaged) { { deleteDamaged(id) } } else null) { historyFor = null }
                 }
                 val offer = recovered
-                val homeFree = open == null && first == null && !opening && editingTemplate == null && exportingFromList == null && offer == null && imported.isEmpty()
+                val homeFree = open == null && first == null && !opening && exportingFromList == null && offer == null && imported.isEmpty()
                 if (open == null && !opening && offer != null) ClosedDialog(
                     offer.title,
                     onRestore = { answerRecovery(offer, true) },
                     onDiscard = { answerRecovery(offer, false) },
-                ) else if (open == null && first == null && !opening && editingTemplate == null && exportingFromList == null) {
+                ) else if (open == null && first == null && !opening && exportingFromList == null) {
                     if (homeFree && !openingProject && openFailed == null && importFailed == null && historyFor == null && sharedMedia.isNotEmpty()) {
                         SharedMediaDialog(sharedMedia, store, projectsChanged, { openShared(null) }, ::openShared) { sharedMedia = emptyList() }
                     }
@@ -371,14 +347,6 @@ class MainActivity : ComponentActivity() {
         }
         Log.i("AMStart", "onCreate took ${SystemClock.elapsedRealtime() - started} ms")
         androidx.core.view.OneShotPreDrawListener.add(window.decorView) { Log.i("AMStart", "first frame after ${SystemClock.elapsedRealtime() - started} ms") }
-    }
-
-
-
-    private fun openTemplate(id: String) {
-        if (opening || openingProject) return
-        openingProject = true
-        openJob = lifecycleScope.launch { try { if (engineWorks()) editingTemplate = id } finally { openingProject = false } }
     }
 
     @androidx.compose.runtime.Composable
@@ -448,14 +416,14 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    private suspend fun importHomeFiles(uris: List<Uri>, assets: Boolean): List<UiText> {
-        val batch = HomeImportBatch(assets, this)
+    private suspend fun importHomeFiles(uris: List<Uri>): List<UiText> {
+        val batch = HomeImportBatch(this)
         importProjectFiles(uris, homeBatch = batch)
         return batch.messages()
     }
 
     private suspend fun importProjectFiles(
-        uris: List<Uri>, asProjects: Boolean = false, homeBatch: HomeImportBatch? = null,
+        uris: List<Uri>, homeBatch: HomeImportBatch? = null,
     ): List<ImportReport> =
         kotlinx.coroutines.coroutineScope {
             val reports = ArrayList<ImportReport>()
@@ -465,14 +433,12 @@ class MainActivity : ComponentActivity() {
             try {
                 withContext(Dispatchers.IO) {
                     val job = coroutineContext.job
-                    val importer = Importer.forApp(applicationContext, store, asElement = homeBatch?.assets)
+                    val importer = Importer.forApp(applicationContext, store)
                     for (uri in uris) try {
                         val items = importer.import { contentResolver.openInputStream(uri)?.stoppableImport(job) }
                         withContext(Dispatchers.Main) { addedEffects.confirmImported(items, store) }
-                        reports += items.map { it.copy(bundledEffects = emptyMap()) }.mapNotNull {
-                            afterImport()
-                            if (homeBatch != null) it
-                            else if (!it.template) it else if (asProjects) it.copy(template = false) else templates.adopt(store, it.id, engine)?.let { id -> it.copy(id = id) } ?: it.copy(template = false)
+                        reports += items.map { it.copy(bundledEffects = emptyMap(), template = false) }.also {
+                            if (it.isNotEmpty()) afterImport()
                         }
                         homeBatch?.success(uri)
                     } catch (e: kotlinx.coroutines.CancellationException) {
@@ -494,7 +460,7 @@ class MainActivity : ComponentActivity() {
             failure?.let { importFailed = it }
             if (reports.isNotEmpty() && homeBatch == null) imported = reports
             var drawn = false
-            for (report in reports) if (!report.template) {
+            for (report in reports) {
                 val scene = withContext(Dispatchers.IO) { store.load(report.id)?.also { engine.fonts?.fetchMissing(it) } } ?: continue
                 drawn = saveThumbnail(scene, scene.totalTime / 2, report.id) || drawn
             }
@@ -512,46 +478,6 @@ class MainActivity : ComponentActivity() {
     private suspend fun saveThumbnail(scene: Scene, timeMs: Int, id: String, file: java.io.File = store.thumbnailFile(id)): Boolean {
         val longSide = maxOf(scene.width, scene.height, 1)
         return engine.stillPng(scene, timeMs, (256 * scene.width / longSide).coerceAtLeast(1), (256 * scene.height / longSide).coerceAtLeast(1), file)
-    }
-
-    private fun projectFromTemplate(scene: Scene) {
-        if (opening) return
-        opening = true
-        openJob = lifecycleScope.launch {
-            val project = try { withContext(Dispatchers.IO) { templates.createProject(scene, store) } }
-            catch (e: java.io.IOException) {
-                Toast.makeText(this@MainActivity, getString(R.string.home_create_project_failed), Toast.LENGTH_LONG).show()
-                return@launch
-            } finally { opening = false }
-            editingTemplate = null
-            open(project)
-        }
-    }
-
-    private fun endEmbed(state: EditorState) {
-        EmbedRequest.templateId = null
-        engine.setScene(state.scene)
-    }
-
-    private fun embedTemplate(state: EditorState, template: Scene) {
-        if (opening) return
-        opening = true
-        openJob = lifecycleScope.launch {
-            val local = try { withContext(Dispatchers.IO) { templates.localize(template, store.mediaDir(state.projectId)) } }
-            catch (e: java.io.IOException) {
-                Toast.makeText(this@MainActivity, getString(R.string.template_add_failed), Toast.LENGTH_LONG).show()
-                return@launch
-            } finally { opening = false }
-            val start = state.scene.frameStart(state.frame)
-            val id = Layer.newId()
-            val copied = local.withCopiedLayerIds().node
-            val inner = copied.copy(children = copied.children.filterNot { it.name == "media" })
-            val layer = Layer(XmlNode("embedScene", linkedMapOf("id" to "$id", "label" to local.title.ifBlank { getString(R.string.template) }, "startTime" to "$start", "endTime" to "${start + local.totalTime}"),
-                listOf(XmlNode("transform", children = listOf(XmlNode("location", mapOf("value" to formatFloats(floatArrayOf(state.scene.width / 2f, state.scene.height / 2f, 0f)))))), inner)))
-            state.edit { it.add(layer, local.media) }
-            state.selectedId = id
-            endEmbed(state)
-        }
     }
 
     internal val migration by lazy { EffectMigration.read(applicationContext) }
@@ -793,8 +719,6 @@ class MainActivity : ComponentActivity() {
     override fun onDestroy() {
         super.onDestroy()
         getSystemService(android.hardware.input.InputManager::class.java)?.unregisterInputDeviceListener(devices)
-        if (app.absentmotion.editor.ElementNav.open === elementNav) app.absentmotion.editor.ElementNav.open = null
-        elementNav = null
         MediaPicks.release(this)
         app.absentmotion.platform.LinkedMediaTrees.release(this)
         crashSaver?.current = { null }
@@ -833,7 +757,6 @@ class MainActivity : ComponentActivity() {
         if (level < TRIM_RUNNING_LOW) return
         dropThumbnails()
         dropVideoThumbnails()
-        dropShapeIcons()
         engine.trimMemory()
     }
 

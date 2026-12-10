@@ -54,7 +54,6 @@ import app.absentmotion.model.shownName
 import app.absentmotion.platform.Hint
 import app.absentmotion.platform.LocalContext
 import app.absentmotion.platform.resizeCursor
-import app.absentmotion.ui.home.EmbedRequest
 import app.absentmotion.ui.home.handCursor
 import app.absentmotion.ui.home.hoverFill
 import app.absentmotion.ui.theme.Am
@@ -137,7 +136,7 @@ private fun DeskWorkspaceBody(state: EditorState, onExit: () -> Unit, library: A
     LaunchedEffect(state.selectedId, MultiSelect.active, state.drawing) { if (state.selectedId != null || MultiSelect.active || state.drawing is PointMode) { soloInspector = true; soloLibrary = false } }
     LaunchedEffect(state.addOpen) { if (state.addOpen) state.addOpen = false }
     LaunchedEffect(state) { snapshotFlow { state.revealCount }.drop(1).collect { if (spacious) inspectorOpen = true else { soloInspector = true; soloLibrary = false } } }
-    val modal = settings || state.effectBrowserOpen || state.presetsOpen || (state.drawing != null && state.drawing !is PointMode) || state.fullColor != null || EmbedRequest.templateId != null
+    val modal = settings || state.effectBrowserOpen || (state.drawing != null && state.drawing !is PointMode) || state.fullColor != null
     LaunchedEffect(modal) { if (!modal) focusRequester.requestFocus() }
     val togglePanel: (Boolean) -> Unit = remember {
         { library ->
@@ -202,9 +201,7 @@ private fun DeskWorkspaceBody(state: EditorState, onExit: () -> Unit, library: A
         if (settings) DeskProject(state) { settings = false }
         if (state.effectBrowserOpen) DeskDialog(null, onDismiss = { state.effectBrowserOpen = false }) { app.absentmotion.ui.editor.effects.EffectBrowser(state) }
         if (state.toolOpen != 0 || state.userTool != null) DeskDialog(null, onDismiss = { state.toolOpen = 0; state.userTool = null }) { app.absentmotion.ui.editor.EditorTools(state, app.absentmotion.ui.editor.LocalEditorScope.current) }
-        if (state.presetsOpen) DeskDialog(null, onDismiss = { state.presetsOpen = false }) { PresetScreen(state) }
         if (state.drawing != null && state.drawing !is PointMode) PhoneScreen(Dp.Infinity, onDismiss = { state.stepBack(); focus.clearFocus() }) { DrawingEditor(state) }
-        DeskTemplateEmbed(state)
     }
     DisposableEffect(previewBounds) {
         DeskPreviewBounds.bounds = previewBounds

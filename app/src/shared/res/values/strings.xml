@@ -758,6 +758,7 @@
     <string name="newproject_bg_green">Green</string>
     <string name="newproject_bg_blue">Blue</string>
     <string name="newproject_bg_transparent">Transparent</string>
+    <string name="bg_blur">Blur</string>
     <string name="newproject_default_project">New Project %1$s</string>
     <string name="newproject_default_asset">New Asset</string>
     <string name="newproject_frame_rate">Frame Rate</string>

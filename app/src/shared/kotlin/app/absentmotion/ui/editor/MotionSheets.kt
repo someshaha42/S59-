@@ -152,9 +152,7 @@ internal fun MotionButtons(state: EditorState, modifier: Modifier = Modifier) {
                     if (!cuts.isNullOrEmpty()) {
                         transitionOpen = cuts
                     } else {
-                        val animatableCount = state.scene.layers.count { it.canAnimate && !it.hidden }
-                        val msg = if (animatableCount < 2) R.string.transition_needs_two else R.string.transition_needs_order
-                        Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
+                        Toast.makeText(context, R.string.export_failed_empty, Toast.LENGTH_SHORT).show()
                     }
                 },
             contentAlignment = Alignment.Center,
@@ -205,9 +203,7 @@ internal fun TransitionButton(state: EditorState, modifier: Modifier, compact: B
                 if (!cuts.isNullOrEmpty()) {
                     open = cuts
                 } else {
-                    val animatableCount = state.scene.layers.count { it.canAnimate && !it.hidden }
-                    val msg = if (animatableCount < 2) R.string.transition_needs_two else R.string.transition_needs_order
-                    Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
+                    Toast.makeText(context, R.string.export_failed_empty, Toast.LENGTH_SHORT).show()
                 }
             },
         contentAlignment = Alignment.Center,
@@ -260,7 +256,13 @@ internal fun TransitionSheet(state: EditorState, aId: Long, bId: Long, onClose: 
 @Composable
 internal fun TransitionSheet(state: EditorState, cuts: List<Pair<Long, Long>>, onClose: () -> Unit) {
     val (aId, bId) = cuts.first()
-    val record = state.scene.layer(bId)?.motion(MotionSlot.In)?.takeIf { it.transition && it.partner == aId }
+    val single = aId == bId
+    val record = if (single) {
+        state.scene.layer(aId)?.motion(MotionSlot.Out)?.takeIf { it.transition && it.partner == aId }
+            ?: state.scene.layer(aId)?.motion(MotionSlot.In)?.takeIf { it.transition && it.partner == aId }
+    } else {
+        state.scene.layer(bId)?.motion(MotionSlot.In)?.takeIf { it.transition && it.partner == aId }
+    }
     val current = TransitionKind.of(record?.id)
     var ms by remember { mutableIntStateOf(record?.ms ?: 500) }
     var note by remember { mutableStateOf<UiText?>(null) }
@@ -277,7 +279,14 @@ internal fun TransitionSheet(state: EditorState, cuts: List<Pair<Long, Long>>, o
     val clip = stringResource(R.string.transition_clip)
     val names = listOf(aId, bId).map { id -> state.scene.layer(id)?.label?.ifEmpty { null } ?: clip }
     MotionSheet(stringResource(R.string.transition_title), onClose) {
-        Text(if (cuts.size == 1) "${names[0]}  →  ${names[1]}" else pluralStringResource(R.plurals.multi_transition_count, cuts.size, cuts.size.toString()), Modifier.fillMaxWidth().height(24.dp), color = Am.OnDarkDim, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Text(
+            when {
+                cuts.size > 1 -> pluralStringResource(R.plurals.multi_transition_count, cuts.size, cuts.size.toString())
+                single -> names[0]
+                else -> "${names[0]}  →  ${names[1]}"
+            },
+            Modifier.fillMaxWidth().height(24.dp), color = Am.OnDarkDim, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
+        )
         TileGrid(listOf<TransitionKind?>(null) + TransitionKind.entries) { kind, modifier ->
             if (kind == null) Tile(stringResource(R.string.none), current == null, modifier, { apply(null) }, null)
             else Tile(stringResource(kind.label), kind == current, modifier, { apply(kind) }) { drawTransition(kind, clock.value, pictures) }

@@ -54,8 +54,6 @@ HSPLapp/absentmotion/editor/EditorState*;->**(**)**
 Lapp/absentmotion/editor/EditorState*;
 HSPLapp/absentmotion/editor/EditorStateKt*;->**(**)**
 Lapp/absentmotion/editor/EditorStateKt*;
-HSPLapp/absentmotion/editor/ElementNav*;->**(**)**
-Lapp/absentmotion/editor/ElementNav*;
 HSPLapp/absentmotion/editor/FramePlayer*;->**(**)**
 Lapp/absentmotion/editor/FramePlayer*;
 HSPLapp/absentmotion/editor/FrameStore*;->**(**)**
@@ -172,8 +170,6 @@ HSPLapp/absentmotion/library/MediaAccessKt*;->**(**)**
 Lapp/absentmotion/library/MediaAccessKt*;
 HSPLapp/absentmotion/library/MediaRelink*;->**(**)**
 Lapp/absentmotion/library/MediaRelink*;
-HSPLapp/absentmotion/library/PresetStore*;->**(**)**
-Lapp/absentmotion/library/PresetStore*;
 HSPLapp/absentmotion/library/ProjectInfo*;->**(**)**
 Lapp/absentmotion/library/ProjectInfo*;
 HSPLapp/absentmotion/library/ProjectSaver*;->**(**)**
@@ -200,8 +196,6 @@ HSPLapp/absentmotion/library/SavedSizes*;->**(**)**
 Lapp/absentmotion/library/SavedSizes*;
 HSPLapp/absentmotion/library/StorageSweepKt*;->**(**)**
 Lapp/absentmotion/library/StorageSweepKt*;
-HSPLapp/absentmotion/library/TemplateStore*;->**(**)**
-Lapp/absentmotion/library/TemplateStore*;
 HSPLapp/absentmotion/media/DecodedFrame*;->**(**)**
 Lapp/absentmotion/media/DecodedFrame*;
 HSPLapp/absentmotion/media/DecodedFrames*;->**(**)**
@@ -490,8 +484,6 @@ HSPLapp/absentmotion/ui/export/ExportScreenKt*;->**(**)**
 Lapp/absentmotion/ui/export/ExportScreenKt*;
 HSPLapp/absentmotion/ui/home/CompatibleNotesKt*;->**(**)**
 Lapp/absentmotion/ui/home/CompatibleNotesKt*;
-HSPLapp/absentmotion/ui/home/EmbedRequest*;->**(**)**
-Lapp/absentmotion/ui/home/EmbedRequest*;
 HSPLapp/absentmotion/ui/home/Engine*;->**(**)**
 Lapp/absentmotion/ui/home/Engine*;
 HSPLapp/absentmotion/ui/home/GitHubSource*;->**(**)**
@@ -526,10 +518,6 @@ HSPLapp/absentmotion/ui/home/ReportSheetKt*;->**(**)**
 Lapp/absentmotion/ui/home/ReportSheetKt*;
 HSPLapp/absentmotion/ui/home/SettingsDrawerKt*;->**(**)**
 Lapp/absentmotion/ui/home/SettingsDrawerKt*;
-HSPLapp/absentmotion/ui/home/TemplateEditorKt*;->**(**)**
-Lapp/absentmotion/ui/home/TemplateEditorKt*;
-HSPLapp/absentmotion/ui/home/TemplatesTabKt*;->**(**)**
-Lapp/absentmotion/ui/home/TemplatesTabKt*;
 HSPLapp/absentmotion/ui/home/Thumb*;->**(**)**
 Lapp/absentmotion/ui/home/Thumb*;
 HSPLapp/absentmotion/ui/home/ToolsTabKt*;->**(**)**

@@ -242,7 +242,6 @@ private sealed interface Phase {
     }
 }
 
-internal object SavedTemplates { var revision by androidx.compose.runtime.mutableIntStateOf(0) }
 
 private class Failure(@StringRes val title: Int, val text: UiText, val action: UiText? = null, val proceed: (() -> Unit)? = null)
 
@@ -710,7 +709,6 @@ private fun VideoFields(
     Field(stringResource(R.string.export_resolution_heading)) {
         Box(Modifier.clip(RoundedCornerShape(4.dp)).background(Am.Card)) { ResolutionDropdown(s.shortSide, resolutionChoices(s, check), onReason) { onChange(s.copy(shortSide = it)) } }
     }
-    Field(stringResource(R.string.export_format)) { Segments(containerChoices(s, check), s.container, { it.label }, onReason) { onChange(withContainer(s, it, check)) } }
     Field(stringResource(R.string.export_codec)) { Segments(codecChoices(s, check), s.codec, { it.shortName }, onReason) { onChange(s.copy(codec = it)) } }
     FrameRateField(rates, s, onChange)
     val context = LocalContext.current
@@ -776,15 +774,10 @@ private fun AudioOnlyPage(
 @Composable
 private fun AudioOnlyFields(s: ExportSettings, hasEncoder: (String) -> Boolean, fits: (ExportSettings) -> Boolean, onChange: (ExportSettings) -> Unit, onReason: (UiText) -> Unit) {
     val a = s.audio
-    val f = s.audioFormat
-    val change = { next: ExportSettings -> onChange(fitBitrate(next, fits)) }
-    Field(stringResource(R.string.export_format)) {
-        audioFormatChoices(hasEncoder).chunked(3).forEach { row ->
-            Segments(row, f, { stringResource(it.label) }, onReason) { change(s.copy(audioFormat = it)) }
-        }
-    }
-    Field(stringResource(R.string.export_bit_rate), if (f.lossless) stringResource(R.string.export_lossless) else "${a.bitrateKbps} kbps") {
-        Segments(bitrateChoices(f) { kbps -> txt(R.string.export_support_audio_settings, txt(f.label)).takeIf { !fits(s.copy(audio = a.copy(bitrateKbps = kbps))) } }, if (f.lossless) -1 else a.bitrateKbps, { "$it" }, onReason) { change(s.copy(audio = a.copy(bitrateKbps = it))) }
+    val f = AudioFormat.Mp3
+    val change = { next: ExportSettings -> onChange(fitBitrate(next.copy(audioFormat = AudioFormat.Mp3), fits)) }
+    Field(stringResource(R.string.export_bit_rate), "${a.bitrateKbps} kbps") {
+        Segments(bitrateChoices(f) { kbps -> txt(R.string.export_support_audio_settings, txt(f.label)).takeIf { !fits(s.copy(audio = a.copy(bitrateKbps = kbps))) } }, a.bitrateKbps, { "$it" }, onReason) { change(s.copy(audio = a.copy(bitrateKbps = it))) }
     }
     Field(stringResource(R.string.export_sample_rate)) {
         Segments(sampleRateChoices(if (f == AudioFormat.Ogg) txt(f.label) else null), audioRate(s), { khz(it) }, onReason) { change(s.copy(audio = a.copy(sampleRate = it))) }

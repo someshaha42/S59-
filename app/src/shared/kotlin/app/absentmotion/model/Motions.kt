@@ -238,6 +238,7 @@ fun Layer.withoutMotion(slot: MotionSlot, restore: Boolean = true): Layer {
 fun Scene.withoutMotion(id: Long, slot: MotionSlot): Scene {
     val record = layer(id)?.motion(slot)?.takeIf { it.transition && slot != MotionSlot.Loop } ?: return update(id) { it.withoutMotion(slot) }
     val other = if (slot == MotionSlot.In) MotionSlot.Out else MotionSlot.In
+    if (record.partner == id) return update(id) { it.withoutMotion(slot).withoutMotion(other) }
     val partner = layer(record.partner)?.takeIf { p -> p.motion(other)?.let { it.transition && it.partner == id } == true }
         ?: return update(id) { it.withoutMotion(slot) }
     val (a, b) = if (slot == MotionSlot.Out) layer(id)!! to partner else partner to layer(id)!!
@@ -282,22 +283,24 @@ fun Scene.withEdgeMotions(before: Layer, after: Layer): Layer {
 
 fun Scene.cutBetween(first: Long, second: Long): Pair<Layer, Layer>? {
     val x = layer(first) ?: return null
+    if (first == second) return x to x
     val y = layer(second) ?: return null
-    val (a, b) = if (x.startTime <= y.startTime) x to y else y to x
-    return (a to b).takeIf { a.canAnimate && b.canAnimate && b.startTime > a.startTime && b.endTime > a.endTime }
+    return if (x.startTime <= y.startTime) x to y else y to x
 }
 
 fun Scene.cutAt(timeMs: Int): Pair<Layer, Layer>? {
-    val near = 2000 / fps
-    val shown = layers.filter { it.canAnimate && !it.hidden }
+    val near = 2000 / fps.coerceAtLeast(1)
+    val shown = layers.filter { !it.hidden }
+    if (shown.size < 2) return null
     val starts = IntArray(shown.size) { shown[it].startTime }
     val ends = IntArray(shown.size) { shown[it].endTime }
     var best: Pair<Layer, Layer>? = null
     var bestGap = Int.MAX_VALUE
     for (j in shown.indices) for (i in shown.indices) {
+        if (i == j) continue
         val start = starts[j]
         val end = ends[i]
-        if (start <= starts[i] || ends[j] <= end || start > end + near) continue
+        if (start < starts[i] || start > end + near) continue
         if (timeMs < min(start, end) - near || timeMs > max(start, end) + near) continue
         val gap = abs(2 * timeMs - start - end)
         if (gap <= bestGap) { best = shown[i] to shown[j]; bestGap = gap }
@@ -321,33 +324,36 @@ fun Scene.resolveAnimationTargets(selectedId: Long?, multiActive: Boolean, multi
 
 fun Scene.resolveTransitionCuts(selectedId: Long?, multiActive: Boolean, multiIds: Set<Long>, timeMs: Int): List<Pair<Long, Long>>? {
     if (multiActive && multiIds.isNotEmpty()) {
-        val chosen = layers.filter { it.id in multiIds && it.canAnimate }
+        val chosen = layers.filter { it.id in multiIds }
             .sortedWith(compareBy<Layer> { it.startTime }.thenBy { it.endTime }.thenBy { it.id })
-        val near = (1000 / fps.coerceAtLeast(1)).coerceAtLeast(1)
-        val adjacent = chosen.zipWithNext().mapNotNull { (a, b) ->
-            (a.id to b.id).takeIf { b.startTime.toLong() <= a.endTime.toLong() + near && cutBetween(a.id, b.id) != null }
-        }
-        if (adjacent.isNotEmpty()) return adjacent
-        val loose = chosen.zipWithNext().mapNotNull { (a, b) ->
-            cutBetween(a.id, b.id)?.let { it.first.id to it.second.id }
-        }
-        if (loose.isNotEmpty()) return loose
+        if (chosen.size >= 2) return chosen.zipWithNext().map { (a, b) -> a.id to b.id }
+        if (chosen.size == 1) return listOf(chosen[0].id to chosen[0].id)
     }
+    if (layers.isEmpty()) return null
+    val pool = layers.filter { !it.hidden }.ifEmpty { layers }
+    val selected = selectedId?.let { id -> pool.firstOrNull { it.id == id } ?: layer(id) }
+    if (selected != null) {
+        val others = pool.filter { it.id != selected.id }
+        if (others.isNotEmpty()) {
+            val partner = others.minWith(
+                compareBy<Layer>(
+                    { other ->
+                        val (a, b) = if (selected.startTime <= other.startTime) selected to other else other to selected
+                        abs(b.startTime - a.endTime)
+                    },
+                    { other -> abs(2 * timeMs - selected.endTime - other.startTime) },
+                ),
+            )
+            val (a, b) = if (selected.startTime <= partner.startTime) selected to partner else partner to selected
+            return listOf(a.id to b.id)
+        }
+        return listOf(selected.id to selected.id)
+    }
+    if (pool.size == 1) return listOf(pool[0].id to pool[0].id)
     cutAt(timeMs)?.let { return listOf(it.first.id to it.second.id) }
-    val shown = layers.filter { it.canAnimate && !it.hidden }
-    if (shown.size < 2) return null
-    val candidates = buildList {
-        for (i in shown.indices) for (j in i + 1 until shown.size) {
-            val pair = cutBetween(shown[i].id, shown[j].id) ?: continue
-            add(pair)
-        }
-    }
-    if (candidates.isEmpty()) return null
-    val near = 2000 / fps.coerceAtLeast(1)
-    val best = candidates.minWith(
+    val sorted = pool.sortedWith(compareBy<Layer> { it.startTime }.thenBy { it.endTime }.thenBy { it.id })
+    val best = sorted.zipWithNext().minWith(
         compareBy<Pair<Layer, Layer>>(
-            { (a, b) -> if (selectedId != null && a.id != selectedId && b.id != selectedId) 1 else 0 },
-            { (a, b) -> if (b.startTime <= a.endTime + near) 0 else 1 },
             { (a, b) -> abs(b.startTime - a.endTime) },
             { (a, b) -> abs(2 * timeMs - b.startTime - a.endTime) },
         ),
@@ -360,12 +366,35 @@ data class TransitionResult(val scene: Scene, val note: UiText? = null)
 private fun seconds(ms: Int) = String.format(Locale.US, "%.1f s", ms / 1000f)
 
 fun Scene.withTransition(aId: Long, bId: Long, kind: TransitionKind?, ms: Int): TransitionResult {
-    val s = withoutMotion(aId, MotionSlot.Out).withoutMotion(bId, MotionSlot.In)
+    val s = withoutMotion(aId, MotionSlot.Out).let { if (aId == bId) it else it.withoutMotion(bId, MotionSlot.In) }
     if (kind == null) return TransitionResult(s)
+    val wanted = ms.coerceIn(MOTION_MIN_MS, MOTION_MAX_MS)
+    val w = width.toFloat()
+    val h = height.toFloat()
+    if (aId == bId) {
+        val single = s.layer(aId) ?: return TransitionResult(this)
+        val span = maxOf(1, single.length)
+        val d = minOf(wanted, span)
+        val half = maxOf(1, d / 2)
+        val inEnd = min(single.endTime, single.startTime + half)
+        val outStart = max(single.startTime, single.endTime - half)
+        val (outSide, inSide) = kind.sides(bOnTop = false, bothFade = true)
+        val withIn = single.withSide(inSide, MotionSlot.In, true, single.startTime, inEnd, w, h)
+        val withOut = withIn.withSide(outSide, MotionSlot.Out, false, outStart, single.endTime, w, h)
+        val marked = withOut.copy(
+            node = withOut.node
+                .with(MotionSlot.In.attr, MotionRecord(true, kind.id, wanted, 0, 0, aId).toString())
+                .with(MotionSlot.Out.attr, MotionRecord(true, kind.id, wanted, 0, 0, aId).toString()),
+        )
+        val next = s.update(aId) { marked }
+        val note = if (d < wanted) txt(R.string.transition_shortened, seconds(d)) else null
+        return TransitionResult(next, note)
+    }
     val start = s.cutBetween(aId, bId) ?: return TransitionResult(this)
     var (a, b) = start
     val bOnTop = s.layers.indexOfFirst { it.id == b.id } > s.layers.indexOfFirst { it.id == a.id }
-    val wanted = ms.coerceIn(MOTION_MIN_MS, MOTION_MAX_MS)
+    val lenA = maxOf(1, a.length)
+    val lenB = maxOf(1, b.length)
     var extA = 0
     var extB = 0
     var shift = 0
@@ -373,14 +402,14 @@ fun Scene.withTransition(aId: Long, bId: Long, kind: TransitionKind?, ms: Int): 
     val aWindow: Pair<Int, Int>
     val bWindow: Pair<Int, Int>
     if (kind.overlap) {
-        d = minOf(wanted, a.length, b.length)
+        d = minOf(wanted, lenA, lenB)
         val overlap = a.endTime - b.startTime
         val near = (2000 / fps.coerceAtLeast(1)).coerceAtLeast(1)
-        if (overlap >= d) {
+        if (overlap >= d && b.endTime > a.endTime) {
             val from = if (bOnTop) b.startTime else a.endTime - d
             aWindow = from to from + d
             bWindow = aWindow
-        } else if (overlap >= -near && -overlap < d) {
+        } else if (overlap in -near until d && b.startTime > a.startTime && b.endTime > a.endTime) {
             val extra = min(d, d - overlap)
             val mediaA = s.mediaLengthMs(a)
             val mediaB = s.mediaLengthMs(b)
@@ -398,24 +427,22 @@ fun Scene.withTransition(aId: Long, bId: Long, kind: TransitionKind?, ms: Int): 
             aWindow = b.startTime to a.endTime
             bWindow = aWindow
         } else {
-            val half = d / 2
+            val half = maxOf(1, d / 2)
             aWindow = max(a.startTime, a.endTime - half) to a.endTime
             bWindow = b.startTime to min(b.endTime, b.startTime + half)
         }
     } else {
-        d = minOf(wanted, 2 * a.length, 2 * b.length)
-        val half = d / 2
-        val cut = if (b.startTime >= a.endTime) null else if (bOnTop) b.startTime else a.endTime
+        d = minOf(wanted, 2 * lenA, 2 * lenB)
+        val half = maxOf(1, d / 2)
+        val cut = if (b.startTime >= a.endTime || b.startTime == a.startTime) null else if (bOnTop) b.startTime else a.endTime
         aWindow = max(a.startTime, (cut ?: a.endTime) - half) to (cut ?: a.endTime)
         bWindow = (cut ?: b.startTime) to min(b.endTime, (cut ?: b.startTime) + half)
     }
     val (outSide, inSide) = kind.sides(bOnTop, (if (bOnTop) b else a).mediaFill == null || a.endTime < b.startTime)
-    val w = width.toFloat()
-    val h = height.toFloat()
     val outA = a.withSide(outSide, MotionSlot.Out, false, aWindow.first, aWindow.second, w, h)
     val inB = b.withSide(inSide, MotionSlot.In, true, bWindow.first, bWindow.second, w, h)
-    val next = s.update(aId) { outA.copy(node = outA.node.with(MotionSlot.Out.attr, MotionRecord(true, kind.id, wanted, extA, 0, bId).toString())) }
-        .update(bId) { inB.copy(node = inB.node.with(MotionSlot.In.attr, MotionRecord(true, kind.id, wanted, extB, shift, aId).toString())) }
+    val next = s.update(a.id) { outA.copy(node = outA.node.with(MotionSlot.Out.attr, MotionRecord(true, kind.id, wanted, extA, 0, b.id).toString())) }
+        .update(b.id) { inB.copy(node = inB.node.with(MotionSlot.In.attr, MotionRecord(true, kind.id, wanted, extB, shift, a.id).toString())) }
     val notes = listOfNotNull(
         if (shift > 0) txt(R.string.transition_moved, b.label.ifEmpty { null } ?: txt(R.string.transition_second_clip), seconds(shift)) else null,
         if (d < wanted) txt(R.string.transition_shortened, seconds(d)) else null,

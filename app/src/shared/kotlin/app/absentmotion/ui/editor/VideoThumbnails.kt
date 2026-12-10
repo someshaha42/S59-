@@ -53,6 +53,32 @@ private fun thumbnailVersion(context: Context, uri: String): String? = app.absen
 private fun cachedFrames(uri: String, version: String?, tiles: List<Pair<Int, Long>>): List<Pair<Int, ImageBitmap>> =
     if (version == null) emptyList() else cachedTiles(tiles) { thumbnails[FrameKey(uri, version, it)] }
 
+data class StripPicture(
+    val bitmap: ImageBitmap,
+    val offset: IntOffset = IntOffset.Zero,
+    val size: IntSize = IntSize(bitmap.width, bitmap.height),
+    val frames: List<Pair<Int, ImageBitmap>> = emptyList(),
+)
+
+@Composable
+internal fun LayerThumbnail(
+    layer: Layer,
+    engine: Any? = null,
+    modifier: Modifier = Modifier,
+) {
+    VideoLayerThumbnail(layer, modifier)
+}
+
+@Composable
+internal fun mediaStripPicture(
+    layer: Layer,
+    scene: Scene,
+    engine: Any? = null,
+    fromMs: Float,
+    toMs: Float,
+    tileMs: Float,
+): StripPicture? = videoStripPicture(layer, scene, fromMs, toMs, tileMs)
+
 @Composable
 internal fun VideoLayerThumbnail(layer: Layer, modifier: Modifier) {
     val scene = Scene(app.absentmotion.model.XmlNode("scene", mapOf("fps" to "30"), listOf(layer.node)))

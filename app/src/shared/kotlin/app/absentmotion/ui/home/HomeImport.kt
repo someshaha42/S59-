@@ -65,9 +65,9 @@ internal class HomeImportPills {
     var visible by mutableStateOf<List<HomeImportPill>>(emptyList())
         private set
 
-    suspend fun receive(uris: List<Uri>, assets: Boolean, importFiles: suspend (List<Uri>, Boolean) -> List<UiText>) {
+    suspend fun receive(uris: List<Uri>, importFiles: suspend (List<Uri>) -> List<UiText>) {
         lock.withLock {
-            val messages = importFiles(uris, assets).map(::HomeImportPill)
+            val messages = importFiles(uris).map(::HomeImportPill)
             visible = (visible + messages.take(Limit)).takeLast(Limit)
             waiting.addAll(messages.drop(Limit))
         }

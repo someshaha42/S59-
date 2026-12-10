@@ -1,5 +1,6 @@
 package app.absentmotion.ui.editor
 
+import app.absentmotion.ui.home.blurSwatch
 import app.absentmotion.ui.editor.panels.buttonLabel
 import app.absentmotion.ui.adaptive.deskLayout
 import app.absentmotion.platform.Toast
@@ -58,7 +59,6 @@ import app.absentmotion.audio.soundUri
 import app.absentmotion.editor.canClip
 import app.absentmotion.editor.markBeatsNote
 import app.absentmotion.editor.toggleClippingMask
-import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 import app.absentmotion.editor.compositionArea
 import app.absentmotion.editor.convertToOutline
@@ -109,10 +109,6 @@ import app.absentmotion.editor.isPlainGroup
 import app.absentmotion.editor.askUngroup
 import app.absentmotion.editor.canUngroup
 import app.absentmotion.editor.canPaste
-import app.absentmotion.editor.canSavePreset
-import app.absentmotion.editor.savePreset
-import app.absentmotion.library.PresetStore
-import app.absentmotion.library.SavedPreset
 import app.absentmotion.editor.changeSettings
 import app.absentmotion.editor.chosenLayers
 import app.absentmotion.editor.duplicateChosen
@@ -207,9 +203,7 @@ internal fun LayerMenu(state: EditorState, onDismiss: () -> Unit) {
         MediaInfoDialog(mediaRecord, video != null, onReplace = { picked -> val kept = state.keepCopy(context, picked); state.edit { s -> s.replaceMedia(mediaRecord.uri, kept, dropMarks = true) } }) { mediaInfo = false; onDismiss() }
         return
     }
-    val saveElement = rememberSaveToMyElements(state)
     MenuPopup(position, onDismiss) {
-        if (state.selectedLayer?.link == null && !MultiSelect.active) MenuRow(stringResource(R.string.menu_save_to_my_assets)) { saveElement(onDismiss) }
         if (state.selectedLayer?.kind != "audio") {
             MenuRow(stringResource(R.string.menu_flip_horizontally)) {
                 state.flip(horizontal = true)
@@ -339,10 +333,6 @@ internal fun CopyPasteMenu(state: EditorState, below: Boolean = false, onDismiss
     val layer = state.selectedLayer
     val count = state.chosenLayers.size
     var styleOpen by remember { mutableStateOf(false) }
-    var saved by remember { mutableStateOf<SavedPreset?>(null) }
-    val context = LocalContext.current
-    val scope = rememberCoroutineScope()
-    saved?.let { PresetSavedDialog(it, PresetStore(context), onDismiss); return }
     MenuPopup(position, onDismiss) {
         MenuRow(stringResource(R.string.menu_select_all_layers), enabled = state.scene.layers.isNotEmpty(), icon = ChromeIcons.SelectAll) {
             state.selectAll()
@@ -351,19 +341,6 @@ internal fun CopyPasteMenu(state: EditorState, below: Boolean = false, onDismiss
         MenuRow(pluralStringResource(R.plurals.menu_duplicate_layers, count, count.toString()), enabled = count > 0, icon = ChromeIcons.Duplicate) {
             state.duplicateChosen()
             onDismiss()
-        }
-        MenuRow(stringResource(R.string.menu_save_preset), enabled = layer != null && canSavePreset(layer), icon = ChromeIcons.SavePreset) {
-            scope.launch {
-                saved = try {
-                    state.savePreset(PresetStore(context))
-                } catch (e: CancellationException) {
-                    throw e
-                } catch (e: Exception) {
-                    Toast.makeText(context, context.getString(R.string.preset_save_failed), Toast.LENGTH_LONG).show()
-                    null
-                }
-                if (saved == null) onDismiss()
-            }
         }
         MenuRow(
             pluralStringResource(R.plurals.menu_copy_layers, count, count.toString()), enabled = count > 0, icon = ChromeIcons.Copy,
@@ -377,7 +354,7 @@ internal fun CopyPasteMenu(state: EditorState, below: Boolean = false, onDismiss
             onDismiss()
         }
         MenuRow(stringResource(R.string.menu_paste_style), enabled = layer != null && state.canPaste, icon = ChromeIcons.PasteStyle, trailing = ChromeIcons.ChevronRight) { styleOpen = true }
-        if (state.scene.isElement || state.inGroup) {
+        if (state.inGroup) {
             MenuRow(stringResource(R.string.menu_set_intro_end), divider = true) { state.markIntroEnd(); onDismiss() }
             MenuRow(stringResource(R.string.menu_set_outro_start)) { state.markOutroStart(); onDismiss() }
         }
@@ -439,7 +416,9 @@ internal class BackgroundChoice(@StringRes val name: Int, val argb: Int)
 internal val Backgrounds = listOf(
     BackgroundChoice(R.string.menu_bg_black, 0xFF000000.toInt()), BackgroundChoice(R.string.menu_bg_white, 0xFFFFFFFF.toInt()),
     BackgroundChoice(R.string.menu_bg_light_grey, 0xFFD8D8D8.toInt()), BackgroundChoice(R.string.menu_bg_green, 0xFF00B140.toInt()),
-    BackgroundChoice(R.string.menu_bg_blue, 0xFF0047BB.toInt()), BackgroundChoice(R.string.menu_bg_transparent, 0x00000000),
+    BackgroundChoice(R.string.menu_bg_blue, 0xFF0047BB.toInt()),
+    BackgroundChoice(R.string.bg_blur, app.absentmotion.model.BackgroundBlurArgb),
+    BackgroundChoice(R.string.menu_bg_transparent, 0x00000000),
 )
 
 internal class Aspect(val key: String, val w: Int, val h: Int, val boxW: Dp, val boxH: Dp)
@@ -499,7 +478,7 @@ private fun SettingsPanel(state: EditorState, onDismiss: () -> Unit, modifier: M
         change(width = w, height = h)
     }
     Column(
-        modifier.fillMaxWidth().height(if (scene.isElement) 447.dp else 377.dp).clip(RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp)).background(MenuBg)
+        modifier.fillMaxWidth().height(377.dp).clip(RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp)).background(MenuBg)
             .pointerInput(Unit) { detectTapGestures { } }
             .padding(horizontal = if (LocalWide.current) ((androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp.dp - 420.dp) / 2).coerceAtLeast(0.dp) else 0.dp),
     ) {
@@ -520,7 +499,7 @@ private fun SettingsPanel(state: EditorState, onDismiss: () -> Unit, modifier: M
             },
         )
         Spacer(Modifier.height(10.dp))
-        SettingRow(stringResource(if (scene.isElement) R.string.menu_asset_resolution else R.string.menu_resolution)) {
+        SettingRow(stringResource(R.string.menu_resolution)) {
             if (aspect == CUSTOM) {
                 CustomSize(scene.width, scene.height, { w, h -> change(width = w, height = h) }) {
                     SavedSizesButton(state.settings, scene.width, scene.height) { w, h -> change(width = w, height = h) }
@@ -559,24 +538,6 @@ private fun SettingsPanel(state: EditorState, onDismiss: () -> Unit, modifier: M
             ) {
                 Text(stringResource(R.string.earlier_versions), Modifier.weight(1f), color = Am.Navy, fontSize = 15.sp, maxLines = 1)
                 Icon(ChromeIcons.ChevronRight, null, Modifier.size(24.dp), tint = Am.Navy)
-            }
-        }
-        if (scene.isElement) {
-            Spacer(Modifier.height(10.dp))
-            SettingRow(stringResource(R.string.menu_precompose)) {
-                Dropdown(stringResource(PrecomposeOptions.firstOrNull { it.first == scene.precompose }?.second ?: PrecomposeOptions[0].second)) { close ->
-                    PrecomposeOptions.forEachIndexed { i, (value, label) ->
-                        PickRow(stringResource(label), divider = i < PrecomposeOptions.lastIndex) { state.setElementOption("precompose", value); close() }
-                    }
-                }
-            }
-            Spacer(Modifier.height(10.dp))
-            SettingRow(stringResource(R.string.menu_retiming)) {
-                Dropdown(stringResource(RetimingOptions.firstOrNull { it.first == scene.retime }?.second ?: RetimingOptions[0].second)) { close ->
-                    RetimingOptions.forEachIndexed { i, (value, label) ->
-                        PickRow(stringResource(label), divider = i < RetimingOptions.lastIndex) { state.setElementOption("retime", value); close() }
-                    }
-                }
             }
         }
     }
@@ -699,7 +660,11 @@ private fun PickRow(text: String, swatch: Int? = null, divider: Boolean, onClick
 @Composable
 private fun Swatch(argb: Int) {
     val shape = RoundedCornerShape(5.dp)
-    val fill = if (argb ushr 24 == 0) Modifier.checkerboard(3.dp) else Modifier.background(Color(argb))
+    val fill = when {
+        argb == app.absentmotion.model.BackgroundBlurArgb -> Modifier.blurSwatch()
+        argb ushr 24 == 0 -> Modifier.checkerboard(3.dp)
+        else -> Modifier.background(Color(argb))
+    }
     Box(Modifier.size(24.dp).clip(shape).then(fill).border(1.dp, Color(0x40808080), shape))
 }
 

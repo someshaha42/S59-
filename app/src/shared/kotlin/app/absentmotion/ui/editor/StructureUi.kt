@@ -41,7 +41,7 @@ import app.absentmotion.model.trimStartAt
 import app.absentmotion.editor.trimChosen
 import app.absentmotion.editor.endChosenAtPlayhead
 import app.absentmotion.editor.endShifts
-import app.absentmotion.model.cutBetween
+import app.absentmotion.model.resolveTransitionCuts
 import app.absentmotion.model.shownName
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.derivedStateOf
@@ -81,7 +81,6 @@ import app.absentmotion.editor.setParent
 import app.absentmotion.editor.setParentOfChosen
 import app.absentmotion.editor.unparentChildrenOf
 import app.absentmotion.ui.theme.Am
-import app.absentmotion.ui.theme.Swap
 import app.absentmotion.ui.theme.TilePress
 import app.absentmotion.ui.theme.Presence
 import app.absentmotion.ui.theme.presence
@@ -118,23 +117,19 @@ private fun ObjectTile(label: String, icon: ImageVector, modifier: Modifier, ena
 
 @Composable
 internal fun ObjectPage(state: EditorState, modifier: Modifier) {
-    var picking by remember { mutableStateOf(false) }
     var speaking by remember { mutableStateOf(false) }
-    Swap(picking, modifier, rise = 0.dp) { if (picking) ElementPicker(state, Modifier.fillMaxSize()) else ObjectTiles(state, { picking = true }) { speaking = true } }
+    Box(modifier) { ObjectTiles(state) { speaking = true } }
     if (speaking) VoiceSheet(state) { speaking = false }
 }
 
 @Composable
-private fun ObjectTiles(state: EditorState, pick: () -> Unit, speak: () -> Unit) = BoxWithConstraints {
+private fun ObjectTiles(state: EditorState, speak: () -> Unit) = BoxWithConstraints {
     val tile = Modifier.size(minOf(70.dp, (maxWidth - 44.dp) / 4), 80.dp)
     Column(Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             ObjectTile(stringResource(R.string.camera), PanelIcons.Camera, tile, enabled = !state.inGroup) { state.addCamera() }
             ObjectTile(stringResource(R.string.structure_null), ChromeIcons.NullObject, tile) { state.addNull() }
             ObjectTile(stringResource(R.string.structure_empty_group), SelectionIcons.Group, tile) { state.addEmptyGroup() }
-            ObjectTile(stringResource(R.string.structure_asset_project), ChromeIcons.AssetProject, tile, onClick = pick)
-        }
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             ObjectTile(stringResource(R.string.text_to_speech), ChromeIcons.Captions, tile, onClick = speak)
         }
     }
@@ -144,8 +139,8 @@ private fun ObjectTiles(state: EditorState, pick: () -> Unit, speak: () -> Unit)
 internal fun MultiBar(state: EditorState, modifier: Modifier) {
     val layers = state.chosenLayers
     val ids = layers.map { it.id }
-    val cuts = remember(state.scene, ids) {
-        if (ids.size == 2) listOfNotNull(state.scene.cutBetween(ids[0], ids[1])?.let { it.first.id to it.second.id }) else state.scene.selectedCuts(ids.toSet())
+    val cuts = remember(state.scene, ids, state.timeMs) {
+        state.scene.resolveTransitionCuts(state.selectedId, true, ids.toSet(), state.timeMs) ?: emptyList()
     }
     var transition by remember { mutableStateOf<List<Pair<Long, Long>>?>(null) }
     var animation by remember { mutableStateOf<Set<Long>?>(null) }
@@ -182,11 +177,6 @@ internal fun MultiBar(state: EditorState, modifier: Modifier) {
                         if (layers.any { it.canAnimate }) animation = ids
                         else Toast.makeText(context, context.resources.getQuantityString(R.plurals.multi_applied_count, 0, "0"), Toast.LENGTH_SHORT).show()
                     }
-                    MenuRow(stringResource(R.string.multi_presets)) {
-                        moreMenu = false
-                        state.playing = false
-                        state.presetsOpen = true
-                    }
                     val style = copiedLayerForStyle != null
                     for (part in StylePart.entries) MenuRow(stringResource(PasteLabels.getValue(part)), enabled = style) {
                         moreMenu = false
@@ -215,14 +205,8 @@ internal fun MultiBar(state: EditorState, modifier: Modifier) {
         val (grows, ends) = shifts
         BarButton(PanelIcons.TrimRight, stringResource(if (grows) R.string.a11y_extend_end else R.string.a11y_trim_end), Modifier.width(cell).fillMaxHeight(), ends) { state.endChosenAtPlayhead() }
         Spacer(Modifier.weight(1f))
-        BarButton(ChromeIcons.Transition, stringResource(R.string.transition_add_between), Modifier.width(cell).fillMaxHeight().alpha(if (cuts.isNotEmpty()) 1f else DimAlpha)) {
+        BarButton(ChromeIcons.Transition, stringResource(R.string.transition_add_between), Modifier.width(cell).fillMaxHeight(), cuts.isNotEmpty()) {
             if (cuts.isNotEmpty()) { state.playing = false; transition = cuts }
-            else Toast.makeText(context, context.getString(when {
-                layers.size > 2 -> R.string.multi_no_cut
-                layers.size != 2 -> R.string.transition_needs_two
-                layers.any { !it.canAnimate } -> R.string.transition_needs_visual
-                else -> R.string.transition_needs_order
-            }), Toast.LENGTH_LONG).show()
         }
         Spacer(Modifier.weight(1f))
         BarButton(SelectionIcons.Align[0], stringResource(R.string.structure_align_starts), Modifier.width(cell * 0.9f).fillMaxHeight(), layers.size > 1) { state.alignClipTimes(0) }

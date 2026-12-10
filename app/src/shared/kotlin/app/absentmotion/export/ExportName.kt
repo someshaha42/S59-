@@ -9,12 +9,7 @@ class ExportName(private val projectTitle: String) {
     var value by mutableStateOf(projectTitle)
     var random by mutableStateOf(false)
 
-    fun next(kind: ExportKind): String = if (random && kind.randomNameAllowed) {
-        buildString {
-            append(nameRandom.nextInt(9) + 1)
-            repeat(15) { append(nameRandom.nextInt(10)) }
-        }
-    } else clean(value).ifEmpty { clean(projectTitle).ifEmpty { "Project" } }
+    fun next(kind: ExportKind): String = clean(value).ifEmpty { clean(projectTitle).ifEmpty { "Project" } }
 
     private fun clean(value: String): String = buildString {
         var bytes = 0
@@ -29,6 +24,6 @@ class ExportName(private val projectTitle: String) {
 }
 
 val ExportKind.randomNameAllowed: Boolean
-    get() = this == ExportKind.Video || this == ExportKind.Frame || this == ExportKind.Gif
+    get() = false
 
 private val nameRandom by lazy { SecureRandom() }

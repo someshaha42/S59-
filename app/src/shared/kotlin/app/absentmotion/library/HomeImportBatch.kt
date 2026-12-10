@@ -7,7 +7,7 @@ import app.absentmotion.i18n.txt
 import app.absentmotion.platform.Context
 import app.absentmotion.platform.Uri
 
-internal class HomeImportBatch(val assets: Boolean, private val context: Context) {
+internal class HomeImportBatch(private val context: Context) {
     private val failures = ArrayList<UiText>()
     private var imported = 0
     private var firstName = ""

@@ -24,28 +24,6 @@ import java.util.concurrent.atomic.AtomicReference
 import kotlin.concurrent.thread
 import kotlin.math.roundToInt
 
-internal class Mp3Encoder(rate: Int, channels: Int, kbps: Int) : Closeable {
-    private var handle = nativeOpen(rate, channels, kbps).also { exportCheck(it != 0L) { txt(R.string.export_error_mp3_settings, rate.toString(), kbps.toString()) } }
-
-    fun encode(pcm: ShortArray, frames: Int): ByteArray = nativeEncode(handle, pcm, frames) ?: throw ExportError(txt(R.string.export_error_mp3))
-
-    fun flush(): ByteArray = nativeFlush(handle) ?: throw ExportError(txt(R.string.export_error_mp3))
-
-    fun tag(): ByteArray = nativeTag(handle) ?: ByteArray(0)
-
-    override fun close() {
-        if (handle != 0L) nativeClose(handle)
-        handle = 0
-    }
-
-    companion object {
-        private fun nativeOpen(rate: Int, channels: Int, kbps: Int): Long = 0L
-        private fun nativeEncode(handle: Long, pcm: ShortArray, frames: Int): ByteArray? = null
-        private fun nativeFlush(handle: Long): ByteArray? = null
-        private fun nativeTag(handle: Long): ByteArray? = null
-        private fun nativeClose(handle: Long) {}
-    }
-}
 
 internal fun wavHeader(rate: Int, channels: Int, bits: Int, dataBytes: Long): ByteArray {
     val data = dataBytes.coerceAtMost(0xFFFFFFFFL - 36).toInt()
