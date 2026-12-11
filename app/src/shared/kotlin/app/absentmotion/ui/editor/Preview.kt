@@ -56,7 +56,6 @@ import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.input.pointer.PointerId
 import androidx.compose.ui.input.pointer.PointerType
-import androidx.compose.ui.input.pointer.isAltPressed
 import androidx.compose.ui.input.pointer.isTertiaryPressed
 import androidx.compose.ui.input.pointer.isPrimaryPressed
 import androidx.compose.ui.input.pointer.pointerInput
@@ -93,17 +92,12 @@ import app.absentmotion.model.cropRatio
 import app.absentmotion.editor.inverseMap
 import app.absentmotion.editor.LayerPoints
 import app.absentmotion.editor.projected
-import app.absentmotion.editor.unmapVector
 import app.absentmotion.model.Pt
 import app.absentmotion.platform.Matrix
 import app.absentmotion.engine.PreviewView
 import app.absentmotion.model.withGradient
 import app.absentmotion.model.gradient
 import app.absentmotion.model.PropRef
-import app.absentmotion.model.textAlign
-import app.absentmotion.model.withResizedTextWrap
-import app.absentmotion.model.wrapWidth
-import app.absentmotion.model.onTextPath
 import app.absentmotion.ui.editor.panels.EyedropperLoupe
 import app.absentmotion.ui.editor.panels.SnapScene
 import app.absentmotion.ui.editor.panels.pivotFrame
@@ -121,6 +115,14 @@ import kotlinx.coroutines.launch
 import androidx.compose.ui.res.stringResource
 import app.absentmotion.R
 import app.absentmotion.ui.HoldName
+import app.absentmotion.ui.editor.selection.SelectionFrame
+import app.absentmotion.ui.editor.selection.SelectionQuad
+import app.absentmotion.ui.editor.selection.TransformController
+import app.absentmotion.ui.editor.selection.TransformGestureCallbacks
+import app.absentmotion.ui.editor.selection.TransformGestureProcessor
+import app.absentmotion.ui.editor.selection.TransformMath
+import app.absentmotion.ui.editor.selection.TransformState
+import app.absentmotion.ui.editor.selection.runSelectionTransformGesture
 
 internal val EditorState.livePanel get() = if (selectedId == null) EditorPanel.Tools else panel
 
@@ -147,7 +149,9 @@ fun Preview(state: EditorState, modifier: Modifier = Modifier, reserveEnd: Dp = 
     val viewZoom = if (fixedView) 1f else state.canvasZoom
     val viewPan = if (fixedView) Offset.Zero else state.canvasPan
     val (scale, dx, dy) = previewFrame(size.width.toFloat(), size.height.toFloat(), with(LocalDensity.current) { reserveEnd.toPx() }, scene.width.toFloat(), scene.height.toFloat(), viewZoom, viewPan)
-    var gesture by remember { mutableIntStateOf(IDLE) }
+    val transformState = remember(state) { TransformState() }
+    val transformController = remember(state, transformState) { TransformController(state, transformState) }
+    var specialGestureActive by remember { mutableStateOf(false) }
     val divisor = 1
     val quality = 1f
     val selection = if (MultiSelect.ids.isNotEmpty()) MultiSelect.ids.toList() else listOfNotNull(state.selectedId)
@@ -157,11 +161,11 @@ fun Preview(state: EditorState, modifier: Modifier = Modifier, reserveEnd: Dp = 
     val handles = when {
         state.drawing != null -> state.drawing!!.handlesCode
         state.livePanel == EditorPanel.Crop -> HIDDEN
-        gesture != IDLE -> gesture
+        specialGestureActive || transformState.isTransforming -> HIDDEN
         state.livePanel == EditorPanel.MoveTransform && state.keyTarget?.ref == PropRef.Location -> -2
-        state.livePanel == EditorPanel.Effects -> 8
+        state.livePanel == EditorPanel.Effects -> -1
         state.livePanel != EditorPanel.Tools -> -1
-        else -> 8
+        else -> -1
     }
     val shownId = state.selectedId?.takeIf { handles != HIDDEN && !editingText } ?: 0
     var blurSettled by remember { mutableStateOf(false) }
@@ -246,10 +250,16 @@ fun Preview(state: EditorState, modifier: Modifier = Modifier, reserveEnd: Dp = 
     val screenDensity = LocalDensity.current.density
     val focusManager = LocalFocusManager.current
     var origin by remember { mutableStateOf(Offset.Zero) }
-    val edgeQuad = quad.takeUnless { state.playing }
+    val selectedLayer = state.selected
+    val liveQuad = remember(scene, state.selectedId, state.timeMs, state.playing) {
+        val id = state.selectedId ?: return@remember null
+        if (state.playing) return@remember null
+        TransformMath.computeLayerQuad(scene, id, state.timeMs)
+    } ?: quad
+    val edgeQuad = liveQuad.takeUnless { state.playing }
     val edgePoints = if (edgeQuad == null || state.selectedId == null) emptyList() else {
         val corners = List(4) { Offset(edgeQuad[2 * it], edgeQuad[2 * it + 1]) * scale + Offset(dx, dy) }
-        if (state.livePanel == EditorPanel.Crop) state.activeCropBox(state.selected)?.let { cropHandles(corners, it) }.orEmpty() else handlesOf(corners)
+        if (state.livePanel == EditorPanel.Crop) state.activeCropBox(state.selected)?.let { cropHandles(corners, it) }.orEmpty() else corners
     }
     DisposableEffect(view, edgePoints, origin) {
         if (Build.VERSION.SDK_INT >= 29) {
@@ -328,12 +338,11 @@ fun Preview(state: EditorState, modifier: Modifier = Modifier, reserveEnd: Dp = 
                     var drifted = false
                     val starts = HashMap<PointerId, Offset>()
                     val startLayer = state.selected
-                    val shownQuad = quad
+                    val shownQuad = startLayer?.let { TransformMath.computeLayerQuad(state.scene, it.id, state.timeMs) } ?: quad
                     val cropPage = state.cropPage
                     val frameQuad = shownQuad?.let { q -> startLayer?.let { if (state.livePanel == EditorPanel.Crop && cropPage == 1) q else uncroppedQuad(q, it) } ?: q }
-                    val startQuad = (if (state.livePanel == EditorPanel.ColorFill || state.livePanel == EditorPanel.EditText) frameQuad else shownQuad)?.takeUnless { state.playing }
+                    val startQuad = (if (state.livePanel == EditorPanel.ColorFill) frameQuad else shownQuad)?.takeUnless { state.playing }
                         ?.let { q -> List(4) { Offset(q[2 * it], q[2 * it + 1]) * currentScale + currentOffset } }
-                    val planeView = plane?.let { v -> Matrix().apply { setValues(v) } }
                     val adjusting = state.pointAdjust.takeIf { state.livePanel == EditorPanel.Effects }
                     val cropFrom = if (state.livePanel == EditorPanel.Crop && startQuad != null) state.activeCropBox(startLayer) else null
                     val cropGrab = if (cropFrom != null && startQuad != null) cropGrabAt(startQuad, cropFrom, down.position, density) else -1
@@ -350,27 +359,97 @@ fun Preview(state: EditorState, modifier: Modifier = Modifier, reserveEnd: Dp = 
                         ?.filter { it.second < 24.dp.toPx() }?.minByOrNull { it.second }?.first ?: -1
                     val grabOffset = if (pointGrab >= 0) (onScreen(points!!.points[pointGrab]) ?: down.position) - down.position else Offset.Zero
                     if (pointGrab >= 0) points?.pick?.invoke(pointGrab)
-                    val handle = if (pointGrab >= 0) -1 else if (startLayer != null && startQuad != null && state.livePanel == EditorPanel.EditText && !startLayer.onTextPath) {
-                        val centre = if (startLayer.textAlign == "right") (startQuad[0] + startQuad[3]) / 2f else (startQuad[1] + startQuad[2]) / 2f
-                        if ((centre - down.position).getDistance() < 24.dp.toPx()) 9 else -1
-                    } else if (gradientMode) {
-                        nearestGradientHandle(startLayer, startQuad, down.position)
-                    } else if (startLayer != null && startQuad != null && startLayer.kind != "camera" && (state.livePanel == EditorPanel.Tools || (state.livePanel == EditorPanel.Effects && adjusting == null))) {
-                        HandleHit.at(handlesOf(startQuad), down.position, HandleHit.reach(startQuad, density))
-                    } else {
-                        -1
-                    }
-                    if (handle in 0..9) gesture = handle
-                    val handleGrab = if (handle in 0..7 && startQuad != null) handleGrab(handle, startQuad, down.position) else Offset.Zero
-                    val grab = if (handle >= 10 && startLayer != null && startQuad != null) startLayer.gradient.let { g ->
-                        boxPoint(startQuad, if (handle == 10) g.x0 else g.x1, if (handle == 10) g.y0 else g.y1) - down.position
+                    val gradientHandle = if (pointGrab < 0 && gradientMode) nearestGradientHandle(startLayer, startQuad, down.position) else -1
+                    val grab = if (gradientHandle >= 10 && startLayer != null && startQuad != null) startLayer.gradient.let { g ->
+                        boxPoint(startQuad, if (gradientHandle == 10) g.x0 else g.x1, if (gradientHandle == 10) g.y0 else g.y1) - down.position
                     } else Offset.Zero
-                    val startPivot = startLayer?.pivot?.let { onScreen(Pt(it[0], it[1])) }
-                    val snapAxes = snapScene?.takeIf { startLayer != null && it.id == startLayer.id && plane.isFlat() && !state.playing && startLayer.kind != "camera" && turning == null }
-                        ?.let { state.scene.previewSnapAxes(startLayer!!, state.sampleMs, it, SnapReach.toPx() / currentScale) }
-                    var snapping = snapAxes != null
-                    var snapTravel = Offset.Zero
-                    var snapShown = Offset.Zero
+
+                    val useSpecialMode = multi != null ||
+                        pointGrab >= 0 ||
+                        gradientHandle >= 10 ||
+                        adjusting != null ||
+                        cropFrom != null ||
+                        canvasGesture ||
+                        turning != null ||
+                        startLayer?.kind == "camera"
+
+                    if (!useSpecialMode) {
+                        val selectionBounds = SelectionQuad.fromSceneQuad(shownQuad, currentScale, currentOffset)
+                        val transformBounds = selectionBounds?.takeIf {
+                            startLayer != null &&
+                                !state.playing &&
+                                state.drawing == null &&
+                                startLayer.kind != "camera" &&
+                                startLayer.kind != "audio"
+                        }
+                        val twoFingerPaddingPx = 28.dp.toPx()
+                        val processor = TransformGestureProcessor(
+                            state = transformState,
+                            callbacks = object : TransformGestureCallbacks {
+                                override fun isOnCornerControl(position: Offset): Boolean = false
+
+                                override fun isInsideCentralArea(position: Offset): Boolean =
+                                    transformBounds?.contains(position) == true
+
+                                override fun canStartTwoFinger(p1: Offset, p2: Offset): Boolean {
+                                    val bounds = transformBounds ?: return false
+                                    val mid = (p1 + p2) / 2f
+                                    return bounds.contains(p1, twoFingerPaddingPx) ||
+                                        bounds.contains(p2, twoFingerPaddingPx) ||
+                                        bounds.contains(mid, twoFingerPaddingPx)
+                                }
+
+                                override fun onPositionBegin() {
+                                    val layer = startLayer ?: return
+                                    val axes = snapScene
+                                        ?.takeIf { it.id == layer.id && plane.isFlat() && !state.playing }
+                                        ?.let { state.scene.previewSnapAxes(layer, state.sampleMs, it, SnapReach.toPx() / currentScale) }
+                                    transformController.beginPosition(axes)
+                                }
+
+                                override fun onPositionDrag(totalDelta: Offset) {
+                                    transformController.updatePosition(totalDelta, currentScale)
+                                }
+
+                                override fun onTwoFingerBegin() {
+                                    transformController.beginTwoFinger()
+                                }
+
+                                override fun onTwoFingerTransform(scaleFactor: Float, rotationDeltaDeg: Float) {
+                                    transformController.updateTwoFinger(scaleFactor, rotationDeltaDeg)
+                                }
+
+                                override fun onCommitCurrentTransform() {
+                                    transformController.commitActiveStep()
+                                }
+
+                                override fun onSessionComplete(cancelled: Boolean) {
+                                    transformController.finishSession(cancelled)
+                                }
+
+                                override fun onSingleTap(position: Offset) {
+                                    if (state.livePanel != EditorPanel.EditText && state.livePanel != EditorPanel.Crop) {
+                                        val point = (position - currentOffset) / currentScale
+                                        val generation = ++tapGeneration
+                                        scope.launch {
+                                            val hit = state.tapTarget(point.x, point.y)
+                                            if (generation != tapGeneration) return@launch
+                                            if (hit == 0L) {
+                                                state.clearSelection()
+                                            } else if (MultiSelect.active) {
+                                                MultiSelect.toggle(hit)
+                                            } else {
+                                                state.switchLayer(hit)
+                                            }
+                                        }
+                                    }
+                                }
+                            },
+                        )
+                        runSelectionTransformGesture(currentEvent, processor)
+                        return@awaitEachGesture
+                    }
+
                     var moved = false
                     var held = Offset.Zero
                     var cancelled = false
@@ -393,7 +472,7 @@ fun Preview(state: EditorState, modifier: Modifier = Modifier, reserveEnd: Dp = 
                             val ms = state.sampleMs
                             if (multiCorner >= 0 && multiQuad != null) {
                                 val centre = (multiQuad[0] + multiQuad[2]) / 2f
-                                val factor = if (fingers == 1) handleScale(multiCorner, multiQuad, centre, position + multiGrab, floatArrayOf(1f, 1f), 8.dp.toPx())?.get(0) else null
+                                val factor = if (fingers == 1) multiCornerScale(multiCorner, multiQuad, centre, position + multiGrab, 8.dp.toPx()) else null
                                 if (factor != null) {
                                     val about = (centre - currentOffset) / currentScale
                                     state.edit(MULTI_KEY) { multiFrom.movedTogether(multi, ms, about.x, about.y, factor, 0f, 0f) }
@@ -409,41 +488,17 @@ fun Preview(state: EditorState, modifier: Modifier = Modifier, reserveEnd: Dp = 
                                 }
                             }
                         } else if (moved && pointGrab >= 0 && points != null && fingers == 1) {
-                            gesture = HIDDEN
+                            specialGestureActive = true
                             inLayer(position + grabOffset)?.let { points.move(pointGrab, it) }
-                        } else if (moved && startLayer != null && handle >= 10 && startQuad != null) {
+                        } else if (moved && startLayer != null && gradientHandle >= 10 && startQuad != null) {
                             if (fingers == 1) {
+                                specialGestureActive = true
                                 val (u, v) = boxFraction(startQuad, position + grab)
                                 state.editSelected("gradient-handle") { l ->
                                     val g = l.gradient
-                                    l.withGradient(if (handle == 10) g.copy(x0 = u, y0 = v) else g.copy(x1 = u, y1 = v))
+                                    l.withGradient(if (gradientHandle == 10) g.copy(x0 = u, y0 = v) else g.copy(x1 = u, y1 = v))
                                 }
                             }
-                        } else if (moved && startLayer != null && handle == 9 && startQuad != null) {
-                            val axis = startQuad[1] - startQuad[0]
-                            val drag = position - down.position
-                            val along = (drag.x * axis.x + drag.y * axis.y) / axis.getDistance().coerceAtLeast(1e-3f)
-                            val localX = along / currentScale * (planeView?.unmapVector(Pt(1f, 0f))?.length ?: 1f) / abs(state.scene.place(startLayer, state.sampleMs).sx).coerceAtLeast(1e-3f)
-                            val factor = when (startLayer.textAlign) { "center" -> 2f; "right" -> -1f; else -> 1f }
-                            val width = (startLayer.wrapWidth + localX * factor).roundToInt().coerceAtLeast(50)
-                            state.editSelected("text-wrap") { startLayer.withResizedTextWrap(width) }
-                        } else if (moved && startLayer != null && handle >= 0 && startQuad != null) {
-                            val pivot = startPivot ?: ((startQuad[0] + startQuad[2]) / 2f)
-                            if (deskLayout && event.keyboardModifiers.isAltPressed) {
-                                val turn = handleTurn(down.position - pivot, position - pivot)
-                                state.editSelected(key = "preview-handle") { it.withRotation(startLayer.rotation + turn) }
-                                continue
-                            }
-                            if (startLayer.kind == "embedScene" || (frameQuad !== shownQuad && !inside(startQuad, pivot))) {
-                                val scaled = handleScale(handle, startQuad, (startQuad[0] + startQuad[2]) / 2f, position + handleGrab, startLayer.scale, 8.dp.toPx()) ?: continue
-                                val shift = (centreKept(startQuad, pivot, startLayer.scale, scaled) / currentScale).let { Pt(it.x, it.y) }.let { planeView?.unmapVector(it) ?: it }
-                                state.editSelected(key = "preview-handle") {
-                                    state.scene.withWorldLocation(startLayer, state.sampleMs) { x, y -> x + shift.x to y + shift.y }.withTransform("scale", scaled[0], scaled[1])
-                                }
-                                continue
-                            }
-                            val scaled = handleScale(handle, startQuad, pivot, position + handleGrab, startLayer.scale, 8.dp.toPx()) ?: continue
-                            state.editSelected(key = "preview-handle") { it.withTransform("scale", scaled[0], scaled[1]) }
                         } else if (moved && adjusting != null) {
                             hint = false
                             val step = pan + held
@@ -472,52 +527,20 @@ fun Preview(state: EditorState, modifier: Modifier = Modifier, reserveEnd: Dp = 
                         } else if (moved && state.livePanel == EditorPanel.Crop) {
                             held = Offset.Zero
                         } else if (moved && startLayer?.kind == "camera" && !(canvasGesture && fingers > 1)) {
-                            gesture = HIDDEN
+                            specialGestureActive = true
                             val move = (pan + held) / currentScale
                             held = Offset.Zero
                             val lens = state.cameraMode && state.scene.viewedCamera(state.sampleMs)?.id == startLayer.id
                             state.editSelected(key = "preview-gesture") { state.scene.cameraDragged(it, state.sampleMs, move.x, move.y, zoom, lens) }
                         } else if (moved && turning != null && !(canvasGesture && fingers > 1)) {
-                            gesture = HIDDEN
+                            specialGestureActive = true
                             turning(if (fingers > 1) Offset.Zero else (pan + held) / density, if (fingers > 1) event.calculateRotation() else 0f)
                             held = Offset.Zero
-                        } else if (moved && state.selectedId != null && !(canvasGesture && fingers > 1)) {
-                            gesture = HIDDEN
-                            val s = currentScale
-                            val move = ((pan + held) / s).let { Pt(it.x, it.y) }.let { planeView?.unmapVector(it) ?: it }
-                            held = Offset.Zero
-                            val centroid = event.calculateCentroid(useCurrent = false)
-                            val about = if (centroid.isSpecified) ((centroid - currentOffset) / s).let { Pt(it.x, it.y) }.let { planeView?.inverseMap(it) ?: it } else null
-                            if (snapping && (fingers > 1 || zoom != 1f)) {
-                                snapping = false
-                                state.snapGuides = emptyList()
-                            }
-                            val axes = snapAxes?.takeIf { snapping }
-                            if (axes != null) {
-                                snapTravel += Offset(move.x, move.y)
-                                val snapped = Offset(axes.first.map(snapTravel.x), axes.second.map(snapTravel.y))
-                                val step = snapped - snapShown
-                                snapShown = snapped
-                                val guides = axes.first.guidesAt(snapped.x) + axes.second.guidesAt(snapped.y)
-                                state.snapGuides = guides
-                                if (step != Offset.Zero) state.editSelected(key = "preview-gesture") { layer ->
-                                    state.scene.withWorldLocation(layer, state.sampleMs) { x, y -> x + step.x to y + step.y }
-                                }
-                            } else state.editSelected(key = "preview-gesture") { layer ->
-                                if (zoom == 1f || about == null) {
-                                    state.scene.withWorldLocation(layer, state.sampleMs) { x, y -> x + move.x to y + move.y }
-                                } else {
-                                    state.scene.withWorldLocation(layer, state.sampleMs) { x, y -> about.x + (x - about.x) * zoom + move.x to about.y + (y - about.y) * zoom + move.y }
-                                        .withTransform("scale", grownScale(layer.scale[0], zoom), grownScale(layer.scale[1], zoom))
-                                }
-                            }
                         }
                         if (moved) event.changes.forEach { if (it.positionChanged()) it.consume() }
                     } while (event.changes.any { it.pressed })
-                    if (snapAxes != null) state.snapGuides = emptyList()
-                    gesture = IDLE
+                    specialGestureActive = false
                     multiMoving = false
-                    val farFromDots = gradientMode && gradientHandleDistance(startLayer, startQuad, down.position) > 24.dp.toPx()
                     if (canvasGesture && fingers == 2 && !drifted) {
                         if (down.uptimeMillis - lastTwoFingerTap < viewConfiguration.doubleTapTimeoutMillis) {
                             state.resetCanvasView()
@@ -531,7 +554,7 @@ fun Preview(state: EditorState, modifier: Modifier = Modifier, reserveEnd: Dp = 
                     } else null
                     if (cancelled) {
                         if (moved) {
-                            listOf<Any>("preview-gesture", "preview-handle", "gradient-handle", "text-wrap", "crop-drag", "turn", MULTI_KEY).forEach { state.cancelGesture(it) }
+                            listOf<Any>("preview-gesture", "gradient-handle", "crop-drag", "turn", MULTI_KEY).forEach { state.cancelGesture(it) }
                         }
                         state.endGesture()
                     } else if (moved) {
@@ -540,7 +563,7 @@ fun Preview(state: EditorState, modifier: Modifier = Modifier, reserveEnd: Dp = 
                         state.endGesture()
                     } else if (tapped != null) {
                         points?.tap?.invoke(tapped)
-                    } else if ((handle < 0 || farFromDots) && state.livePanel != EditorPanel.EditText && state.livePanel != EditorPanel.Crop) {
+                    } else if (gradientHandle < 0 && state.livePanel != EditorPanel.EditText && state.livePanel != EditorPanel.Crop) {
                         val point = (down.position - currentOffset) / currentScale
                         val generation = ++tapGeneration
                         scope.launch {
@@ -558,6 +581,18 @@ fun Preview(state: EditorState, modifier: Modifier = Modifier, reserveEnd: Dp = 
                 }
             },
         )
+        if (selectedLayer != null && selectedLayer.kind != "camera" && selectedLayer.kind != "audio" && !state.playing && state.drawing == null && state.livePanel != EditorPanel.Crop && !state.panZoomMode && state.pointAdjust == null) {
+            val frameSource = if (editingText || state.panel == EditorPanel.ColorFill) {
+                liveQuad?.let { uncroppedQuad(it, selectedLayer) }
+            } else {
+                liveQuad
+            }
+            val selectionQuad = SelectionQuad.fromSceneQuad(frameSource, scale, Offset(dx, dy))
+            SelectionFrame(
+                quad = selectionQuad,
+                outlineColor = if (editingText) Am.Accent else Color.White,
+            )
+        }
         if (multiIds.isNotEmpty() && state.selectedId == null && !multiMoving && !state.playing && state.drawing == null) multiBox?.let { b ->
             MultiSelectionBox(b, scale, Offset(dx, dy), if (refPx > 0f) refPx else size.width / 1080f)
         }
@@ -565,20 +600,11 @@ fun Preview(state: EditorState, modifier: Modifier = Modifier, reserveEnd: Dp = 
         if (state.drawing == null) CanvasZoomHud(state, Modifier.align(Alignment.TopStart))
         Presence(state.cameraTip && !LocalWide.current) { CameraTip(state, Modifier.align(Alignment.BottomEnd).presence()) }
         EyedropperLoupe(state, Modifier.fillMaxSize())
-        val frame = quad.takeUnless { state.playing }?.takeIf { editingText || state.panel == EditorPanel.ColorFill }?.let { q -> state.selected?.let { uncroppedQuad(q, it) } ?: q }
+        val frame = liveQuad.takeUnless { state.playing }?.takeIf { editingText || state.panel == EditorPanel.ColorFill }?.let { q -> state.selected?.let { uncroppedQuad(q, it) } ?: q }
         GradientHandles(state, frame, scale, Offset(dx, dy))
-        CropOverlay(state, quad.takeUnless { state.playing }, scale, Offset(dx, dy))
-        CropAutoView(state, quad.takeUnless { state.playing }, size, with(LocalDensity.current) { reserveEnd.toPx() }, touching)
+        CropOverlay(state, liveQuad.takeUnless { state.playing }, scale, Offset(dx, dy))
+        CropAutoView(state, liveQuad.takeUnless { state.playing }, size, with(LocalDensity.current) { reserveEnd.toPx() }, touching)
         state.layerPoints?.let { points -> (world ?: FlatPlane.takeIf { points.scene })?.takeUnless { state.playing }?.let { LayerPointsOverlay(points, it, scale, Offset(dx, dy)) } }
-        if (editingText) Canvas(Modifier.fillMaxSize()) {
-            val q = frame ?: return@Canvas
-            val points = List(4) { Offset(q[2 * it] * scale + dx, q[2 * it + 1] * scale + dy) }
-            for (i in 0..3) drawLine(Am.Accent, points[i], points[(i + 1) % 4], 1.dp.toPx())
-            if (state.selected?.onTextPath == true) return@Canvas
-            val handle = if (state.selected?.textAlign == "right") (points[0] + points[3]) / 2f else (points[1] + points[2]) / 2f
-            drawCircle(Am.AccentDeep, 8.dp.toPx(), handle)
-            drawCircle(Am.Accent, 7.dp.toPx(), handle)
-        }
     }
 }
 
@@ -641,45 +667,14 @@ private val SnapReach = 16.dp
 private val FlatPlane = floatArrayOf(1f, 0f, 0f, 0f, 1f, 0f, 0f, 0f, 1f)
 
 internal fun FloatArray?.isFlat(): Boolean = this == null || size == 9 && indices.all { abs(this[it] - FlatPlane[it]) < 1e-3f }
-private const val IDLE = -10
 private const val HIDDEN = -11
 
-private fun handlesOf(corners: List<Offset>): List<Offset> = corners + List(4) { (corners[it] + corners[(it + 1) % 4]) / 2f }
-
-internal fun handleGrab(handle: Int, corners: List<Offset>, down: Offset): Offset = handlesOf(corners)[handle] - down
-
-internal fun handleScale(handle: Int, corners: List<Offset>, pivot: Offset, now: Offset, start: FloatArray, reach: Float): FloatArray? {
-    val grabbed = handlesOf(corners)[handle] - pivot
-    if (handle < 4) {
-        if (grabbed.getDistance() < reach) return null
-        val factor = ((now - pivot).getDistance() / grabbed.getDistance()).coerceAtLeast(0.01f)
-        return floatArrayOf(start[0] * factor, start[1] * factor)
-    }
-    val axis = handlesOf(corners)[handle] - (corners[0] + corners[2]) / 2f
-    val length = axis.getDistance()
-    if (length < 1e-3f) return null
-    val along = (grabbed.x * axis.x + grabbed.y * axis.y) / length
-    if (abs(along) < reach) return null
-    val factor = (((now - pivot).x * axis.x + (now - pivot).y * axis.y) / length / along).coerceAtLeast(0.01f)
-    return if (handle % 2 == 0) floatArrayOf(start[0], start[1] * factor) else floatArrayOf(start[0] * factor, start[1])
+private fun multiCornerScale(corner: Int, corners: List<Offset>, pivot: Offset, now: Offset, reach: Float): Float? {
+    if (corner !in 0..3) return null
+    val grabbed = corners[corner] - pivot
+    if (grabbed.getDistance() < reach) return null
+    return ((now - pivot).getDistance() / grabbed.getDistance()).coerceAtLeast(0.01f)
 }
-
-internal fun centreKept(corners: List<Offset>, pivot: Offset, start: FloatArray, scaled: FloatArray): Offset {
-    val centre = (corners[0] + corners[2]) / 2f
-    val handles = handlesOf(corners)
-    val ex = handles[5] - centre
-    val ey = handles[6] - centre
-    val det = ex.x * ey.y - ex.y * ey.x
-    if (abs(det) < 1e-6f) return Offset.Zero
-    val d = centre - pivot
-    val u = (d.x * ey.y - d.y * ey.x) / det
-    val v = (ex.x * d.y - ex.y * d.x) / det
-    val kx = if (start[0] != 0f) scaled[0] / start[0] else 1f
-    val ky = if (start[1] != 0f) scaled[1] / start[1] else 1f
-    return d - ex * (u * kx) - ey * (v * ky)
-}
-
-internal fun grownScale(scale: Float, zoom: Float) = if (scale == 0f && zoom > 1f) 0.01f * zoom else scale * zoom
 
 internal const val MULTI_KEY = "preview-multi"
 
@@ -703,13 +698,6 @@ internal const val WHEEL_IDLE_MS = 500L
 internal fun wheelFactor(amount: Float): Float = kotlin.math.exp(-amount * 0.06f).coerceIn(0.5f, 2f)
 
 internal fun wheelTurn(amount: Float): Float = (-amount * 5f).coerceIn(-45f, 45f)
-
-internal fun handleTurn(from: Offset, to: Offset): Float {
-    if (from.getDistance() < 1f || to.getDistance() < 1f) return 0f
-    var turn = Math.toDegrees((kotlin.math.atan2(-to.y, to.x) - kotlin.math.atan2(-from.y, from.x)).toDouble()).toFloat()
-    if (turn > 180f) turn -= 360f else if (turn < -180f) turn += 360f
-    return turn
-}
 
 private fun wheelScaleLayer(state: EditorState, at: Offset, factor: Float, plane: FloatArray?, scale: Float, offset: Offset) {
     val planeView = plane?.let { v -> Matrix().apply { setValues(v) } }
