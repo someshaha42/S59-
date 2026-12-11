@@ -13,8 +13,10 @@ import app.absentmotion.media.pictureLimit
 import app.absentmotion.media.pictureSample
 import app.absentmotion.model.Layer
 import app.absentmotion.model.MotionSlot
+import app.absentmotion.model.PropRef
 import app.absentmotion.model.Scene
 import app.absentmotion.model.TransitionKind
+import app.absentmotion.model.TransitionMode
 import app.absentmotion.model.XmlNode
 import app.absentmotion.model.cutBetween
 import app.absentmotion.model.formatColor
@@ -22,10 +24,16 @@ import app.absentmotion.model.motion
 import app.absentmotion.model.parseColor
 import app.absentmotion.model.resolveTransitionCuts
 import app.absentmotion.model.withTransition
+import app.absentmotion.ui.editor.ROTATE_TAB
+import app.absentmotion.ui.editor.SIZE_TAB
+import app.absentmotion.ui.editor.SKEW_TAB
+import app.absentmotion.ui.editor.transformTabs
 import app.absentmotion.ui.home.DefaultHiddenTools
 import app.absentmotion.ui.home.DefaultToolOrder
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -91,7 +99,10 @@ class FeaturesVerificationTest {
         assertTrue(cutsSingle!!.isNotEmpty())
 
         val resSingle = scene.withTransition(100L, 100L, TransitionKind.CrossDissolve, 500)
-        assertNotNull(resSingle.scene.layer(100L)?.motion(MotionSlot.Out))
+        assertNotNull(resSingle.scene.layer(100L)?.motion(MotionSlot.In))
+        assertNull(resSingle.scene.layer(100L)?.motion(MotionSlot.Out))
+        assertEquals(0, resSingle.scene.layer(100L)?.startTime)
+        assertEquals(1000, resSingle.scene.layer(100L)?.endTime)
 
         // Cut between any clips (even with identical times or non-visual audio)
         val cut = scene.cutBetween(100L, 200L)
@@ -103,8 +114,63 @@ class FeaturesVerificationTest {
         assertEquals(1, multiCuts!!.size)
 
         val resPair = scene.withTransition(100L, 200L, TransitionKind.PushLeft, 400)
-        assertNotNull(resPair.scene.layer(100L)?.motion(MotionSlot.Out))
+        assertNull(resPair.scene.layer(100L)?.motion(MotionSlot.Out))
         assertNotNull(resPair.scene.layer(200L)?.motion(MotionSlot.In))
+        assertEquals(0, resPair.scene.layer(100L)?.startTime)
+        assertEquals(1000, resPair.scene.layer(100L)?.endTime)
+        assertEquals(0, resPair.scene.layer(200L)?.startTime)
+        assertEquals(1000, resPair.scene.layer(200L)?.endTime)
+    }
+
+    @Test
+    fun testTransitionInAndOutModesAtClipStart() {
+        val clip = Layer(
+            XmlNode(
+                "shape",
+                linkedMapOf("id" to "300", "label" to "ZoomClip", "startTime" to "1000", "endTime" to "3000"),
+            ),
+        )
+        val scene = Scene.create("Modes", 1080, 1920, 30, 0xFF000000.toInt()).add(clip)
+
+        val inResult = scene.withTransition(300L, 300L, TransitionKind.ZoomIn, 500, TransitionMode.In)
+        val inLayer = inResult.scene.layer(300L)!!
+        assertEquals("in", inLayer.motion(MotionSlot.In)?.dir)
+        assertTrue(inLayer.at(1000, 30).scale[0] < 1f)
+        assertEquals(1f, inLayer.at(1500, 30).scale[0], 1e-3f)
+
+        val outResult = scene.withTransition(300L, 300L, TransitionKind.ZoomIn, 500, TransitionMode.Out)
+        val outLayer = outResult.scene.layer(300L)!!
+        assertEquals("out", outLayer.motion(MotionSlot.In)?.dir)
+        assertTrue(outLayer.at(1000, 30).scale[0] > 1f)
+        assertEquals(1f, outLayer.at(1500, 30).scale[0], 1e-3f)
+    }
+
+    @Test
+    fun testGeneratedKeyframesHiddenUnlessHubIncluded() {
+        val clip = Layer(
+            XmlNode(
+                "shape",
+                linkedMapOf("id" to "400", "label" to "Clip", "startTime" to "0", "endTime" to "2000"),
+            ),
+        )
+        val scene = Scene.create("KeyVis", 1080, 1920, 30, 0xFF000000.toInt()).add(clip)
+        val withTrans = scene.withTransition(400L, 400L, TransitionKind.ZoomIn, 500, TransitionMode.In)
+        val l = withTrans.scene.layer(400L)!!
+
+        assertTrue(l.keyframeTimes(includeGenerated = false).isEmpty())
+        assertTrue(l.keyframeTimes(includeGenerated = true).isNotEmpty())
+
+        val withManual = l.at(1000, 30).withKeyframeToggled(PropRef.Rotation, "0.000000")
+        assertEquals(listOf(1000), withManual.keyframeTimes(includeGenerated = false))
+        assertTrue(withManual.keyframeTimes(includeGenerated = true).size > 1)
+    }
+
+    @Test
+    fun testSkewTabExcludedFromTransformTabs() {
+        assertFalse(SKEW_TAB in transformTabs(basic = false, desktop = false))
+        assertFalse(SKEW_TAB in transformTabs(basic = true, desktop = true))
+        assertFalse(SKEW_TAB in transformTabs(basic = false, desktop = true))
+        assertEquals(listOf(0, ROTATE_TAB, SIZE_TAB), transformTabs(basic = false, desktop = false))
     }
 
     @Test

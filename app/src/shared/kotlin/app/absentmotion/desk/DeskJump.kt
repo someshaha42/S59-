@@ -24,7 +24,7 @@ object DeskJump {
 
     private fun keyFrames(state: EditorState): List<Int> =
         (state.chosenLayers.ifEmpty { state.scene.layers }).flatMap { layer ->
-            layer.keyframeTimes(if (layer.id == state.selectedId) state.keyScope else null).filter { it in layer.startTime..layer.endTime }
+            layer.keyframeTimes(if (layer.id == state.selectedId) state.keyScope else null, state.keyframeHubOpen).filter { it in layer.startTime..layer.endTime }
         }.map { state.scene.frameAt(it).coerceIn(0, maxOf(state.scene.lastFrame, 0)) }
 
     fun previousKey(state: EditorState) {

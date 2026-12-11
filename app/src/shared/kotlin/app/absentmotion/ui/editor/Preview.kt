@@ -184,7 +184,7 @@ fun Preview(state: EditorState, modifier: Modifier = Modifier, reserveEnd: Dp = 
     ) else null
     LaunchedEffect(baseView) {
         if (baseView != null) {
-            snapshotFlow { state.timeMs }.collect { timeMs ->
+            snapshotFlow { if (state.playing) state.timeMs else state.sampleMs }.collect { timeMs ->
                 state.engine.setView(baseView.copy(timeMs = timeMs).also { state.previewView = it })
             }
         }
@@ -207,7 +207,7 @@ fun Preview(state: EditorState, modifier: Modifier = Modifier, reserveEnd: Dp = 
             world = null
         }
         if (cropping && shownChange == null && !realCropping) return@LaunchedEffect
-        snapshotFlow { state.timeMs.takeUnless { state.playing } }.collectLatest { timeMs ->
+        snapshotFlow { state.sampleMs.takeUnless { state.playing } }.collectLatest { timeMs ->
             if (timeMs == null) return@collectLatest
             quad = state.selectedId?.let { state.engine.layerQuad(it, timeMs) }
             val matrices = state.selectedId?.let { state.engine.layerMatrix(it, timeMs) }
@@ -221,7 +221,7 @@ fun Preview(state: EditorState, modifier: Modifier = Modifier, reserveEnd: Dp = 
     val multiIds = MultiSelect.ids
     LaunchedEffect(multiIds, scene, mediaRevision) {
         if (multiIds.isEmpty()) { multiBox = null; return@LaunchedEffect }
-        snapshotFlow { state.timeMs.takeUnless { state.playing } }.collectLatest { timeMs ->
+        snapshotFlow { state.sampleMs.takeUnless { state.playing } }.collectLatest { timeMs ->
             if (timeMs == null) return@collectLatest
             val boxes = multiIds.mapNotNull { state.engine.layerBounds(it, timeMs) }
             multiBox = if (boxes.isEmpty()) null else floatArrayOf(boxes.minOf { it[0] }, boxes.minOf { it[1] }, boxes.maxOf { it[2] }, boxes.maxOf { it[3] })
@@ -241,20 +241,22 @@ fun Preview(state: EditorState, modifier: Modifier = Modifier, reserveEnd: Dp = 
     val snapScene by produceState<SnapScene?>(null, state.selectedId, state.scene.layers, state.playing) {
         val id = state.selectedId ?: return@produceState
         if (state.playing) return@produceState
-        snapshotFlow { state.timeMs }.collectLatest { delay(120); value = state.snapScene(id) }
+        snapshotFlow { state.sampleMs }.collectLatest { delay(120); value = state.snapScene(id) }
     }
     val currentScale by rememberUpdatedState(scale)
     val currentOffset by rememberUpdatedState(Offset(dx, dy))
+    val currentSnapScene by rememberUpdatedState(snapScene)
+    val currentPlane by rememberUpdatedState(plane)
 
     val view = LocalView.current
     val screenDensity = LocalDensity.current.density
     val focusManager = LocalFocusManager.current
     var origin by remember { mutableStateOf(Offset.Zero) }
     val selectedLayer = state.selected
-    val liveQuad = remember(scene, state.selectedId, state.timeMs, state.playing) {
+    val liveQuad = remember(scene, state.selectedId, state.sampleMs, state.playing) {
         val id = state.selectedId ?: return@remember null
         if (state.playing) return@remember null
-        TransformMath.computeLayerQuad(scene, id, state.timeMs)
+        TransformMath.computeLayerQuad(scene, id, state.sampleMs)
     } ?: quad
     val edgeQuad = liveQuad.takeUnless { state.playing }
     val edgePoints = if (edgeQuad == null || state.selectedId == null) emptyList() else {
@@ -338,7 +340,7 @@ fun Preview(state: EditorState, modifier: Modifier = Modifier, reserveEnd: Dp = 
                     var drifted = false
                     val starts = HashMap<PointerId, Offset>()
                     val startLayer = state.selected
-                    val shownQuad = startLayer?.let { TransformMath.computeLayerQuad(state.scene, it.id, state.timeMs) } ?: quad
+                    val shownQuad = startLayer?.let { TransformMath.computeLayerQuad(state.scene, it.id, state.sampleMs) } ?: quad
                     val cropPage = state.cropPage
                     val frameQuad = shownQuad?.let { q -> startLayer?.let { if (state.livePanel == EditorPanel.Crop && cropPage == 1) q else uncroppedQuad(q, it) } ?: q }
                     val startQuad = (if (state.livePanel == EditorPanel.ColorFill) frameQuad else shownQuad)?.takeUnless { state.playing }
@@ -401,8 +403,8 @@ fun Preview(state: EditorState, modifier: Modifier = Modifier, reserveEnd: Dp = 
 
                                 override fun onPositionBegin() {
                                     val layer = startLayer ?: return
-                                    val axes = snapScene
-                                        ?.takeIf { it.id == layer.id && plane.isFlat() && !state.playing }
+                                    val axes = currentSnapScene
+                                        ?.takeIf { it.id == layer.id && currentPlane.isFlat() && !state.playing }
                                         ?.let { state.scene.previewSnapAxes(layer, state.sampleMs, it, SnapReach.toPx() / currentScale) }
                                     transformController.beginPosition(axes)
                                 }

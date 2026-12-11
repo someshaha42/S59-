@@ -289,7 +289,7 @@ internal fun aboveLeftX(anchorLeft: Int, windowWidth: Int, popupWidth: Int, desk
 
 @Composable
 internal fun TransformMenu(state: EditorState, tab: Int, turn: Turn?, extra: (@Composable (close: () -> Unit) -> Unit)? = null, onDismiss: () -> Unit) {
-    val resetName = if (!deskLayout && tab == ROTATE_TAB && turn != null) R.string.menu_reset_3d_rotation
+    val resetName = if (tab == ROTATE_TAB && turn != null) R.string.menu_reset_3d_rotation
         else listOf(R.string.menu_reset_location, R.string.menu_reset_rotation, R.string.menu_reset_scale, R.string.menu_reset_3d_rotation, R.string.menu_reset_skew, R.string.menu_reset_pivot)[tab]
     MenuPopup(AboveLeft, onDismiss, TransformOrigin(0f, 1f)) {
         extra?.invoke(onDismiss)

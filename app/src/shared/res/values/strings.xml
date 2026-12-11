@@ -1921,4 +1921,23 @@
     <string name="timing_in">In</string>
     <string name="timing_out">Out</string>
     <string name="timing_change">Change</string>
+    <string name="keyframe_hub_title">Keyframes</string>
+    <string name="keyframe_filter_all">All</string>
+    <string name="keyframe_filter_motion">Motion</string>
+    <string name="keyframe_filter_transform">Transform</string>
+    <string name="keyframe_filter_effects">Effects</string>
+    <string name="keyframe_motion_section">Motion &amp; Transitions</string>
+    <string name="keyframe_tracks_section">Keyframe Tracks</string>
+    <string name="keyframe_hub_empty">No layers with animations or keyframes yet.</string>
+    <string name="keyframe_hub_tracks_empty">No keyframes match this filter.</string>
+    <string name="keyframe_generated_tag">Generated</string>
+    <string name="keyframe_nudge_earlier">-1f</string>
+    <string name="keyframe_nudge_later">+1f</string>
+    <string name="keyframe_toggle_at_playhead">Toggle keyframe at playhead</string>
+    <string name="keyframe_clear_motion">Clear</string>
+    <string name="keyframe_timeline_hint">Generated keyframes are visible on the timeline while K is open.</string>
+    <string name="keyframe_frame_label">F%1$d</string>
+    <string name="keyframe_axis_x">X</string>
+    <string name="keyframe_axis_y">Y</string>
+    <string name="keyframe_axis_z">Z</string>
 </resources>

@@ -1043,27 +1043,8 @@ class NativeEngine(internal val backend: Backend = Backend.GL) : AutoCloseable {
         return 200f to 200f
     }
 
-    private fun computeLayerMatrix(doc: Scene, layer: Layer, timeMs: Int): Matrix {
-        val m = Matrix()
-        val parentId = layer.node["parent"]?.toLongOrNull()
-        if (parentId != null && parentId != 0L && parentId != layer.id) {
-            val parent = doc.layerAt(parentId, timeMs)
-            if (parent != null) {
-                m.set(computeLayerMatrix(doc, parent, timeMs))
-            }
-        }
-        val loc = layer.location
-        val piv = layer.pivot
-        val sc = layer.scale
-        val sx = sc.getOrElse(0) { 1f }
-        val sy = sc.getOrElse(1) { sx }
-        val rot = layer.rotation
-        m.preTranslate(loc.getOrElse(0) { 0f }, loc.getOrElse(1) { 0f })
-        m.preRotate(rot)
-        m.preScale(sx, sy)
-        m.preTranslate(-piv.getOrElse(0) { 0f }, -piv.getOrElse(1) { 0f })
-        return m
-    }
+    private fun computeLayerMatrix(doc: Scene, layer: Layer, timeMs: Int): Matrix =
+        Matrix().apply { setValues(app.absentmotion.ui.editor.selection.TransformMath.computeLayerMatrixValues(doc, layer, timeMs)) }
 
     private fun pointInQuad(x: Float, y: Float, q: FloatArray): Boolean {
         var signs = 0

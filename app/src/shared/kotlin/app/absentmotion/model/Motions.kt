@@ -11,8 +11,25 @@ import kotlin.math.min
 
 enum class MotionSlot(val xml: String, val attr: String) { In("in", "genIn"), Out("out", "genOut"), Loop("loop", "genLoop") }
 
-data class MotionRecord(val transition: Boolean, val id: String, val ms: Int, val extend: Int = 0, val shift: Int = 0, val partner: Long = 0) {
-    override fun toString(): String = if (transition) "t $id $ms $extend $shift $partner" else "a $id $ms"
+enum class TransitionMode(val xml: String) {
+    In("in"),
+    Out("out");
+
+    companion object {
+        fun of(xml: String?): TransitionMode = if (xml == "out") Out else In
+    }
+}
+
+data class MotionRecord(
+    val transition: Boolean,
+    val id: String,
+    val ms: Int,
+    val extend: Int = 0,
+    val shift: Int = 0,
+    val partner: Long = 0,
+    val dir: String = "in",
+) {
+    override fun toString(): String = if (transition) "t $id $ms $extend $shift $partner $dir" else "a $id $ms"
 
     companion object {
         fun parse(text: String?): MotionRecord? {
@@ -20,7 +37,15 @@ data class MotionRecord(val transition: Boolean, val id: String, val ms: Int, va
             val ms = p.getOrNull(2)?.toIntOrNull() ?: return null
             return when (p[0]) {
                 "a" -> MotionRecord(false, p[1], ms)
-                "t" -> MotionRecord(true, p[1], ms, p.getOrNull(3)?.toIntOrNull() ?: 0, p.getOrNull(4)?.toIntOrNull() ?: 0, p.getOrNull(5)?.toLongOrNull() ?: 0)
+                "t" -> MotionRecord(
+                    true,
+                    p[1],
+                    ms,
+                    p.getOrNull(3)?.toIntOrNull() ?: 0,
+                    p.getOrNull(4)?.toIntOrNull() ?: 0,
+                    p.getOrNull(5)?.toLongOrNull() ?: 0,
+                    if (p.getOrNull(6) == "out") "out" else "in",
+                )
                 else -> null
             }
         }
@@ -120,7 +145,7 @@ enum class TransitionKind(val id: String, @StringRes val label: Int, val overlap
                 fx = listOf(Fx("absent.directionalblur", mapOf("blurLength" to (0f to 60f)), mapOf("angle" to number(if (dir.x != 0f) 0f else 90f)))))
             ZoomIn -> pair(EaseInOut, listOf(scaled(0.5f, 2f)) + fadeA, listOf(scaled(0.5f, 2f)) + fadeB, listOf(ZoomBlurFx))
             ZoomOut -> pair(EaseInOut, listOf(scaled(2f, 0.5f)) + fadeA, listOf(scaled(2f, 0.5f)) + fadeB, listOf(ZoomBlurFx))
-            Spin -> pair(EaseInOut, listOf(turn(180f), scaled(0.5f, 0.5f)) + fadeA, listOf(turn(180f), scaled(0.5f, 0.5f)) + fadeB,
+            Spin -> pair(EaseInOut, listOf(turn(180f), scaled(0.5f, 1.8f)) + fadeA, listOf(turn(180f), scaled(0.5f, 1.8f)) + fadeB,
                 listOf(Fx("absent.spinblur", mapOf("sweep" to (0f to 25f)))))
             WipeRight, WipeLeft, WipeUp, WipeDown -> {
                 fun wipe(angle: Float) = Fx("absent.wipe", mapOf("start" to (0f to 1f)), mapOf("angle" to number(angle), "feather" to number(30f)))
@@ -184,6 +209,45 @@ private fun Fx.node(slot: MotionSlot, t0: Float, t1: Float, ease: String?, inSid
 )
 
 private fun List<XmlNode>.insertedAt(at: Int, more: List<XmlNode>) = if (at in 0..size) take(at) + more + drop(at) else this + more
+
+private fun Fx.flippedDirection(): Fx {
+    val updatedFixed = when (id) {
+        "absent.wipe" -> {
+            val angle = ((fixed["angle"]?.toFloatOrNull() ?: 0f) + 180f) % 360f
+            fixed + ("angle" to number(angle))
+        }
+        "absent.radialwipe" -> {
+            val dir = if (fixed["direction"] == "1") 0f else 1f
+            fixed + ("direction" to number(dir))
+        }
+        else -> fixed
+    }
+    return if (updatedFixed === fixed) this else Fx(id, keyed, updatedFixed)
+}
+
+private fun Layer.withStartTransition(m: Motion, slot: MotionSlot, mode: TransitionMode, from: Int, to: Int, w: Float, h: Float, at: Int = -1): Layer {
+    val opposite = mode == TransitionMode.Out
+    val span = length.coerceAtLeast(1).toFloat()
+    val t0 = ((from - startTime) / span).coerceIn(0f, 1f)
+    val t1 = ((to - startTime) / span).coerceIn(t0, 1f)
+    val ease = m.curve(!opposite).takeUnless { it.isLinear }?.toString()
+    val sign = if (opposite) 1f else -1f
+    var n = node
+    for (look in m.looks) {
+        val transform = n.child("transform") ?: XmlNode("transform")
+        val element = transform.child(look.prop) ?: XmlNode(look.prop)
+        val rest = floats(element.valueAt(t1), Rest.getValue(look.prop))
+        val away = look.away(rest, w, h, sign)
+        val kept = element.keyframes.filter { it.gen != null || it.t < t0 - EDGE || it.t > t1 + EDGE }
+        val keys = kept + Keyframe(t0, formatFloats(away), gen = slot.xml) + Keyframe(t1, formatFloats(rest), ease, slot.xml)
+        n = n.withChild("transform", transform.withChild(look.prop, element.withKeyframes(keys)))
+    }
+    val fxNodes = m.fx.map { fx ->
+        (if (opposite) fx.flippedDirection() else fx).node(slot, t0, t1, ease, true)
+    }
+    n = n.copy(children = n.children.insertedAt(at, fxNodes))
+    return copy(node = n)
+}
 
 private fun Layer.withSide(m: Motion, slot: MotionSlot, inSide: Boolean, from: Int, to: Int, w: Float, h: Float, at: Int = -1): Layer {
     val span = length.coerceAtLeast(1).toFloat()
@@ -365,87 +429,26 @@ data class TransitionResult(val scene: Scene, val note: UiText? = null)
 
 private fun seconds(ms: Int) = String.format(Locale.US, "%.1f s", ms / 1000f)
 
-fun Scene.withTransition(aId: Long, bId: Long, kind: TransitionKind?, ms: Int): TransitionResult {
-    val s = withoutMotion(aId, MotionSlot.Out).let { if (aId == bId) it else it.withoutMotion(bId, MotionSlot.In) }
+fun Scene.withTransition(aId: Long, bId: Long, kind: TransitionKind?, ms: Int, mode: TransitionMode = TransitionMode.In): TransitionResult {
+    val s = withoutMotion(aId, MotionSlot.Out)
+        .let { if (aId == bId) it else it.withoutMotion(bId, MotionSlot.In) }
+        .let { if (aId == bId) it.withoutMotion(aId, MotionSlot.In) else it }
     if (kind == null) return TransitionResult(s)
+    val targetId = if (aId == bId) aId else s.cutBetween(aId, bId)?.second?.id ?: bId
+    val target = s.layer(targetId) ?: return TransitionResult(this)
     val wanted = ms.coerceIn(MOTION_MIN_MS, MOTION_MAX_MS)
     val w = width.toFloat()
     val h = height.toFloat()
-    if (aId == bId) {
-        val single = s.layer(aId) ?: return TransitionResult(this)
-        val span = maxOf(1, single.length)
-        val d = minOf(wanted, span)
-        val half = maxOf(1, d / 2)
-        val inEnd = min(single.endTime, single.startTime + half)
-        val outStart = max(single.startTime, single.endTime - half)
-        val (outSide, inSide) = kind.sides(bOnTop = false, bothFade = true)
-        val withIn = single.withSide(inSide, MotionSlot.In, true, single.startTime, inEnd, w, h)
-        val withOut = withIn.withSide(outSide, MotionSlot.Out, false, outStart, single.endTime, w, h)
-        val marked = withOut.copy(
-            node = withOut.node
-                .with(MotionSlot.In.attr, MotionRecord(true, kind.id, wanted, 0, 0, aId).toString())
-                .with(MotionSlot.Out.attr, MotionRecord(true, kind.id, wanted, 0, 0, aId).toString()),
-        )
-        val next = s.update(aId) { marked }
-        val note = if (d < wanted) txt(R.string.transition_shortened, seconds(d)) else null
-        return TransitionResult(next, note)
-    }
-    val start = s.cutBetween(aId, bId) ?: return TransitionResult(this)
-    var (a, b) = start
-    val bOnTop = s.layers.indexOfFirst { it.id == b.id } > s.layers.indexOfFirst { it.id == a.id }
-    val lenA = maxOf(1, a.length)
-    val lenB = maxOf(1, b.length)
-    var extA = 0
-    var extB = 0
-    var shift = 0
-    val d: Int
-    val aWindow: Pair<Int, Int>
-    val bWindow: Pair<Int, Int>
-    if (kind.overlap) {
-        d = minOf(wanted, lenA, lenB)
-        val overlap = a.endTime - b.startTime
-        val near = (2000 / fps.coerceAtLeast(1)).coerceAtLeast(1)
-        if (overlap >= d && b.endTime > a.endTime) {
-            val from = if (bOnTop) b.startTime else a.endTime - d
-            aWindow = from to from + d
-            bWindow = aWindow
-        } else if (overlap in -near until d && b.startTime > a.startTime && b.endTime > a.endTime) {
-            val extra = min(d, d - overlap)
-            val mediaA = s.mediaLengthMs(a)
-            val mediaB = s.mediaLengthMs(b)
-            val roomA = a.trimmedTo(a.startTime, a.endTime + extra, mediaA).endTime - a.endTime
-            val roomB = b.startTime - b.trimmedTo(max(0, b.startTime - extra), b.endTime, mediaB).startTime
-            var growA = min(roomA, extra / 2)
-            val growB = min(roomB, extra - growA)
-            growA = min(roomA, extra - growB)
-            if (growA > 0) a = a.trimmedTo(a.startTime, a.endTime + growA, mediaA)
-            if (growB > 0) b = b.trimmedTo(b.startTime - growB, b.endTime, mediaB)
-            extA = a.endTime - start.first.endTime
-            extB = start.second.startTime - b.startTime
-            shift = max(0, extra - extA - extB)
-            if (shift > 0) b = b.movedTo(b.startTime - shift)
-            aWindow = b.startTime to a.endTime
-            bWindow = aWindow
-        } else {
-            val half = maxOf(1, d / 2)
-            aWindow = max(a.startTime, a.endTime - half) to a.endTime
-            bWindow = b.startTime to min(b.endTime, b.startTime + half)
-        }
-    } else {
-        d = minOf(wanted, 2 * lenA, 2 * lenB)
-        val half = maxOf(1, d / 2)
-        val cut = if (b.startTime >= a.endTime || b.startTime == a.startTime) null else if (bOnTop) b.startTime else a.endTime
-        aWindow = max(a.startTime, (cut ?: a.endTime) - half) to (cut ?: a.endTime)
-        bWindow = (cut ?: b.startTime) to min(b.endTime, (cut ?: b.startTime) + half)
-    }
-    val (outSide, inSide) = kind.sides(bOnTop, (if (bOnTop) b else a).mediaFill == null || a.endTime < b.startTime)
-    val outA = a.withSide(outSide, MotionSlot.Out, false, aWindow.first, aWindow.second, w, h)
-    val inB = b.withSide(inSide, MotionSlot.In, true, bWindow.first, bWindow.second, w, h)
-    val next = s.update(a.id) { outA.copy(node = outA.node.with(MotionSlot.Out.attr, MotionRecord(true, kind.id, wanted, extA, 0, b.id).toString())) }
-        .update(b.id) { inB.copy(node = inB.node.with(MotionSlot.In.attr, MotionRecord(true, kind.id, wanted, extB, shift, a.id).toString())) }
-    val notes = listOfNotNull(
-        if (shift > 0) txt(R.string.transition_moved, b.label.ifEmpty { null } ?: txt(R.string.transition_second_clip), seconds(shift)) else null,
-        if (d < wanted) txt(R.string.transition_shortened, seconds(d)) else null,
+    val span = maxOf(1, target.length)
+    val d = minOf(wanted, span)
+    val to = min(target.endTime, target.startTime + d)
+    val (_, inSide) = kind.sides(bOnTop = true, bothFade = false)
+    val withStart = target.withStartTransition(inSide, MotionSlot.In, mode, target.startTime, to, w, h)
+    val partnerId = if (aId == bId) targetId else aId
+    val marked = withStart.copy(
+        node = withStart.node.with(MotionSlot.In.attr, MotionRecord(true, kind.id, wanted, 0, 0, partnerId, mode.xml).toString()),
     )
-    return TransitionResult(next, notes.takeIf { it.isNotEmpty() }?.let { txt(R.string.library_text_value, it) })
+    val next = s.update(targetId) { marked }
+    val note = if (d < wanted) txt(R.string.transition_shortened, seconds(d)) else null
+    return TransitionResult(next, note)
 }

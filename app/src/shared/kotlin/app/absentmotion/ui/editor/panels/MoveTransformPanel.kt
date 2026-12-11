@@ -1,5 +1,6 @@
 package app.absentmotion.ui.editor.panels
 
+import androidx.compose.foundation.border
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import app.absentmotion.ui.adaptive.deskLayout
 import app.absentmotion.ui.theme.pressShape
@@ -11,6 +12,7 @@ import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.drag
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -52,10 +54,12 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.runtime.SideEffect
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
 import app.absentmotion.editor.EditorState
 import app.absentmotion.editor.KeypadField
 import app.absentmotion.editor.KeypadRequest
@@ -85,14 +89,9 @@ internal fun MoveTransformPanel(state: EditorState, layer: Layer, tab: Int, turn
     Box(modifier) {
         when (tab) {
             0 -> PositionTab(state, layer, onFlip)
-            1 -> when {
-                turn == null -> RotationTab(state, layer)
-                deskLayout || state.settings.rotateFree -> TurnTab(state, layer, turn)
-                else -> AxesTab(state, layer, turn)
-            }
+            1 -> Rotate3dTab(state, layer, turn ?: Turn())
             2 -> if (layer.kind == "camera") CameraSizeTab(state, layer) else SizeTab(state, layer)
             3 -> TiltTab(state, layer, turn)
-            4 -> SkewTab(state, layer)
             else -> PivotTab(state, layer, onFlip)
         }
     }
@@ -109,19 +108,19 @@ private fun PositionTab(state: EditorState, layer: Layer, onFlip: (() -> Unit)?)
     }
     var others by remember { mutableStateOf(emptyList<SnapOther>()) }
     LaunchedEffect(layer.id, state.scene.node) {
-        snapshotFlow { state.timeMs.takeUnless { state.playing } }.collectLatest { timeMs ->
-            if (timeMs == null) return@collectLatest
+        snapshotFlow { state.sampleMs.takeUnless { state.playing } }.collectLatest { sampleMs ->
+            if (sampleMs == null) return@collectLatest
             kotlinx.coroutines.delay(120)
-            val active = state.scene.layers.filter { it.id != layer.id && it.kind != "audio" && it.activeAt(state.sampleMs) }
-            val bounds = state.engine.layerBounds(active.map { it.id }.toLongArray(), timeMs)
+            val active = state.scene.layers.filter { it.id != layer.id && it.kind != "audio" && it.activeAt(sampleMs) }
+            val bounds = state.engine.layerBounds(active.map { it.id }.toLongArray(), sampleMs)
             others = active.mapIndexed { i, o ->
-                val at = state.scene.place(o, state.sampleMs)
+                val at = state.scene.place(o, sampleMs)
                 SnapOther(at.x, at.y, bounds.getOrNull(i))
             }
         }
     }
     var box by remember { mutableStateOf<FloatArray?>(null) }
-    LaunchedEffect(layer.node) { snapshotFlow { state.timeMs.takeUnless { state.playing } }.collectLatest { timeMs -> if (timeMs != null) box = state.engine.layerBounds(layer.id, timeMs) } }
+    LaunchedEffect(layer.node) { snapshotFlow { state.sampleMs.takeUnless { state.playing } }.collectLatest { sampleMs -> if (sampleMs != null) box = state.engine.layerBounds(layer.id, sampleMs) } }
     val start by rememberUpdatedState { state.scene.snapAxesFor(layer, state.sampleMs, box, others) }
     val now by rememberUpdatedState(layer)
     DisposableEffect(Unit) { onDispose { state.snapGuides = emptyList() } }
@@ -210,12 +209,12 @@ internal class SnapScene(val id: Long, val mine: FloatArray?, val others: List<S
 internal suspend fun EditorState.snapScene(id: Long): SnapScene {
     val ms = sampleMs
     val active = scene.layers.filter { it.id != id && it.kind != "audio" && it.activeAt(ms) }
-    val bounds = engine.layerBounds(active.map { it.id }.toLongArray(), timeMs)
+    val bounds = engine.layerBounds(active.map { it.id }.toLongArray(), ms)
     val others = active.mapIndexed { i, o ->
         val at = scene.place(o, ms)
         SnapOther(at.x, at.y, bounds.getOrNull(i))
     }
-    return SnapScene(id, engine.layerBounds(id, timeMs), others)
+    return SnapScene(id, engine.layerBounds(id, ms), others)
 }
 
 internal fun Scene.previewSnapAxes(layer: Layer, timeMs: Int, from: SnapScene, threshold: Float): Pair<SnapAxis, SnapAxis> {
@@ -300,59 +299,142 @@ private fun DrawScope.corner(xPx: Float, yPx: Float, dx: Float, dy: Float) {
 }
 
 @Composable
-private fun RotationTab(state: EditorState, layer: Layer) {
-    val angle = layer.rotation
+private fun Rotate3dTab(state: EditorState, layer: Layer, turn: Turn) {
+    var axis by remember(layer.id) { mutableIntStateOf(2) }
+    SideEffect { state.keyTarget = turn.target(axis) }
+    val values = turn.values(layer)
+    val shortAxes = listOf(
+        stringResource(R.string.keyframe_axis_x),
+        stringResource(R.string.keyframe_axis_y),
+        stringResource(R.string.keyframe_axis_z),
+    )
+    val labels = listOf(
+        stringResource(R.string.tilt_x_rotation),
+        stringResource(R.string.tilt_y_rotation),
+        stringResource(R.string.tilt_z_rotation),
+    )
+    val axisTags = listOf("rotate_axis_x", "rotate_axis_y", "rotate_axis_z")
+    val activeAngle = values[axis]
+    fun openKeypad(which: Int) {
+        axis = which
+        state.keypad = KeypadRequest(labels.mapIndexed { i, label -> KeypadField(label, values[i], "\u00B0") }, which) { v ->
+            state.editSelected { turn.withValues(it, v.toFloatArray()) }
+        }
+    }
     val timing = remember { LongArray(2) }
     val context = androidx.compose.ui.platform.LocalContext.current
-    Box(
-        Modifier.fillMaxSize().holdAndDoubleTap(timing) { state.editSelected { it.withRotation(0f) } }.pointerInput(state) {
-            awaitEachGesture {
-                val down = awaitFirstDown()
-                val centre = Offset(size.width / 2f, size.height / 2f)
-                var last = dialAngle(down.position - centre)
-                var fine: Boolean? = null
-                drag(down.id) { change ->
-                    if (fine == null && (change.position - down.position).getDistance() > viewConfiguration.touchSlop) fine = timing.heldBeforeMoving(change.uptimeMillis, viewConfiguration.longPressTimeoutMillis)
-                    val now = dialAngle(change.position - centre)
-                    var delta = now - last
-                    if (delta > 180f) delta -= 360f else if (delta < -180f) delta += 360f
-                    last = now
-                    change.consume()
-                    if (fine == true) delta *= FINE_FACTOR
-                    if (delta != 0f) state.editSelected(key = "rotate") { l -> l.withRotation(l.rotation + delta) }
+    val currentAxis by rememberUpdatedState(axis)
+
+    Column(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally) {
+        Column(Modifier.padding(top = 12.px), horizontalAlignment = Alignment.CenterHorizontally) {
+            Row(horizontalArrangement = Arrangement.spacedBy(16.px)) {
+                for (i in 0..2) {
+                    val active = i == axis
+                    val linked = turn.linked(i, axis)
+                    NumberBox(
+                        text = formatFixed(values[i], 1).removeSuffix(".0") + "º",
+                        color = if (active) Am.Accent else if (linked) Am.OnDark else Am.OnDarkDim,
+                        modifier = Modifier
+                            .width(172.px)
+                            .height(58.px)
+                            .testTag(axisTags[i])
+                            .then(if (active) Modifier.border(1.5.dp, Am.Accent, PanelShape) else Modifier),
+                        fontSize = 13f,
+                        onSelect = { axis = i },
+                    ) { openKeypad(i) }
                 }
-                state.endGesture()
-                if (fine != null) rulerTip(context)
             }
-        },
-    ) {
-        Canvas(Modifier.fillMaxSize()) {
-            val centre = Offset(size.width / 2f, size.height / 2f)
-            val radius = 227.px.toPx()
-            drawCircle(Am.Well, radius, centre, style = Stroke(7.px.toPx()))
-            drawArc(
-                PanelGreen, startAngle = 0f, sweepAngle = -(angle % 360f), useCenter = false,
-                topLeft = centre - Offset(radius, radius), size = Size(radius * 2, radius * 2), style = Stroke(6.px.toPx()),
-            )
-            val radians = Math.toRadians(angle.toDouble())
-            val knob = centre + Offset((radius * cos(radians)).toFloat(), (-radius * sin(radians)).toFloat())
-            drawCircle(Color.Black.copy(alpha = 0.25f), 49.px.toPx(), knob + Offset(0f, 2.px.toPx()))
-            drawCircle(Am.OnDark, 49.px.toPx(), knob)
+            Row(Modifier.height(20.px), horizontalArrangement = Arrangement.spacedBy(16.px)) {
+                for (i in 0..2) Caption(shortAxes[i], Modifier.width(172.px).fillMaxHeight())
+            }
         }
         Box(
-            Modifier.align(Alignment.Center).height(140.px).widthIn(min = 267.px).clip(PanelShape).background(Am.Field).typeOnDoubleTap {
-                state.keypad = KeypadRequest(listOf(KeypadField(ROTATION_LABEL, angle, "\u00B0")), 0) { v ->
-                    state.editSelected { it.withRotation(v[0]) }
+            Modifier
+                .fillMaxWidth()
+                .weight(1f)
+                .testTag("rotate_dial")
+                .holdAndDoubleTap(timing) {
+                    val ax = currentAxis
+                    state.editSelected { l ->
+                        turn.values(l).let { v ->
+                            v[ax] = turn.default(ax)
+                            turn.withValues(l, v)
+                        }
+                    }
                 }
-            }.padding(horizontal = 24.px),
+                .pointerInput(state, turn) {
+                    awaitEachGesture {
+                        val down = awaitFirstDown()
+                        val centre = Offset(size.width / 2f, size.height / 2f)
+                        var last = dialAngle(down.position - centre)
+                        var fine: Boolean? = null
+                        val ax = currentAxis
+                        drag(down.id) { change ->
+                            if (fine == null && (change.position - down.position).getDistance() > viewConfiguration.touchSlop) {
+                                fine = timing.heldBeforeMoving(change.uptimeMillis, viewConfiguration.longPressTimeoutMillis)
+                            }
+                            val now = dialAngle(change.position - centre)
+                            var delta = now - last
+                            if (delta > 180f) delta -= 360f else if (delta < -180f) delta += 360f
+                            last = now
+                            change.consume()
+                            if (fine == true) delta *= FINE_FACTOR
+                            if (delta != 0f) {
+                                state.editSelected(key = "rotate3d-$ax") { l ->
+                                    val v = turn.values(l)
+                                    v[ax] += delta
+                                    turn.withValues(l, v)
+                                }
+                            }
+                        }
+                        state.endGesture()
+                        if (fine != null) rulerTip(context)
+                    }
+                },
             contentAlignment = Alignment.Center,
         ) {
-            Text(formatFixed(angle, 1).removeSuffix(".0") + "º", color = Am.Accent, fontSize = 32.5.sp, maxLines = 1, softWrap = false)
+            Canvas(Modifier.fillMaxSize()) {
+                val centre = Offset(size.width / 2f, size.height / 2f)
+                val radius = (minOf(size.width, size.height) * 0.40f).coerceAtLeast(24f)
+                drawCircle(Am.Well, radius, centre, style = Stroke(7.px.toPx()))
+                drawArc(
+                    PanelGreen,
+                    startAngle = 0f,
+                    sweepAngle = -(activeAngle % 360f),
+                    useCenter = false,
+                    topLeft = centre - Offset(radius, radius),
+                    size = Size(radius * 2, radius * 2),
+                    style = Stroke(6.px.toPx()),
+                )
+                val radians = Math.toRadians(activeAngle.toDouble())
+                val knob = centre + Offset((radius * cos(radians)).toFloat(), (-radius * sin(radians)).toFloat())
+                val knobR = (radius * 0.22f).coerceIn(10.dp.toPx(), 44.px.toPx())
+                drawCircle(Color.Black.copy(alpha = 0.25f), knobR, knob + Offset(0f, 2.px.toPx()))
+                drawCircle(Am.OnDark, knobR, knob)
+            }
+            Box(
+                Modifier
+                    .height(96.px)
+                    .widthIn(min = 210.px)
+                    .testTag("rotate_dial_pill")
+                    .clip(PanelShape)
+                    .background(Am.Field)
+                    .typeOnDoubleTap { openKeypad(axis) }
+                    .padding(horizontal = 18.px),
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(
+                    "${shortAxes[axis]} ${formatFixed(activeAngle, 1).removeSuffix(".0")}º",
+                    color = Am.Accent,
+                    fontSize = 22.sp,
+                    fontWeight = FontWeight.Medium,
+                    maxLines = 1,
+                    softWrap = false,
+                )
+            }
         }
     }
 }
-
-private const val ROTATION_LABEL = ""
 
 private fun dialAngle(fromCentre: Offset): Float = Math.toDegrees(atan2(-fromCentre.y, fromCentre.x).toDouble()).toFloat()
 
@@ -408,9 +490,8 @@ internal fun TransformSummary(state: EditorState, layer: Layer, modifier: Modifi
     }
     val rows = listOfNotNull(
         R.string.a11y_tab_move to "X ${formatFixed(at[0], 2)}   Y ${formatFixed(at[1], 2)}   Z ${formatFixed(at[2], 2)}",
-        R.string.a11y_tab_rotate to formatFixed(layer.rotation, 1) + "º",
+        R.string.a11y_tab_rotate to "X ${formatFixed(layer.tilt[0], 1)}º   Y ${formatFixed(layer.tilt[1], 1)}º   Z ${formatFixed(layer.rotation, 1)}º",
         size?.let { R.string.panel_size to it },
-        R.string.a11y_tab_skew to "X ${formatFixed(layer.skew[0], 1)}º   Y ${formatFixed(layer.skew[1], 1)}º",
         if (layer.kind == "camera") null else R.string.a11y_tab_pivot to "X ${formatFixed(layer.pivot[0], 2)}   Y ${formatFixed(layer.pivot[1], 2)}",
     )
     Column(modifier.clipToBounds().padding(horizontal = 16.dp, vertical = 10.dp)) {
@@ -509,52 +590,6 @@ private fun SizeTab(state: EditorState, layer: Layer) {
     }
 }
 
-@Composable
-private fun SkewTab(state: EditorState, layer: Layer) {
-    var active by remember { mutableIntStateOf(0) }
-    val skew = layer.skew
-    val xSkew = stringResource(R.string.transform_x_skew)
-    val ySkew = stringResource(R.string.transform_y_skew)
-    fun openKeypad(which: Int) {
-        active = which
-        val fields = listOf(KeypadField(xSkew, skew[0], "\u00B0"), KeypadField(ySkew, skew[1], "\u00B0"))
-        state.keypad = KeypadRequest(fields, which) { v -> state.editSelected { it.withSkew(v[0], v[1]) } }
-    }
-    fun colour(which: Int) = if (active == which) Am.Accent else Am.OnDark
-
-    Box(Modifier.fillMaxSize()) {
-        Column(Modifier.align(Alignment.TopCenter).padding(top = 42.px)) {
-            Row {
-                NumberBox(formatFixed(skew[0], 1) + "º", colour(0), Modifier.width(177.px).height(70.px), onSelect = { active = 0 }) { openKeypad(0) }
-                Spacer(Modifier.width(14.px))
-                NumberBox(formatFixed(skew[1], 1) + "º", colour(1), Modifier.width(177.px).height(70.px), onSelect = { active = 1 }) { openKeypad(1) }
-            }
-            Row(Modifier.height(23.px)) {
-                Caption(xSkew, Modifier.width(177.px).fillMaxHeight())
-                Spacer(Modifier.width(14.px))
-                Caption(ySkew, Modifier.width(177.px).fillMaxHeight())
-            }
-        }
-        for (which in 0..1) {
-            RulerSpinner(
-                colour(which),
-                onDrag = { dx ->
-                    val d = dx * DEGREES_PER_DP
-                    state.editSelected(key = "skew-$which") { l ->
-                        val s = l.skew
-                        l.withSkew(if (which == 0) s[0] + d else s[0], if (which == 1) s[1] + d else s[1])
-                    }
-                },
-                onEnd = { state.endGesture() },
-                modifier = Modifier.padding(top = (if (which == 0) 137 else 345).px).fillMaxWidth().height((if (which == 0) 194 else 193).px),
-                onStart = { active = which },
-                onReset = { state.editSelected { l -> l.skew.let { s -> l.withSkew(if (which == 0) 0f else s[0], if (which == 1) 0f else s[1]) } } },
-            )
-        }
-    }
-}
-
-private const val DEGREES_PER_DP = 0.25f
 
 @Composable
 private fun TiltTab(state: EditorState, layer: Layer, turn: Turn?) {
@@ -628,10 +663,10 @@ private fun PivotTab(state: EditorState, layer: Layer, onFlip: (() -> Unit)?) {
     val at = layer.pivot
     var frame by remember { mutableStateOf<PivotFrame?>(null) }
     LaunchedEffect(layer.id, layer.node) {
-        snapshotFlow { state.timeMs.takeUnless { state.playing } }.collectLatest { timeMs ->
-            if (timeMs == null) return@collectLatest
-            val m = state.engine.layerMatrix(layer.id, timeMs)
-            frame = m?.let { pivotFrame(it, state.engine.layerQuad(layer.id, timeMs)) }
+        snapshotFlow { state.sampleMs.takeUnless { state.playing } }.collectLatest { sampleMs ->
+            if (sampleMs == null) return@collectLatest
+            val m = state.engine.layerMatrix(layer.id, sampleMs)
+            frame = m?.let { pivotFrame(it, state.engine.layerQuad(layer.id, sampleMs)) }
         }
     }
     val now by rememberUpdatedState(layer)
@@ -720,50 +755,6 @@ private fun FlipHint(text: String) {
     Text(text, Modifier.padding(top = 4.dp, start = 8.dp, end = 8.dp), color = PanelCaption.copy(alpha = 0.7f), maxLines = 1, textAlign = TextAlign.Center, fontSize = 11.sp)
 }
 
-@Composable
-private fun AxesTab(state: EditorState, layer: Layer, turn: Turn) {
-    var axis by remember(layer.id) { mutableIntStateOf(2) }
-    SideEffect { state.keyTarget = turn.target(axis) }
-    TurnHook(state, turn)
-    val values = turn.values(layer)
-    val labels = listOf(stringResource(R.string.tilt_x_rotation), stringResource(R.string.tilt_y_rotation), stringResource(R.string.tilt_z_rotation))
-    fun openKeypad(which: Int) {
-        axis = which
-        state.keypad = KeypadRequest(labels.mapIndexed { i, label -> KeypadField(label, values[i], "\u00B0") }, which) { v ->
-            state.editSelected { turn.withValues(it, v.toFloatArray()) }
-        }
-    }
-    fun colour(which: Int) = if (turn.linked(which, axis)) Am.Accent else Am.OnDark
-    Box(Modifier.fillMaxSize()) {
-        Column(Modifier.align(Alignment.TopCenter).padding(top = 17.px)) {
-            Row(horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(20.px)) {
-                for (i in 0..2) NumberBox(formatFixed(values[i], 1) + "º", colour(i), Modifier.width(177.px).height(70.px), fontSize = 13.5f, onSelect = { axis = i }) { openKeypad(i) }
-            }
-            Row(Modifier.height(23.px), androidx.compose.foundation.layout.Arrangement.spacedBy(20.px)) {
-                for (label in labels) Caption(label, Modifier.width(177.px).fillMaxHeight())
-            }
-        }
-        for (which in 0..2) {
-            Box(Modifier.padding(top = (122 + which * 139).px).fillMaxWidth().height(137.px)) {
-                RulerSpinner(
-                    colour(which),
-                    onDrag = { dx ->
-                        state.editSelected(key = "axis-$which") { l ->
-                            val v = turn.values(l)
-                            v[which] += dx * TILT_PER_DP
-                            turn.withValues(l, v)
-                        }
-                    },
-                    onEnd = { state.endGesture() },
-                    modifier = Modifier.fillMaxSize(),
-                    onStart = { axis = which },
-                    onReset = { state.editSelected { l -> turn.values(l).let { v -> v[which] = turn.default(which); turn.withValues(l, v) } } },
-                )
-                Text("XYZ"[which].toString(), Modifier.align(Alignment.CenterStart).padding(start = 22.px), color = if (turn.linked(which, axis)) Am.Accent else PanelCaption, fontSize = 13.sp)
-            }
-        }
-    }
-}
 
 @Composable
 private fun TrackpadHint(text: String, modifier: Modifier) {

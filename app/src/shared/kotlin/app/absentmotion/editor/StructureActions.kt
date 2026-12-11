@@ -14,6 +14,7 @@ import app.absentmotion.model.MotionRecord
 import app.absentmotion.model.MotionSlot
 import app.absentmotion.model.SLOWEST_SPEED
 import app.absentmotion.model.TransitionKind
+import app.absentmotion.model.TransitionMode
 import app.absentmotion.model.VideoTiming
 import app.absentmotion.model.finiteDouble
 import app.absentmotion.model.motion
@@ -348,7 +349,7 @@ internal fun Layer.rebaked(changing: Boolean, outerTimes: List<Int>, fps: Int, c
     var out = node
     if (!changing && transform?.child("pivot")?.isKeyframed != true) return converted(ownPlace(this, startTime, fps)) { convert(it, startTime) }
     val length = (endTime - startTime).coerceAtLeast(1)
-    val marks = (listOf(startTime, endTime) + keyframeTimes() + outerTimes).filter { it in startTime..endTime }.toSortedSet().toList()
+    val marks = (listOf(startTime, endTime) + keyframeTimes(includeGenerated = true) + outerTimes).filter { it in startTime..endTime }.toSortedSet().toList()
     val frames = generateSequence(((startTime.toLong() * fps) / 1000).toInt()) { it + 1 }
         .map { ((2L * it + 1) * 500 / fps).toInt() }.dropWhile { it < startTime }.takeWhile { it <= endTime }.toList()
     val samples = HashMap<Int, Place>()
@@ -421,7 +422,7 @@ internal fun Scene.flattened(layer: Layer): Layer? {
     val old = parentOf(layer)
     val outer = chain(old)
     val base = Layer(layer.node)
-    val moved = base.rebaked(outer.any { it.moves() }, outer.flatMap { it.keyframeTimes() }, fps) { own, ms -> compose(own, old?.let { place(it, ms) }, base.pull(ms, fps)) } ?: return null
+    val moved = base.rebaked(outer.any { it.moves() }, outer.flatMap { it.keyframeTimes(includeGenerated = true) }, fps) { own, ms -> compose(own, old?.let { place(it, ms) }, base.pull(ms, fps)) } ?: return null
     return moved.copy(node = moved.node.with("parent", null))
 }
 
@@ -631,14 +632,15 @@ private fun Scene.withPastedTransition(id: Long, slot: MotionSlot, record: Motio
     val other = if (out) MotionSlot.In else MotionSlot.Out
     val mine = target.motion(slot)?.takeIf { it.transition }?.partner
     fun gap(p: Layer) = if (out) p.startTime - target.endTime else target.startTime - p.endTime
+    val mode = TransitionMode.of(record.dir)
     if (mine == id) {
-        val result = withTransition(id, id, kind, record.ms)
+        val result = withTransition(id, id, kind, record.ms, mode)
         return result.scene.takeIf { it.node !== node }?.also { result.note?.let(notes::add) }
     }
     val partner = layers.filter { p ->
         p.id != id && p.motion(other)?.let { !it.transition || it.partner == id } != false && (p.id == mine || !p.hidden)
     }.minWithOrNull(compareBy<Layer>({ it.id != mine }, { abs(gap(it)) })) ?: return null
-    val result = withTransition(if (out) id else partner.id, if (out) partner.id else id, kind, record.ms)
+    val result = withTransition(if (out) id else partner.id, if (out) partner.id else id, kind, record.ms, mode)
     return result.scene.takeIf { it.node !== node }?.also { result.note?.let(notes::add) }
 }
 
@@ -723,8 +725,8 @@ internal fun Scene.selectedCuts(ids: Set<Long>): List<Pair<Long, Long>> {
 internal fun Scene.animateLayers(ids: Set<Long>, slot: MotionSlot, motionId: String?, ms: Int): Scene =
     layers.filter { it.id in ids && it.canAnimate }.fold(this) { scene, layer -> scene.withAnimation(layer.id, slot, motionId, ms) }
 
-internal fun Scene.transitionCuts(cuts: List<Pair<Long, Long>>, kind: TransitionKind?, ms: Int): Scene =
-    cuts.fold(this) { scene, (a, b) -> scene.withTransition(a, b, kind, ms).scene }
+internal fun Scene.transitionCuts(cuts: List<Pair<Long, Long>>, kind: TransitionKind?, ms: Int, mode: TransitionMode = TransitionMode.In): Scene =
+    cuts.fold(this) { scene, (a, b) -> scene.withTransition(a, b, kind, ms, mode).scene }
 
 internal fun Scene.stretchedTiming(ids: Set<Long>, percent: Int): Scene {
     val chosen = layers.filter { it.id in ids && it.endTime > it.startTime }.sortedBy { it.startTime }

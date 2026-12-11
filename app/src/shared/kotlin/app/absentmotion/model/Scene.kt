@@ -438,9 +438,10 @@ data class Layer(val node: XmlNode, val t: Float = 0f, val snap: ClosedFloatingP
         return withElement(ref, element.withKeyframes(element.keyframes.mapIndexed { i, k -> if (i == 0) k else k.copy(e = text) }))
     }
 
-    fun keyframeTimes(scope: KeyScope? = null): List<Int> {
+    fun keyframeTimes(scope: KeyScope? = null, includeGenerated: Boolean = false): List<Int> {
         val out = sortedSetOf<Int>()
         fun walk(n: XmlNode) {
+            if (!includeGenerated && n["gen"] != null) return
             if (n.name == "speedMap") {
                 if (scope?.ref != SpeedRef) return
                 val timing = VideoTiming(this)
@@ -452,7 +453,8 @@ data class Layer(val node: XmlNode, val t: Float = 0f, val snap: ClosedFloatingP
         return out.toList()
     }
 
-    fun otherKeyframeTimes(scope: KeyScope): List<Int> = keyframeTimes() - keyframeTimes(scope).toSet()
+    fun otherKeyframeTimes(scope: KeyScope, includeGenerated: Boolean = false): List<Int> =
+        keyframeTimes(includeGenerated = includeGenerated) - keyframeTimes(scope, includeGenerated = includeGenerated).toSet()
 
     private fun scopeNode(scope: KeyScope): XmlNode? = if (scope.ref != null) element(scope.ref) else effects.getOrNull(scope.effectIndex)
 

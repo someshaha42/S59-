@@ -1156,19 +1156,22 @@ private class TimelineView(val state: EditorState, density: Density, private val
     private fun scopeOf(layer: Layer): KeyScope? = if (layer.id == state.selectedId) state.keyScope else null
 
     private var keyFramesFps = 0
+    private var keyFramesIncludeGen = false
 
     fun keyFrames(layer: Layer): List<Int> {
         val fps = state.scene.fps
-        if (keyFramesFps != fps || keyFrames.size > layers.size * 4 + 16) {
+        val includeGen = state.keyframeHubOpen
+        if (keyFramesFps != fps || keyFramesIncludeGen != includeGen || keyFrames.size > layers.size * 4 + 16) {
             keyFrames.clear()
             keyFrameNodes.clear()
             keyFramesFps = fps
+            keyFramesIncludeGen = includeGen
         }
         val scope = scopeOf(layer)
         val key = layer.id to scope
         val cached = keyFrames[key]
         if (cached != null && keyFrameNodes[key] === layer.node) return cached
-        return layer.keyframeTimes(scope).map { state.scene.frameAt(it) }.distinct().also {
+        return layer.keyframeTimes(scope, includeGen).map { state.scene.frameAt(it) }.distinct().also {
             keyFrames[key] = it
             keyFrameNodes[key] = layer.node
         }
@@ -1177,17 +1180,20 @@ private class TimelineView(val state: EditorState, density: Density, private val
     private var othersNode: app.absentmotion.model.XmlNode? = null
     private var othersScope: KeyScope? = null
     private var othersFps = 0
+    private var othersIncludeGen = false
     private var others: List<Int> = emptyList()
 
     fun otherKeyFrames(layer: Layer): List<Int> {
         val scope = state.keyScope?.takeIf { layer.id == state.selectedId } ?: return emptyList()
         val fps = state.scene.fps
-        if (othersNode === layer.node && othersScope == scope && othersFps == fps) return others
+        val includeGen = state.keyframeHubOpen
+        if (othersNode === layer.node && othersScope == scope && othersFps == fps && othersIncludeGen == includeGen) return others
         val shown = keyFrames(layer).toSet()
-        others = layer.otherKeyframeTimes(scope).map { state.scene.frameAt(it) }.distinct().filterNot { it in shown }
+        others = layer.otherKeyframeTimes(scope, includeGen).map { state.scene.frameAt(it) }.distinct().filterNot { it in shown }
         othersNode = layer.node
         othersScope = scope
         othersFps = fps
+        othersIncludeGen = includeGen
         return others
     }
 

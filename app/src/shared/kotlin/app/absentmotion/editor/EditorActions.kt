@@ -71,6 +71,7 @@ fun EditorState.addShape(def: ShapeDef) {
 
 fun EditorState.stepBack(): Boolean {
     when {
+        keyframeHubOpen -> keyframeHubOpen = false
         drawing is PointMode -> leaveDrawing()
         MultiSelect.active -> MultiSelect.clear()
         selectedId == null -> if (inGroup) exitGroup() else return false
@@ -92,6 +93,7 @@ fun EditorState.deselectLayer() {
     effectIndex = -1
     volumeOpen = false
     easingOpen = false
+    keyframeHubOpen = false
     keypad = null
     keyTarget = null
     cropAspect = null
@@ -195,12 +197,12 @@ internal fun Scene.withSplits(ids: List<Long>, frame: Int, sampleMs: Int): Scene
     return next.takeIf { split }
 }
 
-internal fun Scene.navigationStops(layer: Layer?, scope: KeyScope? = null): List<Int> {
-    val times = if (layer == null) listOf(0, totalTime) else listOf(layer.startTime, layer.endTime) + layer.keyframeTimes(scope).filter { it in layer.startTime..layer.endTime }
+internal fun Scene.navigationStops(layer: Layer?, scope: KeyScope? = null, includeGenerated: Boolean = false): List<Int> {
+    val times = if (layer == null) listOf(0, totalTime) else listOf(layer.startTime, layer.endTime) + layer.keyframeTimes(scope, includeGenerated).filter { it in layer.startTime..layer.endTime }
     return (times + bookmarks).map { frameAt(it).coerceIn(0, maxOf(lastFrame, 0)) }.distinct().sorted()
 }
 
-private fun EditorState.stops(): List<Int> = scene.navigationStops(selected, keyScope)
+private fun EditorState.stops(): List<Int> = scene.navigationStops(selected, keyScope, keyframeHubOpen)
 
 fun EditorState.skipBack() {
     val from = playheadFrame

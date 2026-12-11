@@ -348,5 +348,25 @@ class SelectionTransformTest {
         assertEquals(400f, textQuad.center.y, 1e-2f)
     }
 
+    @Test
+    fun noOpTwoFingerTransformDoesNotMutateOrAddKeyframes() {
+        val start = shapeLayer(x = 300f, y = 400f, sx = 1.5f, sy = 1.5f, rotDeg = 20f)
+        val unchanged = TransformMath.applyUniformZoomAndRotation(start, scaleFactor = 1.0f, rotationDeltaDeg = 0.0f)
+        assertEquals(start.node, unchanged.node)
+    }
+
+    @Test
+    fun threeDTiltAndZRotationProducesProjectedSelectionQuad() {
+        val tilted = shapeLayer(id = 30L, x = 540f, y = 960f, sx = 1f, sy = 1f, rotDeg = 45f, halfW = 150f, halfH = 100f)
+            .withTilt(35f, -20f)
+        val scene = testScene(tilted)
+        val rawQuad = TransformMath.computeLayerQuad(scene, 30L, 0)
+        assertNotNull(rawQuad)
+        val sq = SelectionQuad.fromSceneQuad(rawQuad, scale = 1f, offset = Offset.Zero)
+        assertNotNull(sq)
+        assertEquals(540f, sq!!.center.x, 10f)
+        assertEquals(960f, sq.center.y, 10f)
+    }
+
     private fun Layer(node: XmlNode, childrenOnly: Unit): Layer = Layer(node)
 }

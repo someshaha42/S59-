@@ -71,7 +71,9 @@ import app.absentmotion.model.MOTION_MIN_MS
 import app.absentmotion.model.Motion
 import app.absentmotion.model.MotionSlot
 import app.absentmotion.model.TransitionKind
+import app.absentmotion.model.TransitionMode
 import app.absentmotion.model.cutAt
+import app.absentmotion.model.cutBetween
 import app.absentmotion.model.motion
 import app.absentmotion.model.parseColor
 import app.absentmotion.model.withAnimation
@@ -126,9 +128,11 @@ internal fun MotionButtons(state: EditorState, modifier: Modifier = Modifier) {
     var transitionOpen by remember { mutableStateOf<List<Pair<Long, Long>>?>(null) }
     var animateOpen by remember { mutableStateOf<Set<Long>?>(null) }
     val clear = animateDpAsState(if (state.previewPanelOpen) PreviewPanelWidth else 0.dp, ThemeMotion.enter(), label = "motion-clear")
+    val keyPress = remember { MutableInteractionSource() }
+    val keyLabel = stringResource(R.string.keyframe_hub_title)
     val transitionPress = remember { MutableInteractionSource() }
-    val animatePress = remember { MutableInteractionSource() }
     val transitionLabel = stringResource(R.string.transition_title)
+    val animatePress = remember { MutableInteractionSource() }
     val animateLabel = stringResource(R.string.a11y_animate)
 
     Column(
@@ -138,6 +142,28 @@ internal fun MotionButtons(state: EditorState, modifier: Modifier = Modifier) {
         verticalArrangement = Arrangement.spacedBy(10.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
+        Box(
+            Modifier
+                .size(48.dp)
+                .testTag("keyframe_hub_button")
+                .pressScale(keyPress)
+                .shadow(4.dp, CircleShape)
+                .background(Am.Panel, CircleShape)
+                .border(1.8.dp, if (state.keyframeHubOpen) Am.Accent else Am.OnDarkDim, CircleShape)
+                .clickable(keyPress, null) {
+                    state.playing = false
+                    state.keyframeHubOpen = !state.keyframeHubOpen
+                },
+            contentAlignment = Alignment.Center,
+        ) {
+            Text(
+                "K",
+                color = if (state.keyframeHubOpen) Am.Accent else Am.OnDark,
+                fontSize = 18.sp,
+                fontWeight = FontWeight.Bold,
+            )
+            HoldName(keyLabel)
+        }
         Box(
             Modifier
                 .size(48.dp)
@@ -185,6 +211,33 @@ internal fun MotionButtons(state: EditorState, modifier: Modifier = Modifier) {
     }
     transitionOpen?.let { cuts -> TransitionSheet(state, cuts) { transitionOpen = null } }
     animateOpen?.let { ids -> AnimationSheet(state, ids) { animateOpen = null } }
+}
+
+@Composable
+internal fun KeyframeHubButton(state: EditorState, modifier: Modifier = Modifier) {
+    val press = remember { MutableInteractionSource() }
+    val label = stringResource(R.string.keyframe_hub_title)
+    Box(
+        modifier
+            .size(30.dp)
+            .testTag("keyframe_hub_button")
+            .pressScale(press)
+            .background(Am.Panel, CircleShape)
+            .border(1.2.dp, if (state.keyframeHubOpen) Am.Accent else Am.OnDarkDim, CircleShape)
+            .clickable(press, null) {
+                state.playing = false
+                state.keyframeHubOpen = !state.keyframeHubOpen
+            },
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(
+            "K",
+            color = if (state.keyframeHubOpen) Am.Accent else Am.OnDark,
+            fontSize = 13.sp,
+            fontWeight = FontWeight.Bold,
+        )
+        HoldName(label)
+    }
 }
 
 @Composable
@@ -257,41 +310,49 @@ internal fun TransitionSheet(state: EditorState, aId: Long, bId: Long, onClose: 
 internal fun TransitionSheet(state: EditorState, cuts: List<Pair<Long, Long>>, onClose: () -> Unit) {
     val (aId, bId) = cuts.first()
     val single = aId == bId
-    val record = if (single) {
-        state.scene.layer(aId)?.motion(MotionSlot.Out)?.takeIf { it.transition && it.partner == aId }
-            ?: state.scene.layer(aId)?.motion(MotionSlot.In)?.takeIf { it.transition && it.partner == aId }
-    } else {
-        state.scene.layer(bId)?.motion(MotionSlot.In)?.takeIf { it.transition && it.partner == aId }
-    }
+    val targetId = if (single) aId else state.scene.cutBetween(aId, bId)?.second?.id ?: bId
+    val record = state.scene.layer(targetId)?.motion(MotionSlot.In)?.takeIf { it.transition }
     val current = TransitionKind.of(record?.id)
     var ms by remember { mutableIntStateOf(record?.ms ?: 500) }
+    var mode by remember { mutableStateOf(TransitionMode.of(record?.dir)) }
     var note by remember { mutableStateOf<UiText?>(null) }
     val clock = rememberClock()
     val pictures = rememberMotionPictures()
-    fun apply(kind: TransitionKind?, key: Any? = null) {
+    fun apply(kind: TransitionKind?, nextMode: TransitionMode = mode, key: Any? = null) {
         var told: UiText? = null
         state.edit(key) { s ->
-            if (cuts.size == 1) s.withTransition(aId, bId, kind, ms).also { told = it.note }.scene
-            else s.transitionCuts(cuts, kind, ms)
+            if (cuts.size == 1) s.withTransition(aId, bId, kind, ms, nextMode).also { told = it.note }.scene
+            else s.transitionCuts(cuts, kind, ms, nextMode)
         }
         note = told
     }
     val clip = stringResource(R.string.transition_clip)
+    val targetName = state.scene.layer(targetId)?.label?.ifEmpty { null } ?: clip
     val names = listOf(aId, bId).map { id -> state.scene.layer(id)?.label?.ifEmpty { null } ?: clip }
     MotionSheet(stringResource(R.string.transition_title), onClose) {
         Text(
             when {
                 cuts.size > 1 -> pluralStringResource(R.plurals.multi_transition_count, cuts.size, cuts.size.toString())
-                single -> names[0]
+                single -> targetName
                 else -> "${names[0]}  →  ${names[1]}"
             },
             Modifier.fillMaxWidth().height(24.dp), color = Am.OnDarkDim, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
         )
+        Row(Modifier.fillMaxWidth().height(40.dp).testTag("transition_mode_tabs"), verticalAlignment = Alignment.CenterVertically) {
+            Choices(
+                listOf(stringResource(R.string.animation_in), stringResource(R.string.animation_out)),
+                if (mode == TransitionMode.In) 0 else 1,
+            ) { picked ->
+                val nextMode = if (picked == 0) TransitionMode.In else TransitionMode.Out
+                mode = nextMode
+                if (current != null) apply(current, nextMode)
+            }
+        }
         TileGrid(listOf<TransitionKind?>(null) + TransitionKind.entries) { kind, modifier ->
             if (kind == null) Tile(stringResource(R.string.none), current == null, modifier, { apply(null) }, null)
-            else Tile(stringResource(kind.label), kind == current, modifier, { apply(kind) }) { drawTransition(kind, clock.value, pictures) }
+            else Tile(stringResource(kind.label), kind == current, modifier, { apply(kind) }) { drawTransition(kind, mode, clock.value, pictures) }
         }
-        DurationLine(ms, MOTION_MIN_MS, MOTION_MAX_MS, { ms = it; if (current != null) apply(current, "transition-duration") }, state::endGesture)
+        DurationLine(ms, MOTION_MIN_MS, MOTION_MAX_MS, { ms = it; if (current != null) apply(current, mode, "transition-duration") }, state::endGesture)
         Text(note?.text().orEmpty(), Modifier.fillMaxWidth().height(40.dp), color = Warning, fontSize = 13.sp, lineHeight = 17.sp, maxLines = 2)
     }
 }
@@ -430,10 +491,10 @@ private fun rememberMotionPictures(): List<ImageBitmap> {
     return pictures
 }
 
-private fun Motion.pose(u: Float, inSide: Boolean, w: Float, h: Float): Pose {
-    val eased = curve(inSide).at(u.coerceIn(0f, 1f))
+private fun Motion.pose(u: Float, inSide: Boolean, w: Float, h: Float, opposite: Boolean = false): Pose {
+    val eased = curve(inSide && !opposite).at(u.coerceIn(0f, 1f))
     val f = if (inSide) 1 - eased else eased
-    val sign = if (inSide) -1f else 1f
+    val sign = if (inSide != opposite) -1f else 1f
     val pose = Pose()
     for (look in looks) when (look.prop) {
         "opacity" -> pose.alpha *= 1 + (look.away(floatArrayOf(1f), w, h, sign)[0] - 1) * f
@@ -452,12 +513,14 @@ private fun Motion.pose(u: Float, inSide: Boolean, w: Float, h: Float): Pose {
             "absent.directionalblur", "absent.radialblur", "absent.spinblur" -> pose.smear = max(pose.smear, amount)
             "absent.wipe" -> {
                 pose.wipe = max(pose.wipe, amount)
-                pose.wipeAngle = effect.fixed["angle"]?.toFloatOrNull() ?: 90f
+                val baseAngle = effect.fixed["angle"]?.toFloatOrNull() ?: 90f
+                pose.wipeAngle = if (opposite) (baseAngle + 180f) % 360f else baseAngle
             }
             "absent.radialwipe" -> {
                 pose.wipe = max(pose.wipe, amount)
                 pose.clock = true
-                pose.clockFrom = if (effect.fixed["direction"] == "1") 1f else 0f
+                val dir = effect.fixed["direction"] == "1"
+                pose.clockFrom = if (if (opposite) !dir else dir) 1f else 0f
             }
             "absent.dissolve" -> pose.alpha *= 1 - amount
             "absent.pixelate" -> pose.split = max(pose.split, amount)
@@ -527,16 +590,13 @@ private fun DrawScope.drawPose(pose: Pose, color: Color, clip: Boolean, clock: F
     if (clip && pose.tint.alpha > 0f) drawRect(pose.tint)
 }
 
-private fun DrawScope.drawTransition(kind: TransitionKind, clock: Float, pictures: List<ImageBitmap>) {
-    val (outSide, inSide) = kind.sides(bOnTop = true, bothFade = false)
-    val u = ((clock - 0.15f) / 0.7f).coerceIn(0f, 1f)
+private fun DrawScope.drawTransition(kind: TransitionKind, mode: TransitionMode, clock: Float, pictures: List<ImageBitmap>) {
+    val (_, inSide) = kind.sides(bOnTop = true, bothFade = false)
+    val u = (clock / 0.65f).coerceIn(0f, 1f)
     val w = size.width
     val h = size.height
-    if (kind.overlap) {
-        if (u < 1f) drawPose(outSide.pose(u, false, w, h), Am.Accent, true, clock, pictures.firstOrNull())
-        if (u > 0f) drawPose(inSide.pose(u, true, w, h), Am.Cool, true, clock, pictures.getOrNull(1))
-    } else if (u < 0.5f) drawPose(outSide.pose(2 * u, false, w, h), Am.Accent, true, clock, pictures.firstOrNull())
-    else drawPose(inSide.pose(2 * u - 1, true, w, h), Am.Cool, true, clock, pictures.getOrNull(1))
+    drawPose(Pose(), Am.Accent, true, clock, pictures.firstOrNull())
+    drawPose(inSide.pose(u, true, w, h, opposite = mode == TransitionMode.Out), Am.Cool, true, clock, pictures.getOrNull(1) ?: pictures.firstOrNull())
 }
 
 private fun DrawScope.drawAnimation(motion: Motion, inSide: Boolean, clock: Float, picture: ImageBitmap?) {

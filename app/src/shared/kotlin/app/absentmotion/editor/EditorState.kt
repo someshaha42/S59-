@@ -394,6 +394,8 @@ class EditorState(
 
     var loopOpen by mutableStateOf(false)
 
+    var keyframeHubOpen by mutableStateOf(false)
+
     var easingHint by mutableStateOf(false)
     var easingBetween by mutableStateOf(false)
 
