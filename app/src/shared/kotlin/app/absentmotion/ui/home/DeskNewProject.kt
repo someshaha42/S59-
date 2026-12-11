@@ -125,7 +125,7 @@ internal fun DeskNewProject(
             FormRow(stringResource(R.string.newproject_frame_rate), null) {
                 DeskDropdown("${form.fps} fps", FrameRates, { "$it fps" }, form.fps, { form.fps = it }, Modifier.fillMaxWidth())
             }
-            val shown = Backgrounds.firstOrNull { it.argb == form.background } ?: Backgrounds.last()
+            val shown = Backgrounds.firstOrNull { it.argb == form.background } ?: Backgrounds.first()
             FormRow(stringResource(R.string.newproject_background), null) {
                 DeskDropdown(
                     stringResource(shown.name), Backgrounds, { stringResource(it.name) }, shown, { form.background = it.argb }, Modifier.fillMaxWidth(),
@@ -194,12 +194,7 @@ private fun FormRow(label: String, detail: String?, field: @Composable () -> Uni
 @Composable
 private fun Swatch(argb: Int) {
     val shape = RoundedCornerShape(5.dp)
-    val fill = when {
-        argb == app.absentmotion.model.BackgroundBlurArgb -> Modifier.blurSwatch()
-        argb ushr 24 == 0 -> Modifier.checkerboard(3.dp)
-        else -> Modifier.background(Color(argb))
-    }
-    Box(Modifier.size(20.dp).clip(shape).then(fill).border(1.dp, Color(0x40808080), shape))
+    Box(Modifier.size(20.dp).clip(shape).background(Color(argb)).border(1.dp, Color(0x40808080), shape))
 }
 
 @Composable

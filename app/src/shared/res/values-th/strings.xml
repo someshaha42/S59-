@@ -2529,12 +2529,9 @@
     <string name="cutout_edge_hint">ทำขอบของคัตเอาต์ให้นุ่ม หรือเลื่อนออกหรือเข้า ตัวอย่างจะเปลี่ยนขณะลาก</string>
     <string name="cutout_edge_reset">รีเซ็ต</string>
     <string name="cutout_edge_photo">ขอบจะถูกกำหนดตอนสร้างคัตเอาต์ หากต้องการเปลี่ยน ให้ลบพื้นหลังอีกครั้ง ซึ่งจะเริ่มจากรูปต้นฉบับใหม่</string>
-    <string name="prerender">เรนเดอร์ล่วงหน้า</string>
-    <string name="prerender_progress">กำลังเรนเดอร์ล่วงหน้า %1$d%%</string>
-    <string name="prerender_playing">เรนเดอร์ล่วงหน้าแล้ว</string>
-    <string name="prerender_outdated">การเรนเดอร์ล่วงหน้าล้าสมัยแล้ว</string>
-    <string name="prerender_again">เรนเดอร์ล่วงหน้าอีกครั้ง</string>
-    <string name="caption_outline_thickness">ความหนา</string>
+<string name="prerender_progress">กำลังเรนเดอร์ล่วงหน้า %1$d%%</string>
+<string name="prerender_outdated">การเรนเดอร์ล่วงหน้าล้าสมัยแล้ว</string>
+<string name="caption_outline_thickness">ความหนา</string>
     <string name="caption_outline_color">สีเส้นขอบ</string>
     <string name="caption_custom_color">กำหนดเอง</string>
     <string name="multi_animation">สร้างภาพเคลื่อนไหวทั้งหมด</string>

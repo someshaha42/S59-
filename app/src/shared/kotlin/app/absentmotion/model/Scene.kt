@@ -14,7 +14,7 @@ value class Scene(val node: XmlNode) {
     val width: Int get() = node["width"]?.toIntOrNull() ?: 1080
     val height: Int get() = node["height"]?.toIntOrNull() ?: 1080
     val fps: Int get() = node["fps"]?.toIntOrNull()?.takeIf { it > 0 } ?: 30
-    val bgColor: Int get() = parseColor(node["bgcolor"]) ?: 0
+    val bgColor: Int get() = parseColor(node["bgcolor"]) ?: 0xFF000000.toInt()
     val totalTime: Int get() = node["totalTime"]?.toIntOrNull() ?: 0
     val depthOrder: Boolean get() = node["depthOrder"] == "true"
     val pieceOrder: Boolean get() = node["depthSort"] == "piece"
@@ -464,8 +464,6 @@ data class Layer(val node: XmlNode, val t: Float = 0f, val snap: ClosedFloatingP
     }
 }
 
-const val BackgroundBlurArgb = 0x01000000
-
 internal fun floats(text: String?, defaults: FloatArray): FloatArray {
     val parsed = text?.split(',')?.map { it.trim().finiteFloat() }?.dropLastWhile { it == null } ?: emptyList()
     return FloatArray(maxOf(parsed.size, defaults.size)) { parsed.getOrNull(it) ?: defaults.getOrElse(it) { 0f } }
@@ -474,12 +472,11 @@ internal fun floats(text: String?, defaults: FloatArray): FloatArray {
 fun formatFloats(values: FloatArray): String = values.joinToString(",") { String.format(Locale.US, "%.6f", if (it.isFinite()) it else 0f) }
 
 fun parseColor(text: String?): Int? = when (text?.lowercase(Locale.US)?.trim()) {
-    "blur", "#01000000" -> BackgroundBlurArgb
+    "blur", "#01000000" -> 0xFF000000.toInt()
     else -> text?.removePrefix("#")?.takeIf { it.length == 8 }?.toLongOrNull(16)?.toInt()
 }
 
-fun formatColor(argb: Int): String =
-    if (argb == BackgroundBlurArgb) "blur" else String.format(Locale.US, "#%08x", argb)
+fun formatColor(argb: Int): String = String.format(Locale.US, "#%08x", argb)
 
 private val Unblended = setOf("audio", "camera", "nullobj")
 

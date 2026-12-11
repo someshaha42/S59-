@@ -2631,12 +2631,9 @@
     <string name="cutout_edge_hint">Zmiękcz krawędź wycięcia lub przesuń ją na zewnątrz albo do wewnątrz. Podgląd zmienia się podczas przeciągania.</string>
     <string name="cutout_edge_reset">Resetuj</string>
     <string name="cutout_edge_photo">Krawędź jest ustawiana podczas tworzenia wycięcia. Aby ją zmienić, ponownie uruchom usuwanie tła: rozpocznie się od oryginalnego zdjęcia.</string>
-    <string name="prerender">Renderuj wstępnie</string>
-    <string name="prerender_progress">Renderowanie wstępne %1$d%%</string>
-    <string name="prerender_playing">Wyrenderowano wstępnie</string>
-    <string name="prerender_outdated">Wstępne renderowanie jest nieaktualne.</string>
-    <string name="prerender_again">Renderuj wstępnie ponownie</string>
-    <string name="caption_outline_thickness">Grubość</string>
+<string name="prerender_progress">Renderowanie wstępne %1$d%%</string>
+<string name="prerender_outdated">Wstępne renderowanie jest nieaktualne.</string>
+<string name="caption_outline_thickness">Grubość</string>
     <string name="caption_outline_color">Kolor konturu</string>
     <string name="caption_custom_color">Własny</string>
     <string name="multi_animation">Animuj wszystkie</string>

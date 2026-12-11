@@ -121,7 +121,7 @@ class EditorState(
     fun exitTo(depth: Int) { while (groupPath.size > depth.coerceAtLeast(0)) exitGroup() }
 
     fun enterGroup(id: Long) {
-        val group = scene.layer(id)?.takeIf { it.isPlainGroup && !it.locked } ?: return
+        val group = scene.layer(id)?.takeIf { it.isPlainGroup } ?: return
         val inner = group.nested ?: return
         endGesture()
         playing = false
@@ -183,7 +183,6 @@ class EditorState(
     var selectedId: Long?
         get() = selection
         set(value) {
-            if (value != null && value != selection && scene.layer(value)?.locked == true) return hint(R.string.layer_locked_hint)
             if (value != selection) { Glide.interrupt(); if (liveRecording != null) endGesture() }
             selection = value
         }
@@ -268,7 +267,6 @@ class EditorState(
     var addOpen by mutableStateOf(false)
 
     var cameraOpen by mutableStateOf(false)
-    internal var recordOpen by mutableStateOf(false)
     var bodyShown = false
     var sourcePick by mutableStateOf<SourcePick?>(null)
     var missingMedia by mutableStateOf<Set<String>>(emptySet())
@@ -425,7 +423,6 @@ class EditorState(
         if (flags and EDIT_FLAG_OUTLINE != 0) changed = changed.withOutlinesFollowing(before)
         if (flags and EDIT_FLAG_FACE != 0) changed = changed.withFacePathsFollowing()
         if (flags and EDIT_FLAG_STAB != 0) changed = changed.withStabPathsFollowing()
-        if (direct.node !== before.node) lockRefusal(before, direct, groupPath.indices.any { root.focused(groupPath.take(it))?.layer(groupPath[it])?.locked == true })?.let { return hint(it) }
         if (playing) {
             val recording = liveRecording ?: LiveRecording(before, step, settings.overwriteRecording, pivot, ::normalizedPoint)
             val fresh = if (step == null) emptySet() else before.layers.associateBy { it.id }.let { was -> direct.layers.filter { was[it.id]?.node?.let { old -> old !== it.node && old != it.node } == true }.map { it.id }.toSet() }
@@ -579,12 +576,12 @@ class EditorState(
         groupPath = next.openablePath(groupPath)
         val now = scene
         if (MultiSelect.active) {
-            val alive = now.layers.filterNot { it.locked }.mapTo(HashSet()) { it.id }
+            val alive = now.layers.mapTo(HashSet()) { it.id }
             MultiSelect.ids = MultiSelect.ids.filterTo(LinkedHashSet()) { it in alive }
         }
         canUndo = history.canUndo
         canRedo = history.canRedo
-        if (selectedId != null && now.layer(selectedId!!)?.locked != false) {
+        if (selectedId != null && now.layer(selectedId!!) == null) {
             selectedId = null
             panel = EditorPanel.Tools
             effectIndex = -1
@@ -616,19 +613,6 @@ class EditorState(
         const val MAX_NOTES = 2
         val ZOOM_STEPS = floatArrayOf(0.01f, 0.05f, 0.1f, 0.25f, 0.5f, 1f, 1.5f, 2f, 3f, 4f, 8f, 16f, 32f, 64f)
     }
-}
-
-@StringRes
-private fun lockRefusal(before: Scene, after: Scene, groupLocked: Boolean): Int? {
-    if (groupLocked) return R.string.layer_locked_hint
-    for (old in before.layers) {
-        if (old.node["lock"] == null) continue
-        val now = after.layer(old.id) ?: if (old.locked) return R.string.layer_locked_hint else continue
-        if (now.node === old.node) continue
-        if (now.startTime != old.startTime || now.endTime != old.endTime) return if (old.locked) R.string.layer_locked_hint else R.string.layer_timing_locked_hint
-        if (old.locked && now.node.with("lock", null).with("hidden", null) != old.node.with("lock", null).with("hidden", null)) return R.string.layer_locked_hint
-    }
-    return null
 }
 
 internal fun keptFrame(previous: Scene, next: Scene, frame: Int): Int =

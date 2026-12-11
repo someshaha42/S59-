@@ -719,7 +719,6 @@ private sealed interface Hit {
     data object Readout : Hit
     data class Eye(val id: Long) : Hit
     data class Lock(val id: Long) : Hit
-    data class Locked(val id: Long) : Hit
 
     data class Bar(val id: Long) : Hit
     data class Key(val id: Long, val frame: Int) : Hit
@@ -1000,7 +999,7 @@ private class TimelineView(val state: EditorState, density: Density, private val
         val hit = at?.let { hitAt(it) }
         hoveredId = hit?.let { clipId(it) }
         resizeHover = hit is Hit.Grip || at != null && nearHeaderEdge(at.x)
-        handHover = hit is Hit.Eye || hit is Hit.Lock || hit is Hit.Locked || hit is Hit.Header || hit is Hit.Bar || hit is Hit.Key || hit == Hit.Readout || hit == Hit.Ruler || at != null && overPan(at)
+        handHover = hit is Hit.Eye || hit is Hit.Lock || hit is Hit.Header || hit is Hit.Bar || hit is Hit.Key || hit == Hit.Readout || hit == Hit.Ruler || at != null && overPan(at)
         hoveredKey = (hit as? Hit.Key)?.let { it.id to it.frame }
     }
 
@@ -1031,7 +1030,7 @@ private class TimelineView(val state: EditorState, density: Density, private val
         if (a == null) desktopAnchor = id
         if (a != null) {
             val b = rowOf(id) ?: return
-            MultiSelect.ids = (min(a, b)..max(a, b)).mapNotNull { layerAt(it)?.takeUnless { it.locked }?.id }.toSet()
+            MultiSelect.ids = (min(a, b)..max(a, b)).mapNotNull { layerAt(it)?.id }.toSet()
             MultiSelect.active = true
             state.deselectLayer()
         } else if (toggle) {
@@ -1110,7 +1109,7 @@ private class TimelineView(val state: EditorState, density: Density, private val
         val ids = layers.indices.mapNotNull { row ->
             val layer = layerAt(row) ?: return@mapNotNull null
             val clip = Rect(time.x(layer.startTime.toFloat()), rowTop(row), time.x(layer.endTime + 1f), rowTop(row) + rowH)
-            layer.id.takeIf { clip.overlaps(rect) && !layer.locked }
+            layer.id.takeIf { clip.overlaps(rect) }
         }.toSet() + rubberKeep
         state.deselectLayer()
         MultiSelect.ids = ids
@@ -1262,7 +1261,7 @@ private class TimelineView(val state: EditorState, density: Density, private val
         val endReach = if (keyX != null && abs(keyX - right) <= zone) min(zone, GripStub.px) else zone
         return when {
             at.x < EyeZone.px -> Hit.Eye(layer.id)
-            lockReveal > 0f && at.x < ThumbLeft.px -> Hit.Lock(layer.id)
+            (lockReveal > 0f || layer.locked || layer.timingLocked) && at.x < ThumbLeft.px -> Hit.Lock(layer.id)
             at.x < headerWidth -> Hit.Header(layer.id)
             deskLayout && at.x - left in -zone..startReach -> Hit.Grip(layer.id, start = true)
             deskLayout && right - at.x in -zone..endReach -> Hit.Grip(layer.id, start = false)
@@ -1272,7 +1271,7 @@ private class TimelineView(val state: EditorState, density: Density, private val
             !deskLayout && !gripped && at.x >= size.width - HandleZone.px -> Hit.Handle(layer.id)
             at.x in left..right -> Hit.Bar(layer.id)
             else -> Hit.Row(layer.id)
-        }.let { if (layer.locked && state.sourcePick == null && (it is Hit.Header || it is Hit.Bar || it is Hit.Key || it is Hit.Grip || it is Hit.Handle)) Hit.Locked(layer.id) else it }
+        }
     }
 
     fun openLockMenu(id: Long) {
@@ -1290,7 +1289,6 @@ private class TimelineView(val state: EditorState, density: Density, private val
         when (hit) {
             is Hit.Eye -> if (MultiSelect.active) select(hit.id) else state.toggleHidden(hit.id)
             is Hit.Lock -> state.toggleLock(hit.id)
-            is Hit.Locked -> state.hint(R.string.layer_locked_hint)
             is Hit.Header -> select(hit.id, toggle = true)
             is Hit.Bar -> select(hit.id, toggle = true)
             is Hit.Key -> select(hit.id)
@@ -1301,7 +1299,6 @@ private class TimelineView(val state: EditorState, density: Density, private val
     }
 
     private fun select(id: Long, toggle: Boolean = false) {
-        if (state.scene.layer(id)?.locked == true) return state.hint(R.string.layer_locked_hint)
         if (MultiSelect.active) MultiSelect.toggle(id) else if (toggle && state.selectedId == id) state.clearSelection() else {
             state.switchLayer(id)
         }
@@ -1359,7 +1356,6 @@ private class TimelineView(val state: EditorState, density: Density, private val
     fun longPress(hit: Hit, y: Float, slop: Float): Boolean {
         if (hit is Hit.Lock) openLockMenu(hit.id)
         val id = when (hit) { is Hit.Eye -> hit.id; is Hit.Header -> hit.id; else -> return false }
-        if (state.scene.layer(id)?.locked == true) { state.hint(R.string.layer_locked_hint); return false }
         state.deselectLayer()
         if (MultiSelect.active) MultiSelect.toggle(id) else {
             MultiSelect.ids = setOf(id)
@@ -1397,7 +1393,7 @@ private class TimelineView(val state: EditorState, density: Density, private val
         val rows = abs(finger - anchor) + 1
         if (rows > selectRows) onTick()
         selectRows = rows
-        MultiSelect.ids = RowDrag.slideSelection(selectBase, layers.asReversed().map { it.id }, anchor, finger, selectAdd) - layers.filter { it.locked }.map { it.id }.toSet()
+        MultiSelect.ids = RowDrag.slideSelection(selectBase, layers.asReversed().map { it.id }, anchor, finger, selectAdd)
     }
 
     fun beginDrag(hit: Hit, moved: Offset, from: Offset = Offset.Zero): Drag {
@@ -1410,10 +1406,6 @@ private class TimelineView(val state: EditorState, density: Density, private val
                 trimBase = layer
                 trimScene = state.scene
                 trimGroup = if (MultiSelect.active && hit.id in MultiSelect.ids) layers.filter { it.id in MultiSelect.ids && it.id != hit.id } else emptyList()
-                if ((listOfNotNull(layer) + trimGroup).any { it.timingLocked }) {
-                    lockHint = R.string.layer_timing_locked_hint
-                    return Drag.Spent
-                }
                 edgeMs = (if (hit.start) layer?.startTime else layer?.endTime?.plus(1))?.toFloat() ?: 0f
                 timingBase = layer
                 timingId = layer?.id
@@ -1710,10 +1702,8 @@ private class TimelineView(val state: EditorState, density: Density, private val
 
     fun lift(id: Long, at: Offset, slop: Float, moves: Boolean): Boolean {
         val row = rowOf(id) ?: return false
-        if (state.scene.layer(id)?.locked == true) { state.hint(R.string.layer_locked_hint); return false }
         if (!moveBegin(id)) return false
-        liftMoves = moves && (listOfNotNull(moveLayer) + moveGroup).none { it.timingLocked }
-        if (moves && !liftMoves) lockHint = R.string.layer_timing_locked_hint
+        liftMoves = moves
         if (liftMoves) {
             timingBase = moveLayer
             timingId = id
@@ -1894,7 +1884,6 @@ private suspend fun PointerInputScope.desktopTimelineGestures(view: TimelineView
             if (event.type == PointerEventType.Press && (event.buttons.isSecondaryPressed || MacOs && modifiers.isCtrlPressed) && down == null && !view.state.lookOnly) {
                 val pressed = view.hitAt(at)
                 if (pressed is Hit.Lock) view.openLockMenu(pressed.id)
-                else if (pressed is Hit.Locked) view.openLockMenu(pressed.id)
                 else {
                     val id = view.clipId(pressed)
                     if (id != null) view.selectDesktop(id, false, false)
@@ -1930,7 +1919,6 @@ private suspend fun PointerInputScope.desktopTimelineGestures(view: TimelineView
                 if (!view.state.lookOnly && view.beginPan(at)) drag = Drag.Pan
                 else if (!resizing) when (val h = hit) {
                     is Hit.Eye -> view.state.toggleHidden(h.id)
-                    is Hit.Locked -> view.state.hint(R.string.layer_locked_hint)
                     is Hit.Grip -> { view.selectDesktop(h.id, false, false); drag = view.beginDrag(h, Offset.Zero) }
                     is Hit.Key -> {
                         val scope = if (h.id == view.state.selectedId) view.state.keyScope else null
@@ -2038,7 +2026,7 @@ private suspend fun PointerInputScope.timelineGestures(view: TimelineView, onLon
     var second: PointerId? = null
     val dismissing = view.dismissZone(down.position)
     val holdable = !view.state.lookOnly && !dismissing &&
-        (hit is Hit.Eye || hit is Hit.Lock || hit is Hit.Locked || hit is Hit.Header || hit is Hit.Row || hit is Hit.Key || hit is Hit.Bar)
+        (hit is Hit.Eye || hit is Hit.Lock || hit is Hit.Header || hit is Hit.Row || hit is Hit.Key || hit is Hit.Bar)
     val deadline = down.uptimeMillis + viewConfiguration.longPressTimeoutMillis
     try {
         while (true) {
@@ -2050,10 +2038,6 @@ private suspend fun PointerInputScope.timelineGestures(view: TimelineView, onLon
                     hit is Hit.Key -> {
                         view.grabKey(hit)
                         drag = Drag.Key
-                    }
-                    hit is Hit.Locked -> {
-                        view.openLockMenu(hit.id)
-                        held = true
                     }
                     hit is Hit.Row && view.lift(hit.id, finger, viewConfiguration.touchSlop, moves = false) -> drag = Drag.Lift
                     hit is Hit.Bar && view.lift(hit.id, finger, viewConfiguration.touchSlop, moves = true) -> drag = Drag.Lift

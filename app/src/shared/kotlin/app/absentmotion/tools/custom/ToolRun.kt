@@ -11,30 +11,15 @@ import app.absentmotion.audio.PcmDecoder
 import app.absentmotion.i18n.txt
 import app.absentmotion.library.openableUri
 import app.absentmotion.platform.scaledFrame
-import app.absentmotion.tools.CompressLevel
 import app.absentmotion.tools.Compressed
-import app.absentmotion.tools.CustomChoice
-import app.absentmotion.tools.CustomVideoSides
 import app.absentmotion.tools.ExtractChoice
-import app.absentmotion.tools.GifChoice
 import app.absentmotion.tools.PickedMedia
-import app.absentmotion.tools.PictureFormat
 import app.absentmotion.tools.TrimRange
 import app.absentmotion.tools.compressFolder
-import app.absentmotion.tools.compressPicture
-import app.absentmotion.tools.compressVideo
-import app.absentmotion.tools.convertPicture
 import app.absentmotion.tools.extractAudio
 import app.absentmotion.tools.keyframeTimes
-import app.absentmotion.tools.makeGif
-import app.absentmotion.tools.mergeVideos
 import app.absentmotion.tools.planAudio
-import app.absentmotion.tools.planGif
-import app.absentmotion.tools.planMerge
-import app.absentmotion.tools.planPicture
 import app.absentmotion.tools.planTrim
-import app.absentmotion.tools.planVideo
-import app.absentmotion.tools.readMergeClip
 import app.absentmotion.tools.readPicked
 import app.absentmotion.tools.trimVideo
 import kotlinx.coroutines.CancellationException
@@ -52,7 +37,7 @@ import java.io.File
 
 internal val HostCalls: Map<String, Perm?> = buildMap {
     listOf("progress", "status", "log").forEach { put(it, null) }
-    listOf("info", "trim", "compress", "extractAudio", "gif", "merge", "convertImage", "stills", "keyframes", "beats").forEach { put(it, Perm.Media) }
+    listOf("info", "trim", "extractAudio", "stills", "keyframes", "beats").forEach { put(it, Perm.Media) }
     listOf("get", "set", "remove", "keep", "file").forEach { put("storage.$it", Perm.Storage) }
     listOf("info", "layers", "keyframes", "addMedia", "frame").forEach { put("project.$it", Perm.Project) }
     put("clipboard.copy", Perm.Clipboard)
@@ -240,47 +225,10 @@ internal class ToolSession(
             val keys = if (o.optBoolean("exact", true)) LongArray(0) else blocking { keyframeTimes(context, p.uri) }
             made(blocking { trimVideo(context, p, planTrim(TrimRange(from, to), keys, !o.optBoolean("exact", true)), progress) })
         }
-        "compress" -> {
-            val p = picked(a.opt(0))
-            val o = options(a, 1)
-            val mb = o.optInt("mb", 0)
-            val side = o.optInt("side", 0)
-            val choice = CustomChoice(
-                size = CustomVideoSides.indexOfFirst { it == side }.coerceAtLeast(0), quality = o.optInt("quality", 1).coerceIn(0, 3), bySize = mb > 0,
-                targetMb = mb.coerceIn(1, 4000), fps = o.optInt("fps", 0).coerceIn(0, 240), sound = o.optBoolean("sound", true), soundKbps = 128,
-            )
-            if (p.source.video) {
-                val job = planVideo(p.source, CompressLevel.Custom, choice)
-                if (!job.fits) throw ToolStop("the video cannot fit in ${mb} MB")
-                made(blocking { compressVideo(context, p, job) { f, _ -> progress(f) } })
-            } else made(blocking { compressPicture(context, p, planPicture(CompressLevel.Custom, choice)) })
-        }
         "extractAudio" -> {
             val p = picked(a.opt(0))
             val o = options(a, 1)
             made(blocking { extractAudio(context, p, planAudio(p.source, ExtractChoice(o.optBoolean("mp3", false), o.optInt("kbps", 128).coerceIn(64, 320))), progress) })
-        }
-        "gif" -> {
-            val p = picked(a.opt(0))
-            val o = options(a, 1)
-            val length = p.source.durationUs
-            val from = ms(o, "from", 0).times(1000).coerceIn(0, length)
-            val to = ms(o, "to", minOf(length, 10_000_000) / 1000).times(1000).coerceIn(from, length)
-            val turn = ((p.rotation % 360) + 360) % 360 / 90 * 90
-            val job = planGif(p.source, turn, GifChoice(o.optInt("side", 480).coerceIn(64, 1080), o.optInt("fps", 15).coerceIn(1, 30)), TrimRange(from, to))
-            made(blocking { makeGif(context, p, job, progress) })
-        }
-        "merge" -> {
-            val list = a.optJSONArray(0) ?: throw ToolStop("merge needs a list of files")
-            if (list.length() !in 2..50) throw ToolStop("merge needs 2 to 50 videos")
-            val clips = List(list.length()) { i -> val f = fileOf(list.opt(i)); blocking { readMergeClip(context, f.uri) } ?: throw ToolStop("could not read ${f.name}") }
-            if (clips.sumOf { it.picked.source.bytes } > budget()) throw ToolStop("the tool made too many files")
-            made(blocking { mergeVideos(context, clips, planMerge(clips.map { it.facts }), progress) })
-        }
-        "convertImage" -> {
-            val p = picked(a.opt(0))
-            val to = PictureFormat.entries.firstOrNull { it.ext == a.optString(1).lowercase() } ?: throw ToolStop("unknown picture format")
-            made(blocking { convertPicture(context, p, to, progress) })
         }
         "stills" -> {
             val f = fileOf(a.opt(0))

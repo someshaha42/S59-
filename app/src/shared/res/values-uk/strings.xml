@@ -2631,12 +2631,9 @@
     <string name="cutout_edge_hint">Пом\'якшіть край вирізу або посуньте його назовні чи всередину. Попередній перегляд змінюється, поки ви перетягуєте.</string>
     <string name="cutout_edge_reset">Скинути</string>
     <string name="cutout_edge_photo">Край задається під час створення вирізу. Щоб змінити його, запустіть «Видалити фон» ще раз: усе почнеться знову з оригінального фото.</string>
-    <string name="prerender">Попередній рендеринг</string>
-    <string name="prerender_progress">Попередній рендеринг %1$d%%</string>
-    <string name="prerender_playing">Відрендерено наперед</string>
-    <string name="prerender_outdated">Попередній рендеринг застарів.</string>
-    <string name="prerender_again">Рендерити наперед знову</string>
-    <string name="caption_outline_thickness">Товщина</string>
+<string name="prerender_progress">Попередній рендеринг %1$d%%</string>
+<string name="prerender_outdated">Попередній рендеринг застарів.</string>
+<string name="caption_outline_thickness">Товщина</string>
     <string name="caption_outline_color">Колір контуру</string>
     <string name="caption_custom_color">Свій</string>
     <string name="multi_animation">Анімувати все</string>

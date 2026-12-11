@@ -339,7 +339,6 @@ class Importer(
         const val OwnXml = 64 shl 20
         private const val OwnMark = " am=\"app.absentmotion\""
         private const val MaxFlaMedia = 256 shl 20
-        private const val MaxSide = 16384
         private const val MaxFps = 240
         private const val MaxHours = 24
 
@@ -348,7 +347,6 @@ class Importer(
             val height = root["height"]?.toIntOrNull() ?: 0
             return when {
                 root.name != "scene" || width <= 0 || height <= 0 -> txt(R.string.library_err_scene_needs_size)
-                width > MaxSide || height > MaxSide -> txt(R.string.library_err_scene_too_big, MaxSide.toString())
                 root["fps"]?.toIntOrNull()?.let { it !in 1..MaxFps } == true -> txt(R.string.library_err_scene_fps, MaxFps.toString())
                 root["totalTime"]?.toLongOrNull()?.let { it !in 0..MaxHours * 3_600_000L } == true -> txt(R.string.library_err_scene_long, MaxHours.toString())
                 else -> null

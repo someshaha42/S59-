@@ -135,18 +135,16 @@ internal const val MIN_SIDE = 32
 internal const val MAX_SIDE = 4096
 
 internal val Resolutions = listOf(
-    2160 to "2160p (4k)", 1440 to "1440p (QHD)", 1080 to "1080p (FHD)", 720 to "720p (HD)",
-    540 to "540p (SD)", 360 to "360p", 270 to "270p", 180 to "180p",
+    1080 to "1080p (FHD)", 720 to "720p (HD)",
 )
 internal val FrameRates = listOf(12, 15, 18, 20, 24, 25, 30, 48, 50, 60, 90, 120)
 
 internal class BackgroundChoice(@StringRes val name: Int, val argb: Int)
 
 internal val Backgrounds = listOf(
-    BackgroundChoice(R.string.newproject_bg_black, 0xFF000000.toInt()), BackgroundChoice(R.string.newproject_bg_white, 0xFFFFFFFF.toInt()),
-    BackgroundChoice(R.string.newproject_bg_light_grey, 0xFFD8D8D8.toInt()), BackgroundChoice(R.string.newproject_bg_green, 0xFF00B140.toInt()),
-    BackgroundChoice(R.string.newproject_bg_blue, 0xFF0047BB.toInt()), BackgroundChoice(R.string.bg_blur, app.absentmotion.model.BackgroundBlurArgb),
-    BackgroundChoice(R.string.newproject_bg_transparent, 0x00000000),
+    BackgroundChoice(R.string.newproject_bg_black, 0xFF000000.toInt()),
+    BackgroundChoice(R.string.newproject_bg_white, 0xFFFFFFFF.toInt()),
+    BackgroundChoice(R.string.newproject_bg_green, 0xFF00B140.toInt()),
 )
 
 internal class AspectDef(val key: String, val w: Int, val h: Int, val boxW: Dp, val boxH: Dp)
@@ -631,7 +629,7 @@ private fun FrameRateField(form: Form) {
 
 @Composable
 private fun BackgroundField(form: Form) {
-    val shown = Backgrounds.firstOrNull { it.argb == form.background } ?: Backgrounds.last()
+    val shown = Backgrounds.firstOrNull { it.argb == form.background } ?: Backgrounds.first()
     DropdownField(stringResource(shown.name), swatch = shown.argb, selected = Backgrounds.indexOf(shown)) { close ->
         Backgrounds.forEachIndexed { i, choice ->
             PickRow(stringResource(choice.name), swatch = choice.argb, divider = i < Backgrounds.lastIndex) { form.background = choice.argb; close() }
@@ -685,22 +683,7 @@ private fun PickRow(text: String, swatch: Int? = null, divider: Boolean, onClick
 @Composable
 private fun Swatch(argb: Int) {
     val shape = RoundedCornerShape(5.dp)
-    val fill = when {
-        argb == app.absentmotion.model.BackgroundBlurArgb -> Modifier.blurSwatch()
-        argb ushr 24 == 0 -> Modifier.checkerboard(3.dp)
-        else -> Modifier.background(Color(argb))
-    }
-    Box(Modifier.size(24.dp).clip(shape).then(fill).border(1.dp, Color(0x40808080), shape))
-}
-
-internal fun Modifier.blurSwatch(): Modifier = drawBehind {
-    drawRect(
-        androidx.compose.ui.graphics.Brush.linearGradient(
-            listOf(Color(0xFF475B8C), Color(0xFF93A6D4), Color(0xFF283044)),
-        ),
-    )
-    drawCircle(Color(0x55FFFFFF), radius = size.minDimension * 0.36f, center = Offset(size.width * 0.35f, size.height * 0.35f))
-    drawCircle(Color(0x406EC8FF), radius = size.minDimension * 0.42f, center = Offset(size.width * 0.72f, size.height * 0.68f))
+    Box(Modifier.size(24.dp).clip(shape).background(Color(argb)).border(1.dp, Color(0x40808080), shape))
 }
 
 @Composable

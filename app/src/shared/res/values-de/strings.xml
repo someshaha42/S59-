@@ -2563,12 +2563,9 @@
     <string name="cutout_edge_hint">Mache die Kante der Freistellung weicher oder verschiebe sie nach außen oder innen. Die Vorschau ändert sich beim Ziehen.</string>
     <string name="cutout_edge_reset">Zurücksetzen</string>
     <string name="cutout_edge_photo">Die Kante wird beim Freistellen festgelegt. Um sie zu ändern, führe „Hintergrund entfernen“ erneut aus: Dabei wird wieder das Originalfoto verwendet.</string>
-    <string name="prerender">Vorrendern</string>
-    <string name="prerender_progress">Vorrendern: %1$d%%</string>
-    <string name="prerender_playing">Vorgerendert</string>
-    <string name="prerender_outdated">Die Vorberechnung ist veraltet.</string>
-    <string name="prerender_again">Erneut vorrendern</string>
-    <string name="caption_outline_thickness">Stärke</string>
+<string name="prerender_progress">Vorrendern: %1$d%%</string>
+<string name="prerender_outdated">Die Vorberechnung ist veraltet.</string>
+<string name="caption_outline_thickness">Stärke</string>
     <string name="caption_outline_color">Konturfarbe</string>
     <string name="caption_custom_color">Benutzerdefiniert</string>
     <string name="multi_animation">Alle animieren</string>

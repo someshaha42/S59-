@@ -43,15 +43,12 @@ import kotlinx.coroutines.withContext
 @Composable
 internal fun DeskSoundBrowser(state: EditorState, all: List<DeviceAudio>, preview: SoundPreview, onAdd: (DeviceAudio) -> Unit, onReveal: (DeviceAudio) -> Unit, onClose: () -> Unit) {
     var view by remember { mutableStateOf(state.settings.soundView) }
-    var search by remember { mutableStateOf("") }
     var shelfKey by remember { mutableStateOf<String?>(null) }
     var sortOpen by remember { mutableStateOf(false) }
-    val query = debounced(search)
     val found by key(view.group) {
-        produceState<Pair<List<DeviceAudio>, List<SoundShelf>>?>(null, all, view, query) {
+        produceState<Pair<List<DeviceAudio>, List<SoundShelf>>?>(null, all, view) {
             value = withContext(Dispatchers.Default) {
-                val matching = all.filter { matchesSearch(query, it.title, it.artist, it.name, it.album) }
-                if (view.group == SoundGroup.Songs) matching.sortedSounds(view) to emptyList() else emptyList<DeviceAudio>() to matching.shelves(view)
+                if (view.group == SoundGroup.Songs) all.sortedSounds(view) to emptyList() else emptyList<DeviceAudio>() to all.shelves(view)
             }
         }
     }
@@ -62,8 +59,7 @@ internal fun DeskSoundBrowser(state: EditorState, all: List<DeviceAudio>, previe
     androidx.compose.ui.window.Dialog(::close, androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false, dismissOnBackPress = false, dismissOnClickOutside = false)) {
     DeskDialog(stringResource(R.string.sounds_title), onDismiss = ::close) {
         Column(Modifier.fillMaxSize()) {
-            Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, bottom = 10.dp), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
-                SearchField(search, { search = it }, Modifier.weight(1f).height(36.dp), hint = stringResource(R.string.audiotab_search_hint))
+            Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, bottom = 10.dp), horizontalArrangement = Arrangement.End, verticalAlignment = Alignment.CenterVertically) {
                 Box {
                     Row(
                         Modifier.height(36.dp).clip(RoundedCornerShape(6.dp)).background(Am.Field).deskPress(6.dp).clickable { sortOpen = true }.padding(horizontal = 12.dp),
@@ -113,8 +109,7 @@ internal fun DeskSoundBrowser(state: EditorState, all: List<DeviceAudio>, previe
                         items(songs, key = { it.uri }) { DeskSoundRow(it, preview, state.addingMedia, onAdd, onReveal) }
                     }
                     if (result != null && songs.isEmpty()) {
-                        if (query.isNotBlank()) NoMatches(query, R.string.search_no_sounds, Modifier.fillMaxSize())
-                        else Box(Modifier.fillMaxSize(), Alignment.Center) { Text(stringResource(R.string.sounds_empty), Modifier.padding(horizontal = 24.dp), color = Am.OnDarkDim, fontSize = 13.sp, textAlign = TextAlign.Center) }
+                        Box(Modifier.fillMaxSize(), Alignment.Center) { Text(stringResource(R.string.sounds_empty), Modifier.padding(horizontal = 24.dp), color = Am.OnDarkDim, fontSize = 13.sp, textAlign = TextAlign.Center) }
                     }
                 }
             }

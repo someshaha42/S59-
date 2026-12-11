@@ -81,13 +81,12 @@ class MediaLibrary(context: Context, private val engine: EngineThread) {
     }
 }
 
-internal const val MIN_PICTURE_LIMIT = 4096
-
 internal fun pictureIdentity(version: String?, generation: Int?, instance: Long): String? = if (version == null || generation == null) null else "$version@$instance.$generation"
 
-internal fun pictureLimit(maxTexture: Int, canvas: Int): Int = minOf(maxTexture, maxOf(MIN_PICTURE_LIMIT, 2 * canvas))
+internal fun pictureLimit(maxTexture: Int, canvas: Int): Int = if (maxTexture > 0) maxTexture else Int.MAX_VALUE
 
 internal fun pictureSample(side: Int, limit: Int): Int {
+    if (limit <= 0 || limit >= Int.MAX_VALUE / 2) return 1
     var sample = 1
     while (side / (sample * 2) >= limit.coerceAtLeast(1)) sample *= 2
     return if (side / sample * 2 > limit.coerceAtLeast(1) * 3) sample * 2 else sample
@@ -104,7 +103,7 @@ internal fun decodePicture(resolver: ContentResolver, uri: Uri, limit: Int, keep
             inSampleSize = pictureSample(maxOf(bounds.outWidth, bounds.outHeight), limit)
         }
         val raw = resolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, options) }
-        val sized = if (raw == null || maxOf(raw.width, raw.height) <= limit) raw else {
+        val sized = if (raw == null || limit <= 0 || maxOf(raw.width, raw.height) <= limit) raw else {
             val scale = limit.toFloat() / maxOf(raw.width, raw.height)
             Bitmap.createScaledBitmap(raw, (raw.width * scale).toInt().coerceAtLeast(1),
                 (raw.height * scale).toInt().coerceAtLeast(1), true).also { if (it !== raw) raw.recycle() }
@@ -134,7 +133,6 @@ internal fun exifTag(resolver: ContentResolver, uri: Uri): Int = runCatching {
 }.getOrNull() ?: ExifInterface.ORIENTATION_NORMAL
 
 internal object MediaLibrarySource {
-    @Volatile var linkedMedia: ((Context) -> List<DeviceMedia>)? = null
     val revision = kotlinx.coroutines.flow.MutableStateFlow(0)
 }
 
@@ -158,10 +156,6 @@ suspend fun deviceMedia(context: Context): List<DeviceMedia> = withContext(Dispa
                 }
             }
         } catch (_: Exception) { }
-    }
-    MediaLibrarySource.linkedMedia?.invoke(context)?.let { linked ->
-        val known = found.mapTo(HashSet()) { it.name to it.modified }
-        found += linked.filterNot { it.name to it.modified in known }
     }
     refreshThumbnailVersions(found)
     found.sortedWith(compareByDescending<DeviceMedia> { it.date }.thenByDescending { it.uri.lastPathSegment?.toLongOrNull() ?: 0L }.thenBy { it.name })

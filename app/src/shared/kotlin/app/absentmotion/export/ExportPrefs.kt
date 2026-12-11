@@ -20,9 +20,13 @@ class ExportPrefs(context: Context) {
 
 internal fun forScene(kind: ExportKind, saved: ExportSettings, fallback: ExportSettings): ExportSettings =
     when (kind) {
-        ExportKind.Video -> saved.copy(shortSide = minOf(saved.shortSide, fallback.shortSide), fps = fallback.fps, container = Container.Mp4)
+        ExportKind.Video -> {
+            val coerced = if (saved.shortSide == 720 || saved.shortSide == 1080) minOf(saved.shortSide, fallback.shortSide) else fallback.shortSide
+            saved.copy(shortSide = coerced, fps = fallback.fps, container = Container.Mp4)
+        }
         ExportKind.Audio -> saved.copy(audioFormat = AudioFormat.Mp3)
-        else -> saved
+        ExportKind.Gif -> saved.copy(shortSide = 720)
+        else -> saved.copy(shortSide = if (saved.shortSide == 720) 720 else 1080)
     }
 
 internal fun settingsToJson(s: ExportSettings): JSONObject = JSONObject()
@@ -41,7 +45,7 @@ internal fun settingsFromJson(o: JSONObject, fallback: ExportSettings): ExportSe
         o.optInt("audioChannels", fallback.audio.channels).takeIf { it in 1..2 } ?: fallback.audio.channels,
     )
     return ExportSettings(
-        o.optInt("shortSide", fallback.shortSide).takeIf { it > 0 } ?: fallback.shortSide,
+        o.optInt("shortSide", fallback.shortSide).takeIf { it == 720 || it == 1080 } ?: fallback.shortSide,
         o.optInt("fps", fallback.fps).takeIf { it > 0 } ?: fallback.fps,
         pick("codec", Codec.entries, fallback.codec),
         o.optDouble("quality", fallback.quality.toDouble()).toFloat().takeIf { it in 0f..1f } ?: fallback.quality,

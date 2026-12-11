@@ -2563,12 +2563,9 @@
     <string name="cutout_edge_hint">لبه برش را نرم کنید یا آن را بیرون یا داخل ببرید. پیش‌نمایش هنگام کشیدن تغییر می‌کند.</string>
     <string name="cutout_edge_reset">بازنشانی</string>
     <string name="cutout_edge_photo">لبه هنگام ساخت برش تنظیم می‌شود. برای تغییر، حذف پس‌زمینه را دوباره اجرا کنید: از تصویر اصلی دوباره شروع می‌شود.</string>
-    <string name="prerender">پیش‌رندر</string>
-    <string name="prerender_progress">پیش‌رندر %1$d%%</string>
-    <string name="prerender_playing">پیش‌رندر شده</string>
-    <string name="prerender_outdated">پیش‌رندر قدیمی شده است.</string>
-    <string name="prerender_again">پیش‌رندر دوباره</string>
-    <string name="caption_outline_thickness">ضخامت</string>
+<string name="prerender_progress">پیش‌رندر %1$d%%</string>
+<string name="prerender_outdated">پیش‌رندر قدیمی شده است.</string>
+<string name="caption_outline_thickness">ضخامت</string>
     <string name="caption_outline_color">رنگ حاشیه</string>
     <string name="caption_custom_color">سفارشی</string>
     <string name="multi_animation">متحرک‌سازی همه</string>

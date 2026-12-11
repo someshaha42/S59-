@@ -776,19 +776,8 @@ internal fun Modifier.canvasNavigation(state: EditorState, frame: () -> Triple<F
     }
 }
 
-internal suspend fun EditorState.tapTarget(x: Float, y: Float): Long {
-    val time = timeMs
-    val hit = engine.hitTest(x, y, time)
-    val list = scene.layers
-    val index = list.indexOfFirst { it.id == hit }
-    if (index < 0 || !list[index].locked) return hit
-    for (layer in list.subList(0, index).asReversed()) {
-        if (layer.locked || !layer.activeAt(time) || layer.kind in setOf("nullobj", "camera", "audio")) continue
-        val quad = engine.layerQuad(layer.id, time) ?: continue
-        if (inside(List(4) { Offset(quad[2 * it], quad[2 * it + 1]) }, Offset(x, y))) return layer.id
-    }
-    return 0L
-}
+internal suspend fun EditorState.tapTarget(x: Float, y: Float): Long =
+    engine.hitTest(x, y, timeMs)
 
 private fun inside(quad: List<Offset>, at: Offset): Boolean {
     var sign = 0

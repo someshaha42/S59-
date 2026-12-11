@@ -125,7 +125,7 @@ fun EditorState.clearSelection() {
 
 fun EditorState.selectAll() {
     deselectLayer()
-    MultiSelect.ids = scene.layers.filterNot { it.locked }.map { it.id }.toSet()
+    MultiSelect.ids = scene.layers.map { it.id }.toSet()
     MultiSelect.active = MultiSelect.ids.isNotEmpty()
 }
 

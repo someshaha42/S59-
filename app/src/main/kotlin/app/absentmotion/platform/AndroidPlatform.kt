@@ -246,13 +246,9 @@ fun exportEngine(engine: app.absentmotion.engine.EngineThread): app.absentmotion
 
 fun exportDone(result: app.absentmotion.export.ExportResult) {}
 
-suspend fun compressVideoOnDesktop(uri: String, job: app.absentmotion.tools.VideoJob, audio: Boolean, durationUs: Long, out: java.io.File, progress: (Float) -> Unit, startUs: Long = 0, endUs: Long = 0) = Unit
-
 suspend fun extractAudioOnDesktop(uri: String, job: app.absentmotion.tools.AudioJob, durationUs: Long, out: java.io.File, progress: (Float) -> Unit) = Unit
 
 suspend fun trimCopyOnDesktop(uri: String, startUs: Long, endUs: Long, out: java.io.File, progress: (Float) -> Unit) = Unit
-
-suspend fun mergeOnDesktop(uris: List<String>, clips: List<app.absentmotion.tools.MergeFacts>, job: app.absentmotion.tools.MergeJob, out: java.io.File, progress: (Float) -> Unit) = Unit
 
 val platformSdk: Int get() = android.os.Build.VERSION.SDK_INT
 
@@ -262,7 +258,7 @@ object PlatformFeatures {
     const val camera = true
     const val tools = true
     const val userFiles = false
-    const val linkFolders = true
+    const val linkFolders = false
     const val opticalFlow = false
 }
 
@@ -286,17 +282,9 @@ fun Hint(text: String, content: @androidx.compose.runtime.Composable () -> Unit)
 @androidx.compose.runtime.Composable
 fun Hint(text: String, modifier: androidx.compose.ui.Modifier, content: @androidx.compose.runtime.Composable () -> Unit) = content()
 
-fun linkFolderLabel(): String = app.absentmotion.i18n.AppText.get(R.string.media_drive_add_folder)
+fun libraryFolderName(uri: android.net.Uri): String? = null
 
-val NameLabelWindow = androidx.compose.ui.window.PopupProperties(android.view.WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or android.view.WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE)
-
-fun libraryFolderName(uri: android.net.Uri): String? = LinkedMediaTrees.folderName(uri)
-
-fun removeFromLibrary(uri: android.net.Uri, unlinkFolder: Boolean) {
-    if (unlinkFolder) LinkedMediaTrees.unlinkFor(uri)
-}
-
-fun linkMediaFolder() = LinkedMediaTrees.openPicker()
+fun removeFromLibrary(uri: android.net.Uri, unlinkFolder: Boolean) {}
 
 fun libraryFilePath(uri: android.net.Uri): String = uri.path.orEmpty()
 
@@ -311,6 +299,10 @@ fun unlinkLibraryFolder(path: String) {}
 fun revealLibraryFolder(path: String) {}
 
 fun revealFolderLabel(): String = ""
+
+val NameLabelWindow = androidx.compose.ui.window.PopupProperties(
+    android.view.WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or android.view.WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE
+)
 
 internal fun fontPreviewStyle() = androidx.compose.ui.text.PlatformTextStyle(includeFontPadding = false)
 
@@ -467,9 +459,7 @@ internal fun deviceSounds(context: Context): List<app.absentmotion.audio.DeviceA
             }
         }
     } catch (_: Exception) { }
-    val known = found.mapTo(HashSet()) { it.name to it.durationMs }
-    val linked = LinkedMediaTrees.listSounds(context).filterNot { it.name to it.durationMs in known }
-    return if (linked.isEmpty()) found else (found + linked).sortedByDescending { it.date }
+    return found
 }
 
 internal fun readSoundCover(context: Context, source: SoundCoverSource, size: Int): Bitmap? {

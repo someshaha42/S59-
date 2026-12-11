@@ -3,17 +3,23 @@ package app.absentmotion.ui.home
 import android.net.Uri
 import androidx.annotation.StringRes
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
@@ -30,7 +36,9 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.stringResource
@@ -40,6 +48,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.absentmotion.R
 import app.absentmotion.export.ExportKind
+import app.absentmotion.export.formatBytes
 import app.absentmotion.platform.LocalContext
 import app.absentmotion.platform.Toast
 import app.absentmotion.platform.rememberMediaPicker
@@ -52,6 +61,7 @@ import app.absentmotion.tools.saveToGallery
 import app.absentmotion.tools.shareCompressed
 import app.absentmotion.ui.export.ExportIcons
 import app.absentmotion.ui.theme.Am
+import app.absentmotion.ui.theme.animatedColor
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -249,5 +259,71 @@ internal fun SoundResult(result: Compressed, facts: String) {
             Text(result.file.name, color = Am.Navy, fontSize = 16.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
             Text(facts, color = Am.HomeDim, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
+    }
+}
+
+@Composable
+internal fun BarText(text: String, color: Color) {
+    Text(text, color = color, fontSize = 14.sp, lineHeight = 18.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
+}
+
+@Composable
+internal fun Label(text: String) {
+    Text(text, Modifier.padding(top = 14.dp, bottom = 6.dp), color = Am.Navy, fontSize = 15.sp, fontWeight = FontWeight.Bold)
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+internal fun Chips(labels: List<String>, selected: Int, enabled: Boolean, onSelect: (Int) -> Unit) {
+    FlowRow(Modifier.fillMaxWidth().alpha(if (enabled) 1f else 0.5f), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        labels.forEachIndexed { index, label ->
+            val on = index == selected
+            Box(
+                Modifier.heightIn(min = 38.dp).clip(RoundedCornerShape(10.dp))
+                    .background(animatedColor(if (on) Am.Navy else Am.Card))
+                    .border(1.dp, if (on) Am.Navy else Am.HomeLine, RoundedCornerShape(10.dp))
+                    .clickable(enabled = enabled) { onSelect(index) }
+                    .padding(horizontal = 14.dp, vertical = 8.dp),
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(label, color = if (on) Am.OnNavy else Am.Navy, fontSize = 14.sp, fontWeight = FontWeight.Medium)
+            }
+        }
+    }
+}
+
+@Composable
+internal fun PickCard(
+    picked: PickedMedia?,
+    unreadable: Boolean,
+    enabled: Boolean,
+    @StringRes emptyLabel: Int = R.string.compress_pick,
+    @StringRes unreadableLabel: Int = R.string.compress_unreadable,
+    onClick: () -> Unit,
+) {
+    Row(
+        Modifier.fillMaxWidth().heightIn(min = 72.dp).alpha(if (enabled) 1f else 0.5f).clip(RoundedCornerShape(12.dp))
+            .background(Am.Card).clickable(enabled = enabled, onClick = onClick).padding(14.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(Modifier.size(44.dp).background(Am.Navy, CircleShape), contentAlignment = Alignment.Center) {
+            Icon(if (picked == null) HomeIcons.ImportFile else HomeIcons.ProjectsTab, null, Modifier.size(22.dp), tint = Am.OnNavy)
+        }
+        Spacer(Modifier.width(12.dp))
+        Column(Modifier.weight(1f)) {
+            if (picked == null) {
+                Text(stringResource(emptyLabel), color = Am.Navy, fontSize = 16.sp, fontWeight = FontWeight.Bold)
+                if (unreadable) Text(stringResource(unreadableLabel), color = Am.Accent, fontSize = 13.sp)
+            } else {
+                Text(picked.name, color = Am.Navy, fontSize = 16.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                val info = "${picked.source.width}×${picked.source.height} · ${formatBytes(picked.source.bytes)}"
+                Text(info, color = Am.HomeDim, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+        }
+        Spacer(Modifier.width(8.dp))
+        Text(
+            stringResource(if (picked == null) R.string.compress_pick else R.string.compress_change),
+            color = Am.HomeAccent, fontSize = 14.sp, fontWeight = FontWeight.Bold,
+        )
     }
 }

@@ -82,7 +82,6 @@ fun EditorScreen(state: EditorState, onExit: () -> Unit) {
             val color = remember { arrayOfNulls<FullColor>(1) }.also { if (state.fullColor != null) it[0] = state.fullColor }[0]
             Presence(state.fullColor != null) { color?.let { PhoneScreen(onDismiss = { state.endGesture(); state.fullColor = null }, title = stringResource(R.string.color), onConfirm = { state.endGesture(); state.fullColor = null }) { Box(Modifier.fillMaxSize().presence(rise = 16.dp)) { FullColorPicker(state, it) } } } }
             if (state.cameraOpen) EditorCamera(state, scope)
-            if (state.recordOpen) RecordSheet(state, { state.recordOpen = false })
             if (deskLayout) SourcePickBar(state, Modifier.align(Alignment.BottomCenter).padding(16.dp).widthIn(max = 560.dp).fillMaxWidth().clip(androidx.compose.foundation.shape.RoundedCornerShape(12.dp)))
         }
     }
@@ -160,7 +159,6 @@ internal fun EditorTools(state: EditorState, scope: kotlinx.coroutines.Coroutine
     val context = LocalContext.current
     var shown by remember { mutableIntStateOf(state.toolOpen) }
     if (state.toolOpen != 0) shown = state.toolOpen
-    var compressFrom by remember { mutableStateOf<android.net.Uri?>(null) }
     val close = { state.toolOpen = 0 }
     BackHandler(state.toolOpen != 0) { close() }
     val add: (android.net.Uri) -> Unit = { uri ->
@@ -178,12 +176,8 @@ internal fun EditorTools(state: EditorState, scope: kotlinx.coroutines.Coroutine
                 scope.launch { state.oneStep { files.forEach { state.addToolResult(context, android.net.Uri.fromFile(it)) } } }
             }) { state.userTool = null }
             else when (shown) {
-                1 -> app.absentmotion.ui.home.CompressScreen(compressFrom) { close() }
                 3 -> app.absentmotion.ui.home.TrimScreen { close() }
                 4 -> app.absentmotion.ui.home.ExtractAudioScreen { close() }
-                5 -> app.absentmotion.ui.home.GifScreen { close() }
-                8 -> app.absentmotion.ui.home.ConvertImageScreen { close() }
-                9 -> app.absentmotion.ui.home.MergeScreen { close() }
             }
         }
     }

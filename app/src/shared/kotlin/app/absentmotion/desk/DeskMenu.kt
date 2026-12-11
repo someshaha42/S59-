@@ -69,7 +69,6 @@ import app.absentmotion.editor.split
 import app.absentmotion.i18n.AppText
 import app.absentmotion.platform.BackHandler
 import app.absentmotion.platform.Hint
-import app.absentmotion.platform.linkMediaFolder
 import app.absentmotion.ui.editor.ChromeIcons
 import app.absentmotion.ui.editor.PasteLabels
 import app.absentmotion.ui.editor.ShortcutItems
@@ -92,7 +91,6 @@ interface DeskMenuHost {
     val context: Context
     val editor: EditorState?
     val canStartProject: Boolean
-    val linkedFolders: List<Pair<String, () -> Unit>>
     val view: List<DeskMenuItem> get() = emptyList()
     val quit: (() -> Unit)? get() = null
     fun newProject()
@@ -112,7 +110,6 @@ fun deskMenus(host: DeskMenuHost): List<DeskMenuItem> {
     val chosen = editor?.chosenLayers?.isNotEmpty() == true
     val picked = editor?.selectedId != null || MultiSelect.active
     val style = chosen && editor.canPaste
-    val linked = host.linkedFolders
     val view = host.view
     val quit = host.quit
     val separator = DeskMenuItem.Separator
@@ -123,8 +120,6 @@ fun deskMenus(host: DeskMenuHost): List<DeskMenuItem> {
             separator,
             DeskMenuItem(t(R.string.desk_menu_import_media), editor != null) { host.importMedia() },
             DeskMenuItem(t(R.string.desk_menu_import_project), editor == null) { host.importProjects() },
-            DeskMenuItem(t(R.string.desk_menu_link_folder)) { linkMediaFolder() },
-            if (linked.isEmpty()) null else DeskMenuItem(t(R.string.desk_menu_unlink_folder), children = linked.map { (name, unlink) -> DeskMenuItem(name, run = unlink) }),
             separator,
             DeskMenuItem(t(R.string.export) + "…", editor != null, menuKey(Shortcut.Export), action = Shortcut.Export) { editor?.let { it.playing = false; it.exportOpen = true } },
             DeskMenuItem(t(R.string.desk_menu_close_project), editor != null, menuKey(Shortcut.CloseProject), action = Shortcut.CloseProject) { host.closeProject() },

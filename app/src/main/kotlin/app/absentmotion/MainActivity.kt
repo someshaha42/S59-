@@ -124,9 +124,6 @@ class MainActivity : ComponentActivity() {
     }
     private val filePicker = registerForActivityResult(androidx.activity.result.contract.ActivityResultContracts.OpenMultipleDocuments()) { MediaPicks.addPictures(it) }
     private val soundPicker = registerForActivityResult(androidx.activity.result.contract.ActivityResultContracts.OpenMultipleDocuments()) { MediaPicks.addSounds(it) }
-    private val treePicker = registerForActivityResult(androidx.activity.result.contract.ActivityResultContracts.OpenDocumentTree()) { uri ->
-        if (uri != null) app.absentmotion.platform.LinkedMediaTrees.picked(applicationContext, uri)
-    }
     private val projectPicker = registerForActivityResult(androidx.activity.result.contract.ActivityResultContracts.OpenMultipleDocuments()) { if (it.isNotEmpty()) importUris(it) }
     internal lateinit var store: ProjectStore
     internal lateinit var settings: AppSettings
@@ -161,10 +158,6 @@ class MainActivity : ComponentActivity() {
         override val context: Context get() = this@MainActivity
         override val editor: EditorState? get() = this@MainActivity.editor
         override val canStartProject: Boolean get() = editor == null && exportingFromList == null && deskSheet == null && app.absentmotion.ui.home.DeskModals.open == 0
-        override val linkedFolders: List<Pair<String, () -> Unit>> get() = app.absentmotion.platform.LinkedMediaTrees.saved(this@MainActivity).map { raw ->
-            val tree = Uri.parse(raw)
-            (app.absentmotion.platform.LinkedMediaTrees.folderName(tree) ?: raw) to { app.absentmotion.platform.LinkedMediaTrees.unlinkFor(tree) }
-        }
         override fun newProject() { deskNewTick++ }
         override fun openSettings() { deskSheet = DeskSheet.Settings }
         override fun importMedia() = MediaPicks.openFiles()
@@ -231,8 +224,6 @@ class MainActivity : ComponentActivity() {
             { filePicker.launch(arrayOf("image/*", "video/*", "audio/*")) },
             { soundPicker.launch(arrayOf("audio/*", "application/ogg", "application/x-flac")) },
         ) { editor?.projectId }
-        app.absentmotion.platform.LinkedMediaTrees.install(this, applicationContext) { treePicker.launch(null) }
-        app.absentmotion.media.MediaLibrarySource.linkedMedia = app.absentmotion.platform.LinkedMediaTrees::listVisual
         lifecycleScope.launch {
             androidx.compose.runtime.snapshotFlow { editor }.collectLatest { state ->
                 if (state == null) return@collectLatest
@@ -720,7 +711,6 @@ class MainActivity : ComponentActivity() {
         super.onDestroy()
         getSystemService(android.hardware.input.InputManager::class.java)?.unregisterInputDeviceListener(devices)
         MediaPicks.release(this)
-        app.absentmotion.platform.LinkedMediaTrees.release(this)
         crashSaver?.current = { null }
         engine.close()
     }

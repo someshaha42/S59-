@@ -95,7 +95,7 @@ class NativeEngine(internal val backend: Backend = Backend.GL) : AutoCloseable {
 
     fun forgetHeld() {}
 
-    val maxPictureSize: Int get() = 4096
+    val maxPictureSize: Int get() = 32768
 
     fun setPicture(uri: String, bitmap: Bitmap?, layerId: Long = 0, crop: Rect? = null): Boolean {
         val key = pictureKey(uri, layerId)
@@ -638,13 +638,9 @@ class NativeEngine(internal val backend: Backend = Backend.GL) : AutoCloseable {
         canvas.clipRect(0f, 0f, doc.width.toFloat(), doc.height.toFloat())
         if (drawBackground) {
             val bg = doc.bgColor
-            if (bg == app.absentmotion.model.BackgroundBlurArgb) {
-                drawBlurBackground(canvas, doc, timeMs, solo, soloIds, depth)
-            } else if (bg != 0) {
+            if (bg != 0) {
                 val bgPaint = Paint().apply { color = bg }
                 canvas.drawRect(0f, 0f, doc.width.toFloat(), doc.height.toFloat(), bgPaint)
-            } else {
-                drawCheckerboard(canvas, doc.width.toFloat(), doc.height.toFloat())
             }
         }
 
@@ -744,104 +740,6 @@ class NativeEngine(internal val backend: Backend = Backend.GL) : AutoCloseable {
             }
         }
         canvas.restore()
-    }
-
-    private fun drawBlurBackground(
-        canvas: Canvas,
-        doc: Scene,
-        timeMs: Int,
-        solo: Int,
-        soloIds: Set<Long>,
-        depth: Int,
-    ) {
-        val w = doc.width.toFloat()
-        val h = doc.height.toFloat()
-        val basePaint = Paint().apply { color = 0xFF12141A.toInt() }
-        canvas.drawRect(0f, 0f, w, h, basePaint)
-
-        val maxDim = 96
-        val scale = maxDim.toFloat() / maxOf(doc.width, doc.height).coerceAtLeast(1)
-        val bw = (doc.width * scale).roundToInt().coerceAtLeast(16)
-        val bh = (doc.height * scale).roundToInt().coerceAtLeast(16)
-        val small = Bitmap.createBitmap(bw, bh, Bitmap.Config.ARGB_8888)
-        try {
-            val smallCanvas = Canvas(small)
-            smallCanvas.scale(bw.toFloat() / doc.width.coerceAtLeast(1), bh.toFloat() / doc.height.coerceAtLeast(1))
-            drawSceneContent(
-                smallCanvas,
-                doc,
-                timeMs,
-                solo,
-                soloIds,
-                gridSpacing = 0f,
-                drawBackground = false,
-                depth = depth + 1,
-            )
-            fastBoxBlur(small, 6)
-            val paint = Paint(Paint.FILTER_BITMAP_FLAG)
-            val src = Rect(0, 0, bw, bh)
-            val dst = RectF(0f, 0f, w, h)
-            canvas.drawBitmap(small, src, dst, paint)
-            val scrimPaint = Paint().apply { color = 0x33000000.toInt() }
-            canvas.drawRect(0f, 0f, w, h, scrimPaint)
-        } catch (_: Throwable) {
-        } finally {
-            small.recycle()
-        }
-    }
-
-    private fun fastBoxBlur(bitmap: Bitmap, radius: Int) {
-        if (radius < 1) return
-        val w = bitmap.width
-        val h = bitmap.height
-        val pix = IntArray(w * h)
-        bitmap.getPixels(pix, 0, w, 0, 0, w, h)
-        val temp = IntArray(w * h)
-        val div = 2 * radius + 1
-        for (y in 0 until h) {
-            val row = y * w
-            var aSum = 0; var rSum = 0; var gSum = 0; var bSum = 0
-            for (i in -radius..radius) {
-                val c = pix[row + i.coerceIn(0, w - 1)]
-                aSum += (c ushr 24) and 0xFF
-                rSum += (c ushr 16) and 0xFF
-                gSum += (c ushr 8) and 0xFF
-                bSum += c and 0xFF
-            }
-            for (x in 0 until w) {
-                temp[row + x] = ((aSum / div) shl 24) or ((rSum / div) shl 16) or ((gSum / div) shl 8) or (bSum / div)
-                val xLeft = (x - radius).coerceIn(0, w - 1)
-                val xRight = (x + radius + 1).coerceIn(0, w - 1)
-                val cLeft = pix[row + xLeft]
-                val cRight = pix[row + xRight]
-                aSum += ((cRight ushr 24) and 0xFF) - ((cLeft ushr 24) and 0xFF)
-                rSum += ((cRight ushr 16) and 0xFF) - ((cLeft ushr 16) and 0xFF)
-                gSum += ((cRight ushr 8) and 0xFF) - ((cLeft ushr 8) and 0xFF)
-                bSum += (cRight and 0xFF) - (cLeft and 0xFF)
-            }
-        }
-        for (x in 0 until w) {
-            var aSum = 0; var rSum = 0; var gSum = 0; var bSum = 0
-            for (i in -radius..radius) {
-                val c = temp[i.coerceIn(0, h - 1) * w + x]
-                aSum += (c ushr 24) and 0xFF
-                rSum += (c ushr 16) and 0xFF
-                gSum += (c ushr 8) and 0xFF
-                bSum += c and 0xFF
-            }
-            for (y in 0 until h) {
-                pix[y * w + x] = ((aSum / div) shl 24) or ((rSum / div) shl 16) or ((gSum / div) shl 8) or (bSum / div)
-                val yTop = (y - radius).coerceIn(0, h - 1)
-                val yBot = (y + radius + 1).coerceIn(0, h - 1)
-                val cTop = temp[yTop * w + x]
-                val cBot = temp[yBot * w + x]
-                aSum += ((cBot ushr 24) and 0xFF) - ((cTop ushr 24) and 0xFF)
-                rSum += ((cBot ushr 16) and 0xFF) - ((cTop ushr 16) and 0xFF)
-                gSum += ((cBot ushr 8) and 0xFF) - ((cTop ushr 8) and 0xFF)
-                bSum += (cBot and 0xFF) - (cTop and 0xFF)
-            }
-        }
-        bitmap.setPixels(pix, 0, w, 0, 0, w, h)
     }
 
     private fun applyFxClips(canvas: Canvas, fx: LayerFxState, hw: Float, hh: Float) {
@@ -960,26 +858,6 @@ class NativeEngine(internal val backend: Backend = Backend.GL) : AutoCloseable {
             depth = depth + 1,
         )
         canvas.restoreToCount(save)
-    }
-
-    private fun drawCheckerboard(canvas: Canvas, w: Float, h: Float) {
-        val light = Paint().apply { color = 0xFF222228.toInt() }
-        val dark = Paint().apply { color = 0xFF1A1A20.toInt() }
-        canvas.drawRect(0f, 0f, w, h, dark)
-        val step = max(24f, min(w, h) / 16f)
-        var row = 0
-        var y = 0f
-        while (y < h) {
-            var col = row % 2
-            var x = 0f
-            while (x < w) {
-                if (col % 2 == 0) canvas.drawRect(x, y, min(w, x + step), min(h, y + step), light)
-                x += step
-                col++
-            }
-            y += step
-            row++
-        }
     }
 
     private fun drawShapeLayer(canvas: Canvas, layer: Layer, overrideColor: Int? = null) {

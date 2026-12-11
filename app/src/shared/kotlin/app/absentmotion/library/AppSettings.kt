@@ -214,7 +214,7 @@ class AppSettings(private val context: Context) {
         }
 
     private fun savedTools(key: String) = prefs.getString(key, null)?.split(',').orEmpty()
-    private fun knownTools(): Set<String> = if (prefs.contains("toolsKnown")) savedTools("toolsKnown").toSet() else app.absentmotion.ui.home.DefaultToolOrder.toSet() - "merge"
+    private fun knownTools(): Set<String> = if (prefs.contains("toolsKnown")) savedTools("toolsKnown").toSet() else app.absentmotion.ui.home.DefaultToolOrder.toSet()
     private var toolsHiddenState by mutableStateOf(
         if (prefs.contains("toolsHidden")) app.absentmotion.ui.home.toolSet(savedTools("toolsHidden") + (app.absentmotion.ui.home.DefaultHiddenTools - knownTools()))
         else app.absentmotion.ui.home.DefaultHiddenTools,
@@ -265,9 +265,13 @@ class AppSettings(private val context: Context) {
 
     var newProject: NewProjectChoice
         get() = NewProjectChoice(
-            prefs.getString("np.aspect", "1:1")!!, prefs.getInt("np.resolution", 1080),
+            prefs.getString("np.aspect", "1:1")!!,
+            if (prefs.getInt("np.resolution", 1080) == 720) 720 else 1080,
             prefs.getInt("np.customWidth", 1280), prefs.getInt("np.customHeight", 720),
-            prefs.getInt("np.fps", 60), prefs.getInt("np.background", 0),
+            prefs.getInt("np.fps", 60),
+            prefs.getInt("np.background", 0xFF000000.toInt()).let {
+                if (it == 0xFF000000.toInt() || it == 0xFFFFFFFF.toInt() || it == 0xFF00B140.toInt()) it else 0xFF000000.toInt()
+            },
         )
         set(v) = prefs.edit().putString("np.aspect", v.aspect).putInt("np.resolution", v.resolution)
             .putInt("np.customWidth", v.customWidth).putInt("np.customHeight", v.customHeight)

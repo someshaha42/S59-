@@ -1,6 +1,5 @@
 package app.absentmotion.ui.editor
 
-import app.absentmotion.ui.home.blurSwatch
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -145,13 +144,8 @@ internal fun DeskSettings(state: EditorState, modifier: Modifier = Modifier, hea
         DeskSetting(stringResource(R.string.menu_frame_rate)) { DeskSelect("${scene.fps} fps", FrameRates.map { "$it fps" }) { change(fps = FrameRates[it]) } }
         DeskSetting(stringResource(R.string.menu_background)) {
             Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
-                val presets = Backgrounds.map { it.argb }
-                val matched = Backgrounds.firstOrNull { it.argb == scene.bgColor || (it.argb == 0 && scene.bgColor ushr 24 == 0) }
-                Backgrounds.forEach { choice -> DeskSwatch(Color(choice.argb), choice.argb == 0, matched === choice, stringResource(choice.name), blur = choice.argb == app.absentmotion.model.BackgroundBlurArgb) { change(bgColor = choice.argb) } }
-                DeskSwatch(Color(scene.bgColor), false, matched == null || scene.bgColor !in presets, stringResource(R.string.menu_custom), picker = true) {
-                    focus.clearFocus()
-                    state.fullColor = FullColor(scene.bgColor) { color, drag -> state.edit(if (drag) "desk-background" else null) { it.withSettings(it.width, it.height, it.fps, color) } }
-                }
+                val matched = Backgrounds.firstOrNull { it.argb == scene.bgColor } ?: Backgrounds.first()
+                Backgrounds.forEach { choice -> DeskSwatch(Color(choice.argb), matched === choice, stringResource(choice.name)) { change(bgColor = choice.argb) } }
             }
         }
         DeskSetting(stringResource(R.string.desk_duration)) { Text(TimelineMath.timecode(scene.lastFrame + 1, scene.fps), color = Am.OnDark, fontSize = 13.sp) }
@@ -178,18 +172,10 @@ private fun DeskChip(label: String, selected: Boolean, modifier: Modifier, onCli
 }
 
 @Composable
-private fun DeskSwatch(color: Color, transparent: Boolean, selected: Boolean, description: String, blur: Boolean = false, picker: Boolean = false, onClick: () -> Unit) {
+private fun DeskSwatch(color: Color, selected: Boolean, description: String, onClick: () -> Unit) {
     app.absentmotion.platform.Hint(description) {
-        val fill = when {
-            blur -> Modifier.blurSwatch()
-            transparent -> Modifier.background(Color(0xFFCCCCCC))
-            else -> Modifier.background(color)
-        }
-        Box(Modifier.size(24.dp).clip(CircleShape).then(fill)
-            .border(if (selected) 2.dp else 1.dp, if (selected) Am.Accent else Color(0x40808080), CircleShape).handCursor().clickable(onClick = onClick), Alignment.Center) {
-            if (transparent) Text("/", color = Color(0xFFE44D4D), fontSize = 14.sp)
-            if (picker) Icon(ChromeIcons.Pencil, null, Modifier.size(12.dp), tint = if (color.red * 0.3f + color.green * 0.6f + color.blue * 0.1f > 0.55f) Color.Black else Color.White)
-        }
+        Box(Modifier.size(24.dp).clip(CircleShape).background(color)
+            .border(if (selected) 2.dp else 1.dp, if (selected) Am.Accent else Color(0x40808080), CircleShape).handCursor().clickable(onClick = onClick))
     }
 }
 

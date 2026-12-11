@@ -14,9 +14,8 @@ enum class ExportKind { Video, Frame, Gif, Xml, Audio }
 data class Resolution(val label: String, val shortSide: Int)
 
 val VideoResolutions = listOf(
-    Resolution("2160p (4k)", 2160), Resolution("1440p (QHD)", 1440), Resolution("1080p (FHD)", 1080),
-    Resolution("720p (HD)", 720), Resolution("540p (SD)", 540), Resolution("360p", 360),
-    Resolution("270p", 270), Resolution("180p", 180),
+    Resolution("1080p (FHD)", 1080),
+    Resolution("720p (HD)", 720),
 )
 
 val GifResolutions = VideoResolutions.filter { it.shortSide <= 720 }
@@ -132,9 +131,9 @@ fun defaultSettings(kind: ExportKind, scene: Scene): ExportSettings = when (kind
         scene.fps,
         container = Container.Mp4,
     )
-    ExportKind.Gif -> ExportSettings(360, 15)
-    ExportKind.Audio -> ExportSettings(360, 30, audioFormat = AudioFormat.Mp3)
-    else -> ExportSettings(360, 30)
+    ExportKind.Gif -> ExportSettings(720, 15)
+    ExportKind.Audio -> ExportSettings(720, 30, audioFormat = AudioFormat.Mp3)
+    else -> ExportSettings(720, 30)
 }
 
 fun resolutionLabel(shortSide: Int): String = VideoResolutions.firstOrNull { it.shortSide == shortSide }?.label ?: "${shortSide}p"

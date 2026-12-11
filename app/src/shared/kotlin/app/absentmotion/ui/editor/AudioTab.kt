@@ -102,13 +102,10 @@ internal fun AudioTab(state: EditorState, modifier: Modifier, library: AddLibrar
     val activity = LocalActivity.current
     val scope = LocalEditorScope.current
     var browsing by remember { mutableStateOf(false) }
-    var search by remember { mutableStateOf("") }
     var view by remember { mutableStateOf(state.settings.soundView) }
-    val query = debounced(search)
-    val sorted by produceState(emptyList<DeviceAudio>(), library.audio, view.sort, view.descending) {
+    val shown by produceState(emptyList<DeviceAudio>(), library.audio, view.sort, view.descending) {
         value = withContext(Dispatchers.Default) { library.audio.sortedSounds(view) }
     }
-    val shown = remember(sorted, query) { sorted.filter { matchesSearch(query, it.title, it.artist, it.name, it.album) } }
     val prefs = remember { context.getSharedPreferences("media", Context.MODE_PRIVATE) }
     fun granted() = context.checkSelfPermission(AudioPermission) == PackageManager.PERMISSION_GRANTED
     var allowed by remember { mutableStateOf(granted()) }
@@ -145,17 +142,11 @@ internal fun AudioTab(state: EditorState, modifier: Modifier, library: AddLibrar
     val tall = LocalSideLibrary.current
     val cell = if (tall) Modifier.fillMaxWidth().height(84.dp) else Modifier.width(80.dp).fillMaxHeight()
     Column(modifier) {
-        SearchField(search, { search = it }, Modifier.padding(start = 6.dp, end = 6.dp, top = 6.dp).fillMaxWidth().height(32.dp), hint = stringResource(R.string.audiotab_search_hint))
         val cells: androidx.compose.foundation.lazy.grid.LazyGridScope.() -> Unit = {
             item(key = "viewAll") { ActionTile(cell, stringResource(R.string.view_all), { MediaGridIcon(Modifier.size(20.dp)) }) { browsing = true } }
             item(key = "files") { ActionTile(cell, stringResource(R.string.sounds_from_files), { Icon(TextIcons.Import, null, Modifier.size(20.dp), tint = Am.OnDark) }, ::fromFiles) }
-            if (app.absentmotion.platform.PlatformFeatures.linkFolders) item(key = "folder") { ActionTile(cell, app.absentmotion.platform.linkFolderLabel(), { Icon(app.absentmotion.ui.home.HomeIcons.Folder, null, Modifier.size(20.dp), tint = Am.OnDark) }) { app.absentmotion.platform.linkMediaFolder() } }
-            item(key = "record") { ActionTile(cell, stringResource(R.string.audio_record), { Icon(PanelIcons.Mic, null, Modifier.size(20.dp), tint = Am.OnDark) }) { preview.stop(); state.recordOpen = true } }
             if (!allowed) item(key = "access", span = { GridItemSpan(maxLineSpan) }) {
                 AccessNotice((if (tall) Modifier.fillMaxWidth().height(120.dp) else Modifier.width(168.dp).fillMaxHeight()).padding(6.dp), blocked, ::ask)
-            }
-            if (shown.isEmpty() && query.isNotBlank()) item(key = "none", span = { GridItemSpan(maxLineSpan) }) {
-                NoMatches(query, R.string.search_no_sounds, if (tall) Modifier.fillMaxWidth().height(84.dp) else Modifier.width(200.dp).fillMaxHeight())
             }
             items(shown, key = { it.uri }) { file ->
                 val (top, bottom) = TilePalettes[file.title.hashCode().mod(TilePalettes.size)]
@@ -222,15 +213,12 @@ private fun SoundLibrary(
     all: List<DeviceAudio>, view: SoundView, allowed: Boolean, blocked: Boolean, preview: SoundPreview, busy: Boolean,
     onView: (SoundView) -> Unit, onAsk: () -> Unit, onFiles: () -> Unit, onAdd: (DeviceAudio) -> Unit, onClose: () -> Unit,
 ) {
-    var search by remember { mutableStateOf("") }
     var shelfKey by remember { mutableStateOf<String?>(null) }
     var sortOpen by remember { mutableStateOf(false) }
-    val query = debounced(search)
     val found by key(view.group) {
-        produceState<Pair<List<DeviceAudio>, List<SoundShelf>>?>(null, all, view, query) {
+        produceState<Pair<List<DeviceAudio>, List<SoundShelf>>?>(null, all, view) {
             value = withContext(Dispatchers.Default) {
-                val matching = all.filter { matchesSearch(query, it.title, it.artist, it.name, it.album) }
-                if (view.group == SoundGroup.Songs) matching.sortedSounds(view) to emptyList() else emptyList<DeviceAudio>() to matching.shelves(view)
+                if (view.group == SoundGroup.Songs) all.sortedSounds(view) to emptyList() else emptyList<DeviceAudio>() to all.shelves(view)
             }
         }
     }
@@ -269,7 +257,6 @@ private fun SoundLibrary(
                 }
                 Box(Modifier.width(8.dp))
             }
-            SearchField(search, { search = it }, Modifier.padding(horizontal = 10.dp).fillMaxWidth().height(38.dp), hint = stringResource(R.string.audiotab_search_hint))
             Row(Modifier.fillMaxWidth().height(44.dp).padding(horizontal = 6.dp)) {
                 SoundGroup.entries.forEach { group ->
                     val active = group == view.group
@@ -285,14 +272,14 @@ private fun SoundLibrary(
                 AccessNotice(Modifier.fillMaxWidth().height(116.dp).padding(horizontal = 10.dp, vertical = 6.dp), blocked, onAsk)
             }
             val result = found
-            val empty = result != null && result.first.isEmpty() && result.second.isEmpty() && (query.isNotBlank() || allowed)
+            val empty = result != null && result.first.isEmpty() && result.second.isEmpty() && allowed
             if (view.group.showsShelfGrid(shelfOpen = shelf != null)) {
                 SoundShelfGrid(result?.second.orEmpty(), view.group, Modifier.fillMaxWidth().weight(1f), gridState, header = {
                     if (shelfKey == null) {
                         item(key = "files", span = { GridItemSpan(maxLineSpan) }) { FilesRow(onFiles) }
                         if (!allowed) item(key = "access", span = { GridItemSpan(maxLineSpan) }) { access() }
                     }
-                    if (empty) item(key = "none", span = { GridItemSpan(maxLineSpan) }) { SoundLibraryEmpty(query) }
+                    if (empty) item(key = "none", span = { GridItemSpan(maxLineSpan) }) { SoundLibraryEmpty() }
                 }) { shelfKey = it.key }
             } else {
                 LazyColumn(Modifier.fillMaxWidth().weight(1f)) {
@@ -301,7 +288,7 @@ private fun SoundLibrary(
                         if (!allowed) item(key = "access") { access() }
                     }
                     items(shelf?.sounds ?: result?.first.orEmpty(), key = { it.uri }) { SoundRow(it, preview, busy, onAdd) }
-                    if (empty) item(key = "none") { SoundLibraryEmpty(query) }
+                    if (empty) item(key = "none") { SoundLibraryEmpty() }
                 }
             }
         }
@@ -335,9 +322,8 @@ private fun FilesRow(onFiles: () -> Unit) {
 }
 
 @Composable
-private fun SoundLibraryEmpty(query: String) {
-    if (query.isNotBlank()) NoMatches(query, R.string.search_no_sounds, Modifier.fillMaxWidth().height(96.dp))
-    else Box(Modifier.fillMaxWidth().height(96.dp), Alignment.Center) {
+private fun SoundLibraryEmpty() {
+    Box(Modifier.fillMaxWidth().height(96.dp), Alignment.Center) {
         Text(stringResource(R.string.sounds_empty), Modifier.padding(horizontal = 16.dp), color = Am.OnDarkDim, fontSize = 13.sp, textAlign = TextAlign.Center)
     }
 }

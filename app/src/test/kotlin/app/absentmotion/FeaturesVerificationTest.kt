@@ -1,13 +1,16 @@
 package app.absentmotion
 
 import app.absentmotion.export.AudioFormat
+import app.absentmotion.export.BackgroundBlack
 import app.absentmotion.export.Container
 import app.absentmotion.export.ExportKind
 import app.absentmotion.export.ExportSettings
 import app.absentmotion.export.Mp3Encoder
+import app.absentmotion.export.VideoResolutions
 import app.absentmotion.export.defaultSettings
 import app.absentmotion.export.fixedFormat
-import app.absentmotion.model.BackgroundBlurArgb
+import app.absentmotion.media.pictureLimit
+import app.absentmotion.media.pictureSample
 import app.absentmotion.model.Layer
 import app.absentmotion.model.MotionSlot
 import app.absentmotion.model.Scene
@@ -19,6 +22,8 @@ import app.absentmotion.model.motion
 import app.absentmotion.model.parseColor
 import app.absentmotion.model.resolveTransitionCuts
 import app.absentmotion.model.withTransition
+import app.absentmotion.ui.home.DefaultHiddenTools
+import app.absentmotion.ui.home.DefaultToolOrder
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
@@ -27,14 +32,26 @@ import org.junit.Test
 class FeaturesVerificationTest {
 
     @Test
-    fun testBlurBackgroundParsingAndFormatting() {
-        assertEquals(BackgroundBlurArgb, parseColor("blur"))
-        assertEquals(BackgroundBlurArgb, parseColor("BLUR"))
-        assertEquals(BackgroundBlurArgb, parseColor("#01000000"))
-        assertEquals("blur", formatColor(BackgroundBlurArgb))
+    fun testDefaultBlackBackgroundAndRemovedBlurFallback() {
+        assertEquals(BackgroundBlack, parseColor("blur"))
+        assertEquals(BackgroundBlack, parseColor("BLUR"))
+        assertEquals(BackgroundBlack, parseColor("#01000000"))
+        assertEquals("#ff000000", formatColor(BackgroundBlack))
 
-        val scene = Scene.create("BlurProject", 1080, 1920, 30, BackgroundBlurArgb)
-        assertEquals(BackgroundBlurArgb, scene.bgColor)
+        val defaultScene = Scene(XmlNode("scene", linkedMapOf("title" to "Default")))
+        assertEquals(BackgroundBlack, defaultScene.bgColor)
+
+        val scene = Scene.create("BlackProject", 1080, 1920, 30, BackgroundBlack)
+        assertEquals(BackgroundBlack, scene.bgColor)
+    }
+
+    @Test
+    fun testExportResolutionsAndToolDefaultsAndUncappedImports() {
+        assertEquals(listOf(1080, 720), VideoResolutions.map { it.shortSide })
+        assertEquals(listOf("trim", "extract"), DefaultToolOrder)
+        assertTrue(DefaultHiddenTools.isEmpty())
+        assertEquals(16384, pictureLimit(16384, 1080))
+        assertEquals(1, pictureSample(8000, Int.MAX_VALUE))
     }
 
     @Test

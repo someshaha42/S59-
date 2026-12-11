@@ -2597,12 +2597,9 @@
     <string name="cutout_edge_hint">Suavize a borda do recorte ou mova-a para fora ou para dentro. A pré-visualização muda enquanto você arrasta.</string>
     <string name="cutout_edge_reset">Redefinir</string>
     <string name="cutout_edge_photo">A borda é definida quando o recorte é feito. Para alterá-la, use Remover fundo novamente: ele recomeça a partir da foto original.</string>
-    <string name="prerender">Pré-renderizar</string>
-    <string name="prerender_progress">Pré-renderizando %1$d%%</string>
-    <string name="prerender_playing">Pré-renderizado</string>
-    <string name="prerender_outdated">A pré-renderização está desatualizada.</string>
-    <string name="prerender_again">Pré-renderizar novamente</string>
-    <string name="caption_outline_thickness">Espessura</string>
+<string name="prerender_progress">Pré-renderizando %1$d%%</string>
+<string name="prerender_outdated">A pré-renderização está desatualizada.</string>
+<string name="caption_outline_thickness">Espessura</string>
     <string name="caption_outline_color">Cor do contorno</string>
     <string name="caption_custom_color">Personalizado</string>
     <string name="multi_animation">Animar tudo</string>

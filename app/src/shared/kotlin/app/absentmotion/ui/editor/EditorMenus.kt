@@ -1,6 +1,5 @@
 package app.absentmotion.ui.editor
 
-import app.absentmotion.ui.home.blurSwatch
 import app.absentmotion.ui.editor.panels.buttonLabel
 import app.absentmotion.ui.adaptive.deskLayout
 import app.absentmotion.platform.Toast
@@ -406,19 +405,16 @@ internal const val MAX_SIDE = 4096
 internal const val CUSTOM = "custom"
 
 internal val Resolutions = listOf(
-    2160 to "2160p (4k)", 1440 to "1440p (QHD)", 1080 to "1080p (FHD)", 720 to "720p (HD)",
-    540 to "540p (SD)", 360 to "360p", 270 to "270p", 180 to "180p",
+    1080 to "1080p (FHD)", 720 to "720p (HD)",
 )
 internal val FrameRates = app.absentmotion.ui.home.FrameRates
 
 internal class BackgroundChoice(@StringRes val name: Int, val argb: Int)
 
 internal val Backgrounds = listOf(
-    BackgroundChoice(R.string.menu_bg_black, 0xFF000000.toInt()), BackgroundChoice(R.string.menu_bg_white, 0xFFFFFFFF.toInt()),
-    BackgroundChoice(R.string.menu_bg_light_grey, 0xFFD8D8D8.toInt()), BackgroundChoice(R.string.menu_bg_green, 0xFF00B140.toInt()),
-    BackgroundChoice(R.string.menu_bg_blue, 0xFF0047BB.toInt()),
-    BackgroundChoice(R.string.bg_blur, app.absentmotion.model.BackgroundBlurArgb),
-    BackgroundChoice(R.string.menu_bg_transparent, 0x00000000),
+    BackgroundChoice(R.string.menu_bg_black, 0xFF000000.toInt()),
+    BackgroundChoice(R.string.menu_bg_white, 0xFFFFFFFF.toInt()),
+    BackgroundChoice(R.string.menu_bg_green, 0xFF00B140.toInt()),
 )
 
 internal class Aspect(val key: String, val w: Int, val h: Int, val boxW: Dp, val boxH: Dp)
@@ -523,8 +519,8 @@ private fun SettingsPanel(state: EditorState, onDismiss: () -> Unit, modifier: M
         }
         Spacer(Modifier.height(10.dp))
         SettingRow(stringResource(R.string.menu_background)) {
-            val shown = Backgrounds.firstOrNull { it.argb == scene.bgColor || (it.argb ushr 24 == 0 && scene.bgColor ushr 24 == 0) }
-            Dropdown(stringResource(shown?.name ?: R.string.menu_custom), swatch = scene.bgColor) { close ->
+            val shown = Backgrounds.firstOrNull { it.argb == scene.bgColor } ?: Backgrounds.first()
+            Dropdown(stringResource(shown.name), swatch = shown.argb) { close ->
                 Backgrounds.forEachIndexed { i, choice ->
                     PickRow(stringResource(choice.name), swatch = choice.argb, divider = i < Backgrounds.lastIndex) { change(bgColor = choice.argb); close() }
                 }
@@ -660,26 +656,7 @@ private fun PickRow(text: String, swatch: Int? = null, divider: Boolean, onClick
 @Composable
 private fun Swatch(argb: Int) {
     val shape = RoundedCornerShape(5.dp)
-    val fill = when {
-        argb == app.absentmotion.model.BackgroundBlurArgb -> Modifier.blurSwatch()
-        argb ushr 24 == 0 -> Modifier.checkerboard(3.dp)
-        else -> Modifier.background(Color(argb))
-    }
-    Box(Modifier.size(24.dp).clip(shape).then(fill).border(1.dp, Color(0x40808080), shape))
-}
-
-private fun Modifier.checkerboard(cell: Dp): Modifier = drawWithCache {
-    val c = cell.toPx()
-    val dark = Path()
-    for (row in 0 until (size.height / c).toInt() + 1) {
-        for (col in 0 until (size.width / c).toInt() + 1) {
-            if ((row + col) % 2 == 0) dark.addRect(Rect(col * c, row * c, (col + 1) * c, (row + 1) * c))
-        }
-    }
-    onDrawBehind {
-        drawRect(Color(0xFFE5E5E5))
-        drawPath(dark, Color(0xFFCCCCCC))
-    }
+    Box(Modifier.size(24.dp).clip(shape).background(Color(argb)).border(1.dp, Color(0x40808080), shape))
 }
 
 @Composable

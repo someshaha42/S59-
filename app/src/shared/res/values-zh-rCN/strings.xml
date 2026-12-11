@@ -2529,12 +2529,9 @@
     <string name="cutout_edge_hint">柔化抠图边缘，或向外、向内移动边缘。拖动时预览会随之变化。</string>
     <string name="cutout_edge_reset">重置</string>
     <string name="cutout_edge_photo">抠图时会设置边缘。如需更改，请重新运行去除背景，将从原始照片重新开始。</string>
-    <string name="prerender">预渲染</string>
-    <string name="prerender_progress">正在预渲染 %1$d%%</string>
-    <string name="prerender_playing">已预渲染</string>
-    <string name="prerender_outdated">预渲染已过期。</string>
-    <string name="prerender_again">重新预渲染</string>
-    <string name="caption_outline_thickness">粗细</string>
+<string name="prerender_progress">正在预渲染 %1$d%%</string>
+<string name="prerender_outdated">预渲染已过期。</string>
+<string name="caption_outline_thickness">粗细</string>
     <string name="caption_outline_color">轮廓颜色</string>
     <string name="caption_custom_color">自定义</string>
     <string name="multi_animation">全部添加动画</string>

@@ -7,7 +7,6 @@ import androidx.compose.ui.zIndex
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.foundation.gestures.scrollBy
 import kotlin.math.abs
-import android.net.Uri
 import androidx.compose.animation.core.Animatable
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -96,9 +95,9 @@ import app.absentmotion.ui.theme.animatedColor
 import kotlin.math.roundToInt
 import app.absentmotion.ui.HoldName
 
-internal val DefaultToolOrder = listOf("compress", "trim", "extract", "gif", "merge", "convert")
+internal val DefaultToolOrder = listOf("trim", "extract")
 
-internal val DefaultHiddenTools = setOf("gif", "merge", "convert")
+internal val DefaultHiddenTools = emptySet<String>()
 
 internal fun toolOrder(saved: List<String>): List<String> {
     val valid = DefaultToolOrder.toSet()
@@ -116,13 +115,9 @@ internal fun toolSet(saved: Collection<String>): Set<String> = saved.map { it.tr
 internal class ToolInfo(val icon: ImageVector, val title: Int, val about: Int, val open: Int)
 
 internal fun toolInfo(id: String): ToolInfo = when (id) {
-    "compress" -> ToolInfo(HomeIcons.Compress, R.string.tools_compress, R.string.tools_compress_about, 1)
     "trim" -> ToolInfo(HomeIcons.Trim, R.string.tools_trim, R.string.tools_trim_about, 3)
     "extract" -> ToolInfo(HomeIcons.Audio, R.string.tools_extract, R.string.tools_extract_about, 4)
-    "gif" -> ToolInfo(HomeIcons.Gif, R.string.tools_gif, R.string.tools_gif_about, 5)
-    "merge" -> ToolInfo(HomeIcons.Merge, R.string.tools_merge, R.string.tools_merge_about, 9)
-    "convert" -> ToolInfo(HomeIcons.ImageConvert, R.string.tools_convert_image, R.string.tools_convert_image_about, 8)
-    else -> ToolInfo(HomeIcons.Compress, R.string.tools_compress, R.string.tools_compress_about, 1)
+    else -> ToolInfo(HomeIcons.Trim, R.string.tools_trim, R.string.tools_trim_about, 3)
 }
 
 internal fun projectTools(settings: AppSettings): List<String> = settings.projectToolOrder.filter {
@@ -149,7 +144,6 @@ internal fun ToolsCustomizeButton(onCustomize: () -> Unit, modifier: Modifier = 
 @Composable
 internal fun ToolsTab(modifier: Modifier, store: ProjectStore, settings: AppSettings, customizing: Boolean = false, onCustomizing: (Boolean) -> Unit = {}, onOpen: (String) -> Unit) {
     var open by rememberSaveable { mutableIntStateOf(0) }
-    var compressFrom by remember { mutableStateOf<Uri?>(null) }
     var adding by remember { mutableStateOf(false) }
     var userOpen by remember { mutableStateOf<app.absentmotion.tools.custom.InstalledTool?>(null) }
     val order = settings.toolOrder.filterNot { it in settings.toolsHidden }
@@ -157,7 +151,6 @@ internal fun ToolsTab(modifier: Modifier, store: ProjectStore, settings: AppSett
     val cardFor: @Composable (String, Modifier) -> Unit = { id, m ->
         val tool = toolInfo(id)
         ToolCard(tool.icon, stringResource(tool.title), stringResource(tool.about), modifier = m) {
-            compressFrom = null
             open = tool.open
         }
     }
@@ -182,12 +175,8 @@ internal fun ToolsTab(modifier: Modifier, store: ProjectStore, settings: AppSett
         Spacer(Modifier.height(28.dp))
     }
     when (open) {
-        1 -> CompressScreen(compressFrom) { open = 0; compressFrom = null }
         3 -> TrimScreen { open = 0 }
         4 -> ExtractAudioScreen { open = 0 }
-        5 -> GifScreen { open = 0 }
-        8 -> ConvertImageScreen { open = 0 }
-        9 -> MergeScreen { open = 0 }
     }
     if (customizing) CustomizeToolsSheet(settings) { onCustomizing(false) }
     if (adding) AddToolsSheet(settings) { adding = false }
@@ -392,9 +381,8 @@ internal fun mediaProject(title: String, media: MediaDeclaration): Scene {
     val width = if (turned) media.height else media.width
     val height = if (turned) media.width else media.height
     check(width > 0 && height > 0)
-    val scale = minOf(1.0, 3840.0 / maxOf(width, height))
-    val w = ((width * scale).roundToInt() / 2 * 2).coerceAtLeast(32)
-    val h = ((height * scale).roundToInt() / 2 * 2).coerceAtLeast(32)
+    val w = (width / 2 * 2).coerceAtLeast(32)
+    val h = (height / 2 * 2).coerceAtLeast(32)
     val fps = (media.fps ?: 30f).roundToInt().coerceIn(12, 60)
     return Scene.create(title, w, h, fps, 0xFF000000.toInt())
 }

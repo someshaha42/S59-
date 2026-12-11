@@ -112,8 +112,7 @@ internal fun EditorState.toolProject(context: Context): app.absentmotion.tools.c
         val s = scene
         val w = s.node["exportWidth"]?.toIntOrNull()?.takeIf { it > 0 } ?: s.width
         val h = s.node["exportHeight"]?.toIntOrNull()?.takeIf { it > 0 } ?: s.height
-        val fit = minOf(1f, 4096f / maxOf(w, h, 1))
-        return engine.stillPng(s, (ms ?: timeMs).coerceIn(0, maxOf(s.totalTime - 1, 0)), maxOf(1, (w * fit).toInt()), maxOf(1, (h * fit).toInt()), out)
+        return engine.stillPng(s, (ms ?: timeMs).coerceIn(0, maxOf(s.totalTime - 1, 0)), maxOf(1, w), maxOf(1, h), out)
     }
 
     override fun info(): Map<String, Any?> = scene.let { s ->
@@ -151,7 +150,7 @@ internal fun EditorState.toolProject(context: Context): app.absentmotion.tools.c
 }
 
 private fun app.absentmotion.model.Scene.withToolKeys(change: app.absentmotion.tools.custom.KeyChange): app.absentmotion.model.Scene {
-    val layer = layer(change.layerId)?.takeIf { !it.locked } ?: return this
+    val layer = layer(change.layerId) ?: return this
     val length = (layer.endTime - layer.startTime).coerceAtLeast(1).toFloat()
     val ref = app.absentmotion.model.PropRef(app.absentmotion.model.PropRef.Kind.Transform, change.property)
     val z = layer.location.getOrElse(2) { 0f }
@@ -247,14 +246,9 @@ internal fun MediaTab(state: EditorState, modifier: Modifier, library: AddLibrar
     val scope = LocalEditorScope.current
     var album by remember { mutableStateOf<String?>(null) }
     var albumsOpen by remember { mutableStateOf(false) }
-    var search by remember { mutableStateOf("") }
-    var searching by remember { mutableStateOf(false) }
-    val focus = LocalFocusManager.current
     val picks = library.picks
     DisposableEffect(Unit) { onDispose { picks.clear() } }
     BackHandler(picks.isNotEmpty()) { picks.clear() }
-    BackHandler(searching) { focus.clearFocus(); searching = false }
-    val query = debounced(search)
     val media = library.media
     LaunchedEffect(media) { if (album != null && media.none { it.albumId == album }) album = null }
     val activity = androidx.activity.compose.LocalActivity.current
@@ -294,7 +288,7 @@ internal fun MediaTab(state: EditorState, modifier: Modifier, library: AddLibrar
     }
     val viewAll = stringResource(R.string.view_all)
     val allLabel = stringResource(R.string.mediatab_all)
-    val shown = remember(media, album, query) { media.filter { (album == null || it.albumId == album) && matchesSearch(query, it.name, it.album) } }
+    val shown = remember(media, album) { media.filter { album == null || it.albumId == album } }
     Box(modifier.clipToBounds()) {
         val tall = LocalSideLibrary.current
         val cell = if (tall) Modifier.fillMaxWidth().height(96.dp) else Modifier.width(97.dp)
@@ -324,25 +318,16 @@ internal fun MediaTab(state: EditorState, modifier: Modifier, library: AddLibrar
                     }
                 }
             }
-            item(key = "camera") {
+            item(key = "actions") {
                 Column(cell.padding(6.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
                     if (app.absentmotion.platform.PlatformFeatures.camera) MediaSquare(CameraIcons.Camera, stringResource(R.string.camera), false) { state.playing = false; state.cameraOpen = true }
-                    MediaSquare(TextIcons.Search, stringResource(R.string.search_hint), searching || search.isNotEmpty()) { searching = true }
-                }
-            }
-            item(key = "files") {
-                Column(cell.padding(6.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
                     MediaSquare(TextIcons.Import, stringResource(R.string.sounds_from_files), false) { MediaPicks.openFiles() }
-                    if (app.absentmotion.platform.PlatformFeatures.linkFolders) MediaSquare(app.absentmotion.ui.home.HomeIcons.Folder, app.absentmotion.platform.linkFolderLabel(), false) { app.absentmotion.platform.linkMediaFolder() }
                 }
             }
             if (!full) item(key = "access", span = { GridItemSpan(maxLineSpan) }) {
                 AccessNotice((if (tall) Modifier.fillMaxWidth().height(120.dp) else Modifier.width(168.dp).fillMaxHeight()).padding(6.dp), blocked, ::ask,
                     body = if (some) R.string.media_permission_partial else R.string.media_permission_body,
                     allow = if (some) R.string.media_permission_more else R.string.sounds_permission_allow)
-            }
-            if (shown.isEmpty() && query.isNotBlank()) item(key = "none", span = { GridItemSpan(maxLineSpan) }) {
-                NoMatches(query, R.string.search_no_photos_or_videos, if (tall) Modifier.fillMaxWidth().height(96.dp) else Modifier.width(200.dp).fillMaxHeight())
             }
             items(shown, key = { it.uri.toString() }) { file ->
                 val bitmap by produceState<android.graphics.Bitmap?>(cachedMediaThumbnail(file.uri), file.uri, file.modified, library.mediaRevision) { value = mediaThumbnail(context, file.uri, file.video) }
@@ -375,12 +360,6 @@ internal fun MediaTab(state: EditorState, modifier: Modifier, library: AddLibrar
         }
         if (tall) androidx.compose.foundation.lazy.grid.LazyVerticalGrid(androidx.compose.foundation.lazy.grid.GridCells.Adaptive(96.dp), Modifier.fillMaxSize(), content = cells)
         else LazyHorizontalGrid(AtLeastTwo(96.dp), Modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(0.dp), content = cells)
-        Presence(searching) {
-            Box(Modifier.align(Alignment.TopCenter).presence(slide = -1f).fillMaxWidth().background(Am.Panel).padding(6.dp)) {
-                SearchField(search, { search = it }, Modifier.fillMaxWidth().height(36.dp), hint = stringResource(R.string.mediatab_search_hint), autoFocus = true,
-                    onClose = { focus.clearFocus(); searching = false })
-            }
-        }
     }
 }
 
