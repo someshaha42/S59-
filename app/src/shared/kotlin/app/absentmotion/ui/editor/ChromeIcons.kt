@@ -104,8 +104,6 @@ internal object ChromeIcons {
     val AudioTab = icon("AudioTab", stroke = "M21 16L21 3A1 1 0 0 0 19.72 2.04L9.72 4.957A1 1 0 0 0 9 5.917L9 19M15 16A3 3 0 1 0 21 16A3 3 0 1 0 15 16ZM3 19A3 3 0 1 0 9 19A3 3 0 1 0 3 19Z")
     val ObjectTab = icon("ObjectTab", stroke = "M21 8A2 2 0 0 0 20 6.27L13 2.27A2 2 0 0 0 11 2.27L4 6.27A2 2 0 0 0 3 8L3 16A2 2 0 0 0 4 17.73L11 21.73A2 2 0 0 0 13 21.73L20 17.73A2 2 0 0 0 21 16Z" +
             "M3.3 7L12 12L20.7 7M12 22L12 12")
-    val TemplateTab = icon("TemplateTab", stroke = "M4 3L20 3A1 1 0 0 1 21 4L21 9A1 1 0 0 1 20 10L4 10A1 1 0 0 1 3 9L3 4A1 1 0 0 1 4 3ZM4 14L11 14A1 1 0 0 1 12 15L12 20A1 1 0 0 1 11 21L4 21" +
-            "A1 1 0 0 1 3 20L3 15A1 1 0 0 1 4 14ZM17 14L20 14A1 1 0 0 1 21 15L21 20A1 1 0 0 1 20 21L17 21A1 1 0 0 1 16 20L16 15A1 1 0 0 1 17 14Z")
 
     val Freehand = icon("Freehand", stroke = "M13 21L21 21M15 5L19 9M21.174 6.812A1 1 0 0 0 17.188 2.825L3.842 16.174A2 2 0 0 0 3.342 17.004L2.021 21.356A0.5 0.5 0 0 0 2.644 21.978L6.997 20.658" +
             "A2 2 0 0 0 7.827 20.161Z")
@@ -118,11 +116,8 @@ internal object ChromeIcons {
     val CloseThick = icon("CloseThick", stroke = "M17.4 6.6L6.6 17.4M6.6 6.6L17.4 17.4", width = 2.2f)
 
     val NullObject = icon("NullObject", stroke = "M2 12A10 10 0 1 0 22 12A10 10 0 1 0 2 12ZM22 12L18 12M6 12L2 12M12 6L12 2M12 22L12 18")
-    val AssetProject = icon("AssetProject", stroke = "M6 14L7.5 11.1A2 2 0 0 1 9.24 10L20 10A2 2 0 0 1 21.94 12.5L20.4 18.5A2 2 0 0 1 18.45 20L4 20A2 2 0 0 1 2 18L2 5A2 2 0 0 1 4 3" +
-            "L7.9 3A2 2 0 0 1 9.59 3.9L10.4 5.1A2 2 0 0 0 12.07 6L18 6A2 2 0 0 1 20 8L20 10")
 
     val Close = icon("Close", stroke = "M18.9 5.1L5.1 18.9M5.1 5.1L18.9 18.9")
-    val Fullscreen = icon("Fullscreen", stroke = "M8 3L5 3A2 2 0 0 0 3 5L3 8M21 8L21 5A2 2 0 0 0 19 3L16 3M3 16L3 19A2 2 0 0 0 5 21L8 21M16 21L19 21A2 2 0 0 0 21 19L21 16")
     val ChevronDown = icon("ChevronDown", stroke = "M6 9L12 15L18 9")
     val Pencil = icon("Pencil", stroke = "M21.174 6.812A1 1 0 0 0 17.188 2.825L3.842 16.174A2 2 0 0 0 3.342 17.004L2.021 21.356A0.5 0.5 0 0 0 2.644 21.978L6.997 20.658A2 2 0 0 0 7.827 20.161Z" +
             "M15 5L19 9")

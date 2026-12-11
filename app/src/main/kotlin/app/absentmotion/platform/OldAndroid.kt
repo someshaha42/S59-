@@ -83,6 +83,4 @@ internal fun sampledBitmap(maxSide: Int, open: () -> InputStream?): Bitmap? {
     return open()?.use { BitmapFactory.decodeStream(it, null, options) }
 }
 
-internal fun systemFontFamily(file: java.io.File): String? = null
-
 internal fun engineOpensFont(bytes: ByteArray, faces: Int): Boolean = try { app.absentmotion.engine.NativeEngine.fontOpens(bytes, faces) } catch (_: LinkageError) { true }

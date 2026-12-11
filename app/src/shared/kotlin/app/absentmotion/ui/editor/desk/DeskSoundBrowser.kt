@@ -41,7 +41,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
 @Composable
-internal fun DeskSoundBrowser(state: EditorState, all: List<DeviceAudio>, preview: SoundPreview, onAdd: (DeviceAudio) -> Unit, onReveal: (DeviceAudio) -> Unit, onClose: () -> Unit) {
+internal fun DeskSoundBrowser(state: EditorState, all: List<DeviceAudio>, preview: SoundPreview, onAdd: (DeviceAudio) -> Unit, onClose: () -> Unit) {
     var view by remember { mutableStateOf(state.settings.soundView) }
     var shelfKey by remember { mutableStateOf<String?>(null) }
     var sortOpen by remember { mutableStateOf(false) }
@@ -106,7 +106,7 @@ internal fun DeskSoundBrowser(state: EditorState, all: List<DeviceAudio>, previe
                 val songList = rememberLazyListState()
                 Box(Modifier.weight(0.58f).fillMaxHeight()) {
                     LazyColumn(Modifier.fillMaxSize().deskScrollbar(songList), songList) {
-                        items(songs, key = { it.uri }) { DeskSoundRow(it, preview, state.addingMedia, onAdd, onReveal) }
+                        items(songs, key = { it.uri }) { DeskSoundRow(it, preview, state.addingMedia, onAdd) }
                     }
                     if (result != null && songs.isEmpty()) {
                         Box(Modifier.fillMaxSize(), Alignment.Center) { Text(stringResource(R.string.sounds_empty), Modifier.padding(horizontal = 24.dp), color = Am.OnDarkDim, fontSize = 13.sp, textAlign = TextAlign.Center) }
@@ -120,10 +120,10 @@ internal fun DeskSoundBrowser(state: EditorState, all: List<DeviceAudio>, previe
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun DeskSoundRow(file: DeviceAudio, preview: SoundPreview, busy: Boolean, onAdd: (DeviceAudio) -> Unit, onReveal: (DeviceAudio) -> Unit) {
+private fun DeskSoundRow(file: DeviceAudio, preview: SoundPreview, busy: Boolean, onAdd: (DeviceAudio) -> Unit) {
     val playing = preview.uri == file.uri
     val label = stringResource(if (playing) R.string.play_pause else R.string.play_play)
-    DeskContext({ onAdd(file) }, { onReveal(file) }) {
+    DeskContext({ onAdd(file) }) {
         Row(
             Modifier.fillMaxWidth().height(48.dp).deskPress().combinedClickable(onDoubleClick = { if (!busy) onAdd(file) }, onClick = { preview.toggle(file.uri) }).padding(start = 12.dp, end = 8.dp),
             verticalAlignment = Alignment.CenterVertically,

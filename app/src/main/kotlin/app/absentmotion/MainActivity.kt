@@ -88,7 +88,6 @@ import app.absentmotion.ui.editor.effects.AddedEffectImport
 import app.absentmotion.ui.editor.EditorScreen
 import app.absentmotion.ui.export.ExportScreen
 import app.absentmotion.ui.home.HomeScreen
-import app.absentmotion.ui.home.LowMemoryNotice
 import app.absentmotion.i18n.Ltr
 import app.absentmotion.i18n.UiText
 import app.absentmotion.i18n.inAppLanguage
@@ -215,7 +214,6 @@ class MainActivity : ComponentActivity() {
         lifecycleScope.launch(Dispatchers.IO) { ShapeCatalog.load(applicationContext) }
         lifecycleScope.launch(Dispatchers.IO) {
             runCatching { app.absentmotion.export.MediaStoreExport(applicationContext).discardAbandoned() }
-            runCatching { app.absentmotion.platform.keepFolderGrants(applicationContext) }
             runCatching { app.absentmotion.library.sweepStaleTemps(filesDir, cacheDir) }
         }
         MediaPicks.install(
@@ -234,10 +232,9 @@ class MainActivity : ComponentActivity() {
             }
         }
         watchMemory()
-        TestHooks.start(this)
         engine.fonts?.let { fonts -> lifecycleScope.launch { fonts.revision.collect { settings.uiFont?.takeIf { FontName.parse(it).source == "imported" && fonts.localFile(it) == null }?.let { settings.uiFont = null } } } }
         lifecycleScope.launch { engineWorks() }
-        firstRun = FirstRun.of(settings, TestHooks.onboarding(intent).takeIf { savedInstanceState == null })
+        firstRun = FirstRun.of(settings, null)
         window.setBackgroundDrawable(android.graphics.drawable.ColorDrawable(Am.HomeBg.toArgb()))
         importShared()
         setContent {
@@ -286,7 +283,6 @@ class MainActivity : ComponentActivity() {
                             )
                         }
                         exportingFromList?.let { ExportScreen(it, 0, engine, settings, fromProjectList = true) { exportingFromList = null } }
-                        LowMemoryNotice()
                     }
                 } else {
                     Box(Modifier.fillMaxSize().enterZoom().editorDrop(open)) {
@@ -684,7 +680,6 @@ class MainActivity : ComponentActivity() {
             app.absentmotion.platform.DeskDetect.refresh(this)
         }
         importShared()
-        TestHooks.newIntent(this, intent)
     }
 
     override fun onSaveInstanceState(outState: Bundle) {

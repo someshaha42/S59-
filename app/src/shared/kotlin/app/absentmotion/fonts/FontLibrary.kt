@@ -95,11 +95,10 @@ class FontLibrary(context: Context) {
         (listOf(File("/system/fonts"), File("/product/fonts")).flatMap { it.listFiles()?.toList().orEmpty() } +
             if (Build.VERSION.SDK_INT >= 29) android.graphics.fonts.SystemFonts.getAvailableFonts().mapNotNull { it.file } else emptyList()).distinct()
             .filter { it.isFile && it.extension.lowercase() in setOf("ttf", "otf", "ttc") }
-            .groupBy { familyKey(app.absentmotion.platform.systemFontFamily(it) ?: it.nameWithoutExtension.substringBefore('-')) }
+            .groupBy { familyKey(it.nameWithoutExtension.substringBefore('-')) }
     }
     fun deviceFonts(): List<FontName> = if (Build.VERSION.SDK_INT < 29) emptyList() else systemFiles.values.map { files ->
-        FontName("googlefonts", app.absentmotion.platform.systemFontFamily(files.first())
-            ?: files.first().nameWithoutExtension.substringBefore('-').replace(Regex("(?<=[a-z])(?=[A-Z])"), " "))
+        FontName("googlefonts", files.first().nameWithoutExtension.substringBefore('-').replace(Regex("(?<=[a-z])(?=[A-Z])"), " "))
     }.filterNot { it.family.startsWith(".") }.distinctBy { familyKey(it.family) }.sortedWith(compareBy({ it.family.startsWith("Noto") }, { it.family.lowercase() }))
     suspend fun googleFonts(): List<GoogleFamily> = emptyList()
     private val systemFamilies = ConcurrentHashMap<String, List<Font>>()

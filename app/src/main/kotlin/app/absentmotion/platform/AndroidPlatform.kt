@@ -114,20 +114,6 @@ fun androidx.compose.ui.graphics.drawscope.DrawScope.drawLiveStroke(path: DrawPa
     }
 }
 
-suspend fun slotPicture(context: Context, uri: String, video: Boolean): androidx.compose.ui.graphics.ImageBitmap? = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
-    runCatching {
-        if (video) {
-            app.absentmotion.media.firstFrame(context, Uri.parse(openableUri(uri)), 288)
-        } else {
-            val resolver = context.contentResolver
-            val bounds = android.graphics.BitmapFactory.Options().apply { inJustDecodeBounds = true }
-            resolver.openInputStream(Uri.parse(uri))?.use { BitmapFactory.decodeStream(it, null, bounds) }
-            val options = android.graphics.BitmapFactory.Options().apply { inSampleSize = Integer.highestOneBit((maxOf(bounds.outWidth, bounds.outHeight) / 288).coerceAtLeast(1)) }
-            resolver.openInputStream(Uri.parse(uri))?.use { BitmapFactory.decodeStream(it, null, options) }
-        }?.asImageBitmap()
-    }.getOrNull()
-}
-
 class MediaPicker(private val launchBlock: () -> Unit) { fun launch() = launchBlock() }
 @androidx.compose.runtime.Composable
 fun rememberVideosPicker(onResult: (List<Uri>) -> Unit): MediaPicker {
@@ -184,7 +170,6 @@ fun previewWheel(onScroll: (delta: androidx.compose.ui.geometry.Offset, at: andr
     }
 
 fun makeBitmap(width: Int, height: Int): Bitmap = android.graphics.Bitmap.createBitmap(width, height, android.graphics.Bitmap.Config.ARGB_8888)
-fun recycleBitmap(bitmap: Bitmap) = bitmap.recycle()
 fun exportWork(): Long = runCatching { app.absentmotion.engine.NativeEngine.worked() }.getOrDefault(0L)
 fun encodeRgba(pixels: ByteArray, width: Int, height: Int, settings: app.absentmotion.export.ExportSettings, reuse: Bitmap?, out: java.io.OutputStream) {
     val kind = settings.image
@@ -240,16 +225,6 @@ fun ExportMediaPreview(kind: app.absentmotion.export.ExportKind, uris: List<Uri>
 
 fun effectsMessageOnHome() = false
 
-fun exportScope(own: kotlinx.coroutines.CoroutineScope): kotlinx.coroutines.CoroutineScope = own
-
-fun exportEngine(engine: app.absentmotion.engine.EngineThread): app.absentmotion.engine.EngineThread = engine
-
-fun exportDone(result: app.absentmotion.export.ExportResult) {}
-
-suspend fun extractAudioOnDesktop(uri: String, job: app.absentmotion.tools.AudioJob, durationUs: Long, out: java.io.File, progress: (Float) -> Unit) = Unit
-
-suspend fun trimCopyOnDesktop(uri: String, startUs: Long, endUs: Long, out: java.io.File, progress: (Float) -> Unit) = Unit
-
 val platformSdk: Int get() = android.os.Build.VERSION.SDK_INT
 
 object PlatformFeatures {
@@ -258,8 +233,6 @@ object PlatformFeatures {
     const val camera = true
     const val tools = true
     const val userFiles = false
-    const val linkFolders = false
-    const val opticalFlow = false
 }
 
 fun textFieldFocused(): Boolean = app.absentmotion.desk.DeskTyping.active > 0
@@ -281,24 +254,6 @@ fun Hint(text: String, content: @androidx.compose.runtime.Composable () -> Unit)
 
 @androidx.compose.runtime.Composable
 fun Hint(text: String, modifier: androidx.compose.ui.Modifier, content: @androidx.compose.runtime.Composable () -> Unit) = content()
-
-fun libraryFolderName(uri: android.net.Uri): String? = null
-
-fun removeFromLibrary(uri: android.net.Uri, unlinkFolder: Boolean) {}
-
-fun libraryFilePath(uri: android.net.Uri): String = uri.path.orEmpty()
-
-fun libraryFolders(): List<String> = emptyList()
-
-fun pinnedLibraryFolders(): Set<String> = emptySet()
-
-fun pinLibraryFolder(path: String, pin: Boolean) {}
-
-fun unlinkLibraryFolder(path: String) {}
-
-fun revealLibraryFolder(path: String) {}
-
-fun revealFolderLabel(): String = ""
 
 val NameLabelWindow = androidx.compose.ui.window.PopupProperties(
     android.view.WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or android.view.WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE
@@ -481,39 +436,7 @@ internal fun readSoundCover(context: Context, source: SoundCoverSource, size: In
     return picture?.let { sampledBitmap(size) { it.inputStream() } }
 }
 
-fun revealDeskFile(uri: android.net.Uri) {}
-
 internal fun loadNoiseLibrary() { runCatching { System.loadLibrary("amengine") } }
-
-internal suspend fun desktopGifVideo(context: Context, uri: Uri): app.absentmotion.media.GifVideo? = null
-
-fun rawFrameImage(rgba: ByteArray, width: Int, height: Int): androidx.compose.ui.graphics.ImageBitmap =
-    android.graphics.Bitmap.createBitmap(width, height, android.graphics.Bitmap.Config.ARGB_8888).apply { copyPixelsFromBuffer(java.nio.ByteBuffer.wrap(premultiplied(rgba))) }.androidImageBitmap()
-
-internal fun premultiplied(rgba: ByteArray): ByteArray {
-    var i = 3
-    while (i < rgba.size && rgba[i] == (-1).toByte()) i += 4
-    if (i >= rgba.size) return rgba
-    val out = rgba.copyOf()
-    while (i < out.size) {
-        val a = out[i].toInt() and 0xFF
-        if (a != 255) for (c in i - 3 until i) out[c] = (((out[c].toInt() and 0xFF) * a + 127) / 255).toByte()
-        i += 4
-    }
-    return out
-}
-
-fun releaseFrameImage(image: androidx.compose.ui.graphics.ImageBitmap) = Unit
-
-private val android.content.UriPermission.modes: Int
-    get() = (if (isReadPermission) android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION else 0) or (if (isWritePermission) android.content.Intent.FLAG_GRANT_WRITE_URI_PERMISSION else 0)
-
-fun keepFolderGrants(context: android.content.Context) {
-    val resolver = context.contentResolver
-    resolver.persistedUriPermissions.filter { android.provider.DocumentsContract.isTreeUri(it.uri) }.forEach {
-        runCatching { resolver.takePersistableUriPermission(it.uri, it.modes) }
-    }
-}
 
 fun mediaTrouble(context: android.content.Context, uri: android.net.Uri): String? {
     val format = runCatching {
@@ -548,8 +471,6 @@ internal suspend fun clipboardMedia(context: Context): app.absentmotion.ui.edito
     clipIncoming(runCatching { context.getSystemService(android.content.ClipboardManager::class.java)?.primaryClip }.getOrNull())
 
 fun mediaInbox(context: Context): java.io.File = java.io.File(context.cacheDir, "pasted")
-
-fun addToLibrary(uris: List<android.net.Uri>) = Unit
 
 internal suspend fun copyPictureToClipboard(context: Context, picture: java.io.File): Boolean = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
     val folder = java.io.File(context.getExternalFilesDir(null) ?: return@withContext false, "clipboard").apply { mkdirs() }

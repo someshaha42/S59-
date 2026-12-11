@@ -1,6 +1,5 @@
 package app.absentmotion.tools
 
-import app.absentmotion.export.GifBytesPerPixel
 import java.util.Locale
 import kotlin.math.abs
 import kotlin.math.max
@@ -8,17 +7,10 @@ import kotlin.math.min
 import kotlin.math.roundToInt
 
 const val MIN_CUT_US = 100_000L
-const val MAX_GIF_US = 30_000_000L
-const val MAX_GIF_FRAMES = 720
-const val GIF_BIG_BYTES = 25_000_000L
 const val KEY_SLACK_US = 2_000L
 const val VIDEO_TAIL_US = 2_000_000L
 const val FALLBACK_SOUND_KBPS = 128
 const val TRIM_BITS_PER_PIXEL = 0.15
-const val GIF_FRAME_SPAN = 90
-
-val GifSides = listOf(320, 480, 720)
-val GifRates = listOf(10, 15, 24)
 
 data class ExtractChoice(val mp3: Boolean = false, val kbps: Int = FALLBACK_SOUND_KBPS)
 
@@ -124,83 +116,6 @@ fun estimateTrim(src: CompressSource, job: TrimJob): Long {
     val length = job.range.lengthUs.coerceAtLeast(0)
     if (job.copy) return if (src.durationUs > 0) (src.bytes.toDouble() * length / src.durationUs).toLong() else src.bytes
     return estimateVideo(trimVideoJob(src), length)
-}
-
-data class GifChoice(val side: Int = 480, val fps: Int = 15, val loop: Boolean = true)
-
-data class GifJob(val width: Int, val height: Int, val fps: Int, val loop: Boolean, val range: TrimRange, val frames: Int)
-
-fun gifSize(width: Int, height: Int, turn: Int, side: Int): Pair<Int, Int> {
-    val turned = turn % 180 != 0
-    val w = if (turned) height else width
-    val h = if (turned) width else height
-    val scale = min(1.0, side.toDouble() / max(w, h).coerceAtLeast(1))
-    return max(2, (w * scale).roundToInt()) to max(2, (h * scale).roundToInt())
-}
-
-fun planGif(src: CompressSource, turn: Int, choice: GifChoice, range: TrimRange): GifJob {
-    val (w, h) = gifSize(src.width, src.height, turn, choice.side)
-    val fps = min(choice.fps, src.fps.roundToInt().coerceAtLeast(1))
-    val span = min(range.lengthUs, MAX_GIF_US).coerceAtLeast(1)
-    val frames = ((span * fps + 999_999) / 1_000_000).toInt().coerceIn(1, MAX_GIF_FRAMES)
-    return GifJob(w, h, fps, choice.loop, TrimRange(range.startUs, range.startUs + span), frames)
-}
-
-fun gifFrameTimes(job: GifJob): LongArray = LongArray(job.frames) { job.range.startUs + it * 1_000_000L / job.fps }
-
-fun gifFrameEndMs(job: GifJob, index: Int): Long = min((index + 1) * 1000L / job.fps, job.range.lengthUs / 1000)
-
-fun estimateGif(job: GifJob): Long = (job.width.toLong() * job.height * job.frames * GifBytesPerPixel).toLong() + 800
-
-fun frameChunks(times: LongArray, stamps: LongArray, maxSpan: Int = GIF_FRAME_SPAN): List<IntRange> {
-    fun index(t: Long) = stamps.binarySearch(t).let { if (it >= 0) it else -it - 1 }
-    val out = ArrayList<IntRange>()
-    var from = 0
-    while (from < times.size) {
-        val first = index(times[from])
-        var to = from
-        while (to + 1 < times.size && index(times[to + 1]) - first <= maxSpan) to++
-        out += from..to
-        from = to + 1
-    }
-    return out
-}
-
-internal fun framePixels(argb: IntArray, ss: Int, turn: Int, width: Int, height: Int, out: ByteArray) {
-    val turned = turn % 180 != 0
-    val cw = if (turned) height else width
-    val ch = if (turned) width else height
-    val rowSize = cw * ss
-    val area = ss * ss
-    for (y in 0 until height) {
-        for (x in 0 until width) {
-            val cx: Int
-            val cy: Int
-            when (((turn % 360) + 360) % 360) {
-                90 -> { cx = y; cy = ch - 1 - x }
-                180 -> { cx = cw - 1 - x; cy = ch - 1 - y }
-                270 -> { cx = cw - 1 - y; cy = x }
-                else -> { cx = x; cy = y }
-            }
-            var r = 0
-            var g = 0
-            var b = 0
-            for (dy in 0 until ss) {
-                val base = (cy * ss + dy) * rowSize + cx * ss
-                for (dx in 0 until ss) {
-                    val p = argb[base + dx]
-                    r += (p shr 16) and 255
-                    g += (p shr 8) and 255
-                    b += p and 255
-                }
-            }
-            val o = (y * width + x) * 4
-            out[o] = (r / area).toByte()
-            out[o + 1] = (g / area).toByte()
-            out[o + 2] = (b / area).toByte()
-            out[o + 3] = -1
-        }
-    }
 }
 
 fun clock(us: Long): String {

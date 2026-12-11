@@ -56,8 +56,6 @@ private fun freeFile(folder: File, name: String, extension: String): File {
     return generateSequence(1) { it + 1 }.map { File(folder, if (it == 1) "$base.$extension" else "$base $it.$extension") }.first { !it.exists() }
 }
 
-internal fun freePicture(folder: File): File = freeFile(folder, "", "png")
-
 internal fun fetchMedia(link: String, folder: File, progress: (Int) -> Unit = {}): File {
     if (link.startsWith("data:", true)) {
         val type = link.substring(5).substringBefore(';').lowercase()
@@ -100,7 +98,6 @@ internal suspend fun EditorState.receive(context: Context, incoming: Incoming, f
         Toast.makeText(context, context.getString(if (incoming.links.isEmpty()) R.string.paste_no_media else R.string.media_inbox_error), Toast.LENGTH_LONG).show()
         return
     }
-    app.absentmotion.platform.addToLibrary(picked)
     if (!layer) return
     frame?.let { this.frame = it.coerceAtLeast(0) }
     val own = inbox.canonicalPath + File.separator

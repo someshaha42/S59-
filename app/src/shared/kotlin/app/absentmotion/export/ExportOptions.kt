@@ -172,8 +172,6 @@ fun videoBitrate(width: Int, height: Int, s: ExportSettings, bitrates: IntRange?
 
 fun audioRate(s: ExportSettings): Int = if (s.audioFormat == AudioFormat.Ogg) 48000 else s.audio.sampleRate
 
-const val GifBytesPerPixel = 0.6
-
 fun optionNote(kind: ExportKind, scene: Scene, s: ExportSettings): UiText? = when (kind) {
     ExportKind.Video -> txt(R.string.export_note_video, s.container.label, if (s.codec == Codec.H264) "" else s.codec.shortName + " ", resolutionLabel(s.shortSide), "${s.fps}")
     ExportKind.Gif -> exportSize(scene, s.shortSide, false).let { txt(R.string.export_note_gif, "${it.first}", "${it.second}", "${s.fps}") }

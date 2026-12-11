@@ -11,11 +11,8 @@ import app.absentmotion.export.ExportError
 import app.absentmotion.i18n.txt
 import app.absentmotion.library.openableUri
 import app.absentmotion.media.Stamps
-import app.absentmotion.platform.PlatformFeatures
 import app.absentmotion.platform.asImageBitmap
-import app.absentmotion.platform.extractAudioOnDesktop
 import app.absentmotion.platform.scaledFrame
-import app.absentmotion.platform.trimCopyOnDesktop
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
@@ -41,7 +38,6 @@ suspend fun extractAudio(context: Context, picked: PickedMedia, job: AudioJob, p
     try {
         needSound(picked)
         when {
-            PlatformFeatures.desktop -> extractAudioOnDesktop(uri, job, durationUs, out, progress)
             job.copy -> copyRange(app, uri, 0, Long.MAX_VALUE, false, 0, out, progress, durationUs)
             else -> encodeSound(app, uri, durationUs, job.kbps, out, job.mp3, 0) { progress(it) }
         }
@@ -63,13 +59,12 @@ suspend fun trimVideo(context: Context, picked: PickedMedia, job: TrimJob, progr
     var finished = false
     try {
         val copied = job.copy && try {
-            if (PlatformFeatures.desktop) trimCopyOnDesktop(uri, range.startUs, range.endUs, out, progress)
-            else copyRange(app, uri, range.startUs, range.endUs, true, picked.rotation, out, progress, range.lengthUs)
+            copyRange(app, uri, range.startUs, range.endUs, true, picked.rotation, out, progress, range.lengthUs)
             true
         } catch (_: CannotCopy) { false }
         if (!copied) {
             val plan = encodable(trimVideoJob(picked.source))
-            val encoded = plan.audioKbps > 0 && !plan.copyAudio && !PlatformFeatures.desktop
+            val encoded = plan.audioKbps > 0 && !plan.copyAudio
             if (encoded) encodeSound(app, uri, range.lengthUs, plan.audioKbps, sound, false, range.startUs) { progress(it * 0.1f) }
             val soundFrom = if (plan.audioKbps <= 0) null else if (encoded) Uri.fromFile(sound).toString() else uri
             val start = if (encoded) 0.1f else 0f
