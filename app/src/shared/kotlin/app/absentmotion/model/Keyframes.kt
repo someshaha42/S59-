@@ -194,6 +194,11 @@ private fun cubicBezier(x1: Double, y1: Double, x2: Double, y2: Double, u: Doubl
     return bezierAt(y1, y2, s)
 }
 
+private const val SNAP_EPS = 2e-6f
+
+private fun ClosedFloatingPointRange<Float>.containsWithPrecision(value: Float): Boolean =
+    value >= start - SNAP_EPS && value <= endInclusive + SNAP_EPS
+
 private val XmlNode.linkedComponents: Set<Int>
     get() = children.filter { it.name == "valueLink" }.map { it["component"]?.toIntOrNull() ?: 0 }.toSet()
 
@@ -210,29 +215,39 @@ fun XmlNode.withValueAt(t: Float, value: String, snap: ClosedFloatingPointRange<
     }
     if (!isKeyframed) return with("value", value)
     val keys = keyframes
-    val here = keys.indexOfFirst { it.t in snap }
-    return withKeyframes(if (here >= 0) keys.toMutableList().also { it[here] = it[here].copy(v = value) } else keys + Keyframe(t, value))
+    val matches = keys.withIndex().filter { (_, key) -> snap.containsWithPrecision(key.t) }
+    if (matches.isEmpty()) return withKeyframes(keys + Keyframe(t, value))
+    val keepIndex = matches.first().index
+    val anchor = matches.last().value
+    val updated = ArrayList<Keyframe>(keys.size - matches.size + 1)
+    keys.forEachIndexed { index, keyframe ->
+        when {
+            index == keepIndex -> updated.add(Keyframe(anchor.t, value, anchor.e))
+            !snap.containsWithPrecision(keyframe.t) -> updated.add(keyframe)
+        }
+    }
+    return withKeyframes(updated)
 }
 
-fun XmlNode.keyframeAt(snap: ClosedFloatingPointRange<Float>): Int = keyframes.indexOfFirst { it.t in snap }
+fun XmlNode.keyframeAt(snap: ClosedFloatingPointRange<Float>): Int = keyframes.indexOfFirst { snap.containsWithPrecision(it.t) }
 
 fun XmlNode.withKeyframeToggled(t: Float, snap: ClosedFloatingPointRange<Float>): XmlNode {
     if (fullyLinked((valueAt(t) ?: this["value"])?.split(",")?.size ?: 1)) return this
     val keys = keyframes
-    val here = keyframeAt(snap)
+    val remaining = keys.filterNot { snap.containsWithPrecision(it.t) }
     return when {
-        here < 0 -> withKeyframes(keys + Keyframe(t, valueAt(t) ?: return this))
-        keys.size == 1 -> copy(children = children.filterNot { it.name == "kf" }).with("value", keys[0].v)
-        else -> withKeyframes(keys - keys[here])
+        remaining.size == keys.size -> withKeyframes(keys + Keyframe(t, valueAt(t) ?: return this))
+        remaining.isEmpty() -> copy(children = children.filterNot { it.name == "kf" }).with("value", keys.first().v)
+        else -> withKeyframes(remaining)
     }
 }
 
 fun XmlNode.stretchAt(snap: ClosedFloatingPointRange<Float>): Int {
     val keys = keyframes
-    val on = keys.indexOfFirst { it.t in snap }
+    val on = keys.indexOfFirst { snap.containsWithPrecision(it.t) }
     if (on >= 0) return if (on > 0) on else if (keys.size > 1) 1 else -1
-    val next = keys.indexOfFirst { it.t > snap.endInclusive }
-    return if (next > 0 && keys[next - 1].t < snap.start) next else -1
+    val next = keys.indexOfFirst { it.t > snap.endInclusive + SNAP_EPS }
+    return if (next > 0 && keys[next - 1].t < snap.start - SNAP_EPS) next else -1
 }
 
 fun XmlNode.retimed(oldStart: Int, oldEnd: Int, newStart: Int, newEnd: Int): XmlNode {

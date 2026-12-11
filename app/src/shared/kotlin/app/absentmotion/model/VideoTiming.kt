@@ -413,17 +413,27 @@ fun Layer.withFreezeFrame(projectTime: Int, holdMs: Int, fps: Int): Layer? {
     return keyed.withVideoSpeedMap(map.withKeyframes(kept + Keyframe(t1, text) + Keyframe(t2, text) + Keyframe(t3, at.v)))
 }
 
-fun Layer.withKeyframesMoved(from: Int, to: Int, scene: Scene, scope: KeyScope? = null): Layer {
+fun Layer.withKeyframesMoved(
+    from: Int,
+    to: Int,
+    scene: Scene,
+    scope: KeyScope? = null,
+    animationAndTransformOnly: Boolean = false,
+): Layer {
     val length = endTime - startTime
     val target = scene.frameTime(to).coerceIn(startTime, endTime)
     if (length <= 0 || scene.frameAt(target) == from) return this
     val timing = VideoTiming(this)
-    val map = node.child("speedMap").takeIf { scope?.ref == SpeedRef }
+    val map = node.child("speedMap").takeIf { !animationAndTransformOnly && scope?.ref == SpeedRef }
     fun keyAt(frame: Int) = { t: Float -> scene.frameAt(timeOf(t)) == frame }
     val speedMoves = { t: Float -> scene.frameAt(startTime + timing.localMs(t / 1e6).roundToInt()) == from }
     if (map == null || map.keyframes.none { speedMoves(it.t) }) {
-        if (scope?.ref == SpeedRef) return this
-        return withScopedKeys(scope) { it.allKeysMoved((target - startTime).toFloat() / length, keyAt(from), keyAt(scene.frameAt(target))) }
+        if (!animationAndTransformOnly && scope?.ref == SpeedRef) return this
+        val destT = (target - startTime).toFloat() / length
+        if (animationAndTransformOnly) {
+            return copy(node = node.filteredKeysMoved(destT, keyAt(from), keyAt(scene.frameAt(target)), kind == "camera"))
+        }
+        return withScopedKeys(scope) { it.allKeysMoved(destT, keyAt(from), keyAt(scene.frameAt(target))) }
     }
     fun shifted(media: Double) = VideoTiming(copy(node = node.withChild("speedMap", map.keysMoved((media * 1e6).toFloat(), speedMoves) { false })))
     var lo = timing.mediaMs(0.0)
@@ -452,6 +462,45 @@ private fun XmlNode.keysMoved(to: Float, moving: (Float) -> Boolean, colliding: 
     val moved = keys.lastOrNull { moving(it.time) } ?: return this
     val kept = keys.filter { !moving(it.time) && !colliding(it.time) } + moved.with("t", String.format(java.util.Locale.US, "%.6f", to))
     return copy(children = children.filterNot { it.name == "kf" } + kept.sortedBy { it.time })
+}
+
+private fun XmlNode.filteredLeafKeysMoved(
+    to: Float,
+    moving: (Float) -> Boolean,
+    colliding: (Float) -> Boolean,
+    allowAllUnderNode: Boolean,
+): XmlNode {
+    val keys = children.filter { it.name == "kf" }
+    val moved = keys.lastOrNull { (allowAllUnderNode || it["gen"] != null) && moving(it.time) } ?: return this
+    val toKey = moved.with("t", String.format(java.util.Locale.US, "%.6f", to))
+    val kept = keys.filter {
+        val allowed = allowAllUnderNode || it["gen"] != null
+        !allowed || (!moving(it.time) && !colliding(it.time))
+    } + toKey
+    return copy(children = children.filterNot { it.name == "kf" } + kept.sortedBy { it.time })
+}
+
+private fun XmlNode.filteredKeysMoved(
+    to: Float,
+    moving: (Float) -> Boolean,
+    colliding: (Float) -> Boolean,
+    isCamera: Boolean,
+    inGenerated: Boolean = false,
+    inTransform: Boolean = false,
+    inTransformProp: Boolean = false,
+): XmlNode {
+    if (name == "speedMap" || name == "scene" || children.isEmpty()) return this
+    val genHere = inGenerated || this["gen"] != null
+    val propHere = inTransformProp ||
+        (inTransform && name in Layer.TRANSFORM_TAB_PROPS) ||
+        (isCamera && (name == "fov" || (name == "property" && this["name"] == "fov")))
+    val nextTransform = inTransform || name == "transform"
+    val updatedChildren = children.map { child ->
+        if (child.name == "kf") child
+        else child.filteredKeysMoved(to, moving, colliding, isCamera, genHere, nextTransform, propHere)
+    }
+    val next = if (updatedChildren == children) this else copy(children = updatedChildren)
+    return next.filteredLeafKeysMoved(to, moving, colliding, genHere || propHere)
 }
 
 private fun XmlNode.allKeysMoved(to: Float, moving: (Float) -> Boolean, colliding: (Float) -> Boolean): XmlNode = when {

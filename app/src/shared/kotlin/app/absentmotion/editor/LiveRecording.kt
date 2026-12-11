@@ -98,16 +98,16 @@ internal class LiveRecording(
         if (node.name == "speedMap") layer.atVideoTime(scene.frameTime(frame), scene.fps) else layer.at(scene.frameTime(frame), scene.fps)
 
     private fun tolerance(scene: Scene, layer: Layer, node: XmlNode, frame: Int, effect: String?): Float = when {
-        effect != null && (node["type"] == "vec2" || node["type"] == "vec3") && normalized(effect, node["name"].orEmpty()) -> 0.5f / max(1, max(scene.width, scene.height))
+        effect != null && (node["type"] == "vec2" || node["type"] == "vec3") && normalized(effect, node["name"].orEmpty()) -> 0.15f / max(1, max(scene.width, scene.height))
         node.name == "location" || node.name == "pivot" || node["type"] == "vec2" || node["type"] == "vec3" -> {
             val place = scene.place(layer, scene.frameTime(frame))
-            0.5f / max(1f, max(abs(place.sx), abs(place.sy)))
+            0.15f / max(1f, max(abs(place.sx), abs(place.sy)))
         }
-        node.name == "scale" -> 0.005f
-        node.name == "skew" -> Math.toRadians(0.25).toFloat()
-        node.name in listOf("rotation", "tilt", "fov") || node["type"] == "angle" -> 0.25f
-        node.valueAt(sampled(layer, node, frame, scene).t)?.startsWith('#') == true -> 0.5f
-        else -> 0.001f
+        node.name == "scale" -> 0.0015f
+        node.name == "skew" -> Math.toRadians(0.1).toFloat()
+        node.name in listOf("rotation", "tilt", "fov") || node["type"] == "angle" -> 0.1f
+        node.valueAt(sampled(layer, node, frame, scene).t)?.startsWith('#') == true -> 0.25f
+        else -> 0.0005f
     }
 
     private fun append(track: Track, layer: Layer, node: XmlNode, frame: Int, value: String, scene: Scene) {
@@ -131,6 +131,9 @@ internal class LiveRecording(
         class Found(val address: RecordedProperty, val old: XmlNode, val layer: Layer, val node: XmlNode, val value: String, val effect: String?)
         val found = ArrayList<Found>()
         var whole = false
+        val snapEps = 2e-6f
+        fun inSnap(snap: ClosedFloatingPointRange<Float>, t: Float): Boolean =
+            t >= snap.start - snapEps && t <= snap.endInclusive + snapEps
         fun walk(layer: Layer, next: Layer, old: XmlNode, node: XmlNode, path: List<Int>, effect: String?) {
             if (old === node || old.name != node.name || old["name"] != node["name"] || old["id"] != node["id"] || node.name == "scene") return
             val address = RecordedProperty(layer.id, path)
@@ -142,8 +145,8 @@ internal class LiveRecording(
                 val keys = node.keyframes
                 if (old.isKeyframed && node.isKeyframed && node.children.none { it.name == "valueLink" } &&
                     old.keyframes.map { it.t to it.v } != keys.map { it.t to it.v } && value != null && was != value) {
-                    fun away(list: List<Keyframe>) = list.filter { it.t !in at.snap }.map { it.t to it.v }
-                    if (pivotId == null && (away(old.keyframes) != away(keys) || keys.none { it.t in at.snap })) whole = true
+                    fun away(list: List<Keyframe>) = list.filter { !inSnap(at.snap, it.t) }.map { it.t to it.v }
+                    if (pivotId == null && (away(old.keyframes) != away(keys) || keys.none { inSnap(at.snap, it.t) })) whole = true
                     else found += Found(address, old, next, node, value, effect)
                 } else if (pivotId == null && layer.id in fresh && !old.isKeyframed && !node.isKeyframed && node.children.none { it.name == "valueLink" } &&
                     value != null && was != null && was != value && recordingNumbers(value) != null && recordingNumbers(was) != null) {

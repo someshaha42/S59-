@@ -846,6 +846,7 @@ private class TimelineView(val state: EditorState, density: Density, private val
     private var keyMs = 0f
     private var keyLayer: Layer? = null
     private var keyScope: KeyScope? = null
+    private var keyHubFilter: Boolean = false
 
     var moveId by mutableStateOf<Long?>(null)
         private set
@@ -1160,18 +1161,19 @@ private class TimelineView(val state: EditorState, density: Density, private val
 
     fun keyFrames(layer: Layer): List<Int> {
         val fps = state.scene.fps
-        val includeGen = state.keyframeHubOpen
-        if (keyFramesFps != fps || keyFramesIncludeGen != includeGen || keyFrames.size > layers.size * 4 + 16) {
+        val hub = state.keyframeHubOpen
+        if (keyFramesFps != fps || keyFramesIncludeGen != hub || keyFrames.size > layers.size * 4 + 16) {
             keyFrames.clear()
             keyFrameNodes.clear()
             keyFramesFps = fps
-            keyFramesIncludeGen = includeGen
+            keyFramesIncludeGen = hub
         }
-        val scope = scopeOf(layer)
+        val scope = if (hub) null else scopeOf(layer)
         val key = layer.id to scope
         val cached = keyFrames[key]
         if (cached != null && keyFrameNodes[key] === layer.node) return cached
-        return layer.keyframeTimes(scope, includeGen).map { state.scene.frameAt(it) }.distinct().also {
+        val times = if (hub) layer.animationAndTransformKeyframeTimes() else layer.keyframeTimes(scope, false)
+        return times.map { state.scene.frameAt(it) }.distinct().also {
             keyFrames[key] = it
             keyFrameNodes[key] = layer.node
         }
@@ -1184,16 +1186,16 @@ private class TimelineView(val state: EditorState, density: Density, private val
     private var others: List<Int> = emptyList()
 
     fun otherKeyFrames(layer: Layer): List<Int> {
+        if (state.keyframeHubOpen) return emptyList()
         val scope = state.keyScope?.takeIf { layer.id == state.selectedId } ?: return emptyList()
         val fps = state.scene.fps
-        val includeGen = state.keyframeHubOpen
-        if (othersNode === layer.node && othersScope == scope && othersFps == fps && othersIncludeGen == includeGen) return others
+        if (othersNode === layer.node && othersScope == scope && othersFps == fps && !othersIncludeGen) return others
         val shown = keyFrames(layer).toSet()
-        others = layer.otherKeyframeTimes(scope, includeGen).map { state.scene.frameAt(it) }.distinct().filterNot { it in shown }
+        others = layer.otherKeyframeTimes(scope, false).map { state.scene.frameAt(it) }.distinct().filterNot { it in shown }
         othersNode = layer.node
         othersScope = scope
         othersFps = fps
-        othersIncludeGen = includeGen
+        othersIncludeGen = false
         return others
     }
 
@@ -1319,7 +1321,8 @@ private class TimelineView(val state: EditorState, density: Density, private val
     fun grabKey(hit: Hit.Key, scope: KeyScope? = if (hit.id == state.selectedId) state.keyScope else null) {
         state.playing = false
         keyLayer = state.scene.layer(hit.id)
-        keyScope = scope
+        keyHubFilter = state.keyframeHubOpen
+        keyScope = if (keyHubFilter) null else scope
         keyFrom = hit.frame
         keyFrame = hit.frame
         keyMs = TimelineMath.frameTimeMs(hit.frame, fps)
@@ -1344,7 +1347,7 @@ private class TimelineView(val state: EditorState, density: Density, private val
         showSnap(snap, frame)
         if (frame == keyFrame) return
         keyFrame = frame
-        state.edit(KEY_MOVE) { s -> s.update(original.id) { original.withKeyframesMoved(keyFrom, frame, s, keyScope) } }
+        state.edit(KEY_MOVE) { s -> s.update(original.id) { original.withKeyframesMoved(keyFrom, frame, s, keyScope, animationAndTransformOnly = keyHubFilter) } }
     }
 
     private fun dropTrim(key: String) {

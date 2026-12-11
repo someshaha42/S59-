@@ -1091,30 +1091,141 @@ class NativeEngine(internal val backend: Backend = Backend.GL) : AutoCloseable {
             if (easing.isEmpty()) return u
             val x = u.coerceIn(0f, 1f)
             val parsed = Easing.parse(easing)
+            val reversed = parsed.prefixes.count { it == "reverse" } % 2 == 1
+            val t = if (reversed) 1f - x else x
+            val raw = evalBaseEase(parsed, t)
+            return if (reversed) 1f - raw else raw
+        }
+
+        private fun evalBaseEase(parsed: Easing, t: Float): Float {
             return when (parsed.type) {
-                "linear" -> x
-                "cubicBezier" -> parsed.at(x)
+                "linear" -> t
+                "cubicBezier" -> parsed.copy(prefixes = emptyList()).at(t)
                 "step" -> {
-                    val steps = (parsed.p.getOrNull(0) ?: 4f).roundToInt().coerceAtLeast(1)
-                    kotlin.math.floor(x * steps) / steps
-                }
-                "bounce" -> {
-                    val bounces = (parsed.p.getOrNull(0) ?: 3f).coerceAtLeast(1f)
-                    val decay = (parsed.p.getOrNull(1) ?: 2f).coerceAtLeast(0.1f)
-                    if (x >= 1f) 1f else 1f - abs(cos(x * PI * bounces)).toFloat() * (1f - x).pow(decay)
-                }
-                "elastic" -> {
-                    if (x <= 0f) 0f else if (x >= 1f) 1f else {
-                        val amp = (parsed.p.getOrNull(0) ?: 1f).coerceAtLeast(0.1f)
-                        val period = (parsed.p.getOrNull(1) ?: 0.3f).coerceAtLeast(0.05f)
-                        (2.0.pow(-10.0 * x) * sin((x - period / 4.0) * (2.0 * PI) / period) * amp + 1.0).toFloat()
+                    val length = (parsed.p.getOrNull(0) ?: 0.25f).coerceIn(0.02f, 1f)
+                    val smoothing = (parsed.p.getOrNull(1) ?: 0f).coerceIn(0f, 1f)
+                    if (t >= 1f) return 1f
+                    if (length >= 1f - 1e-4f) return 0f
+                    val n = kotlin.math.floor((1f - 1e-4f) / length).toInt().coerceAtLeast(1)
+                    val idx = (t / length).toInt().coerceIn(0, n)
+                    val base = idx.toFloat() / n
+                    if (smoothing <= 1e-4f || idx >= n) base
+                    else {
+                        val frac = ((t - idx * length) / length).coerceIn(0f, 1f)
+                        val rampStart = 1f - smoothing
+                        if (frac <= rampStart) base
+                        else {
+                            val s = ((frac - rampStart) / smoothing).coerceIn(0f, 1f)
+                            val smooth = s * s * (3f - 2f * s)
+                            base + smooth / n
+                        }
                     }
                 }
-                "cycle" -> {
-                    val cycles = parsed.p.getOrNull(0) ?: 1f
-                    (0.5 - 0.5 * cos(x * 2.0 * PI * cycles)).toFloat()
+                "elasticStep" -> {
+                    val length = (parsed.p.getOrNull(0) ?: 0.2f).coerceIn(0.02f, 1f)
+                    val overshoot = (parsed.p.getOrNull(1) ?: 0.5f).coerceIn(0f, 1f)
+                    if (t >= 1f) return 1f
+                    if (length >= 1f - 1e-4f) return 0f
+                    val n = kotlin.math.floor((1f - 1e-4f) / length).toInt().coerceAtLeast(1)
+                    val idx = (t / length).toInt().coerceIn(0, n)
+                    val base = idx.toFloat() / n
+                    if (idx == 0 || overshoot <= 1e-4f) base
+                    else {
+                        val stepSpan = min(length, 1f - idx * length).coerceAtLeast(1e-4f)
+                        val s = ((t - idx * length) / stepSpan).coerceIn(0f, 1f)
+                        base + (1f / n) * overshoot * (1f - s).pow(1.5f) * sin(5f * PI.toFloat() * s)
+                    }
                 }
-                else -> x
+                "bounce" -> {
+                    val length = (parsed.p.getOrNull(0) ?: 0.3f).coerceIn(0.02f, 1f)
+                    val bounciness = (parsed.p.getOrNull(1) ?: 0.8f).coerceIn(0f, 1f)
+                    if (t <= 0f) return 0f
+                    if (t >= 1f) return 1f
+                    val t0 = length / 2f
+                    if (t < t0) {
+                        val u0 = t / t0
+                        return u0 * u0
+                    }
+                    if (bounciness <= 1e-4f) return 1f
+                    val xApex1 = length * (1f + bounciness) / 2f
+                    var start = t0
+                    var w = length * bounciness
+                    var h = bounciness
+                    for (k in 0 until 64) {
+                        if (w < 1e-4f || h < 1e-4f) return 1f
+                        val end = start + w
+                        if (t <= end || end >= 1f) {
+                            val mid = start + w / 2f
+                            val uNorm = ((t - mid) / (w / 2f)).coerceIn(-1f, 1f)
+                            val fade = if (t <= xApex1 || xApex1 >= 1f - 1e-4f) 1f
+                            else {
+                                val f = ((t - xApex1) / (1f - xApex1)).coerceIn(0f, 1f)
+                                1f - f * f
+                            }
+                            return 1f - h * fade * (1f - uNorm * uNorm)
+                        }
+                        start = end
+                        w *= bounciness
+                        h *= bounciness
+                    }
+                    1f
+                }
+                "elastic" -> {
+                    val half = (parsed.p.getOrNull(0) ?: 0.25f).coerceIn(0.02f, 0.98f)
+                    val decay = (parsed.p.getOrNull(2) ?: 0.5f).coerceIn(0f, 1f)
+                    val strength = (parsed.p.getOrNull(3) ?: 1f).coerceIn(0f, 1f)
+                    if (t <= 0f) return 0f
+                    if (t >= 1f) return 1f
+                    val env = (1f - t).pow(1f + 15f * decay * decay)
+                    val wave = cos(PI * t / half).toFloat()
+                    if (t < half / 2f) 1f - env * wave else 1f - strength * env * wave
+                }
+                "cyclic" -> {
+                    val period = (parsed.p.getOrNull(0) ?: 0.2857143f).coerceIn(0.02f, 1f)
+                    val sharpness = (parsed.p.getOrNull(1) ?: 0f).coerceIn(0f, 1f)
+                    val crest = (parsed.p.getOrNull(2) ?: 0.5f).coerceIn(0.02f, 0.98f)
+                    val floor = (parsed.p.getOrNull(3) ?: 0f).coerceIn(0f, 1f)
+                    val phase = ((t % period) / period).coerceIn(0f, 1f)
+                    val ramp = if (phase <= crest) phase / crest else (1f - phase) / (1f - crest)
+                    val expPower = 1f / (1f + 4f * sharpness)
+                    val shaped = if (ramp <= 0.5f) {
+                        0.5f * (2f * ramp).coerceIn(0f, 1f).pow(expPower)
+                    } else {
+                        1f - 0.5f * (2f * (1f - ramp)).coerceIn(0f, 1f).pow(expPower)
+                    }
+                    val wave = (0.5 - 0.5 * cos(PI * shaped)).toFloat()
+                    floor + (1f - floor) * wave
+                }
+                "random" -> {
+                    val frequency = (parsed.p.getOrNull(0) ?: 0.5f).coerceIn(0f, 1f)
+                    val magnitude = (parsed.p.getOrNull(1) ?: 0.5f).coerceIn(0f, 1f)
+                    val seed = (parsed.p.getOrNull(2) ?: 0.5f).coerceIn(0f, 1f)
+                    val attenuation = (parsed.p.getOrNull(3) ?: 0.5f).coerceIn(0f, 1f)
+                    val warp = (parsed.p.getOrNull(4) ?: 0.5f).coerceIn(0f, 1f)
+                    val tilt = (parsed.p.getOrNull(5) ?: 0f).coerceIn(0f, 1f)
+                    if (t <= 0f) return 0f
+                    if (t >= 1f) return 1f - tilt
+                    val warpExp = 2.0.pow((0.5 - warp) * 2.0).toFloat()
+                    val tw = t.pow(warpExp)
+                    val segments = (2f + frequency * 28f).coerceAtLeast(2f)
+                    val pos = tw * segments
+                    val idx = kotlin.math.floor(pos).toInt()
+                    val frac = pos - idx
+                    val smoothFrac = frac * frac * (3f - 2f * frac)
+                    fun hash(i: Int): Float {
+                        if (i <= 0 || i >= kotlin.math.ceil(segments).toInt()) return 0f
+                        val s = sin(i * 127.1 + seed * 311.7) * 43758.5453123
+                        return ((s - kotlin.math.floor(s)) * 2.0 - 1.0).toFloat()
+                    }
+                    val n0 = hash(idx)
+                    val n1 = hash(idx + 1)
+                    val noise = n0 + (n1 - n0) * smoothFrac
+                    val fadeStart = attenuation.coerceIn(0f, 0.99f)
+                    val ampFade = if (t <= fadeStart) 1f else 1f - ((t - fadeStart) / (1f - fadeStart)).coerceIn(0f, 1f)
+                    val base = (1f - tilt) * tw
+                    base + noise * magnitude * 0.45f * ampFade
+                }
+                else -> t
             }
         }
 

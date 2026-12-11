@@ -3,6 +3,7 @@ package app.absentmotion.ui.editor.selection
 import androidx.compose.ui.geometry.Offset
 import app.absentmotion.editor.EditorState
 import app.absentmotion.editor.chain
+import app.absentmotion.editor.place
 import app.absentmotion.editor.withWorldLocation
 import app.absentmotion.model.Layer
 import app.absentmotion.model.Scene
@@ -103,16 +104,19 @@ object TransformMath {
         scaleFactor: Float,
         rotationDeltaDeg: Float,
         parentMirrorSign: Float = 1f,
+        targetLayer: Layer = startLayer,
+        applyScale: Boolean = abs(scaleFactor - 1f) >= 1e-4f,
+        applyRotation: Boolean = abs(rotationDeltaDeg) >= 1e-3f,
     ): Layer {
-        var result = startLayer
-        if (abs(scaleFactor - 1f) >= 1e-4f) {
+        var result = targetLayer
+        if (applyScale) {
             val sc = startLayer.scale
             val sx0 = sc.getOrElse(0) { 1f }
             val sy0 = sc.getOrElse(1) { sx0 }
             val (newSx, newSy) = computeUniformScale(sx0, sy0, scaleFactor)
             result = result.withTransform("scale", newSx, newSy)
         }
-        if (abs(rotationDeltaDeg) >= 1e-3f) {
+        if (applyRotation) {
             val newRot = startLayer.rotation + rotationDeltaDeg * parentMirrorSign
             result = result.withRotation(newRot)
         }
@@ -315,6 +319,11 @@ internal class TransformController(
     private var sessionLayer: Layer? = null
     private var sessionScene: Scene? = null
     private var sessionMirrorSign: Float = 1f
+    private var sessionStartWorldX: Float = 0f
+    private var sessionStartWorldY: Float = 0f
+    private var hasMovedInSession: Boolean = false
+    private var hasScaledInSession: Boolean = false
+    private var hasRotatedInSession: Boolean = false
     private var activeSnapAxes: Pair<SnapAxis, SnapAxis>? = null
 
     fun beginPosition(snapAxes: Pair<SnapAxis, SnapAxis>? = null) {
@@ -322,6 +331,12 @@ internal class TransformController(
         val scene = editorState.scene
         sessionLayer = layer
         sessionScene = scene
+        val world = scene.place(layer, editorState.sampleMs)
+        sessionStartWorldX = world.x
+        sessionStartWorldY = world.y
+        hasMovedInSession = false
+        hasScaledInSession = false
+        hasRotatedInSession = false
         activeSnapAxes = snapAxes
         editorState.snapGuides = emptyList()
         val loc = layer.location
@@ -337,8 +352,7 @@ internal class TransformController(
     }
 
     fun updatePosition(totalScreenDelta: Offset, previewScale: Float) {
-        val start = sessionLayer ?: return
-        val baseScene = sessionScene ?: return
+        if (sessionLayer == null) return
         if (previewScale <= 1e-6f) return
         val rawDx = totalScreenDelta.x / previewScale
         val rawDy = totalScreenDelta.y / previewScale
@@ -351,9 +365,13 @@ internal class TransformController(
         } else {
             rawDx to rawDy
         }
+        if (abs(dx) >= 1e-4f || abs(dy) >= 1e-4f) hasMovedInSession = true
+        if (!hasMovedInSession) return
         val ms = editorState.sampleMs
-        editorState.editSelected(key = SELECTION_TRANSFORM_KEY) {
-            TransformMath.applyPositionDelta(baseScene, start, ms, dx, dy)
+        val targetX = sessionStartWorldX + dx
+        val targetY = sessionStartWorldY + dy
+        editorState.editSelected(key = SELECTION_TRANSFORM_KEY) { currentLayer ->
+            editorState.scene.withWorldLocation(currentLayer, ms) { _, _ -> targetX to targetY }
         }
     }
 
@@ -363,6 +381,9 @@ internal class TransformController(
         sessionLayer = layer
         sessionScene = scene
         activeSnapAxes = null
+        hasMovedInSession = false
+        hasScaledInSession = false
+        hasRotatedInSession = false
         editorState.snapGuides = emptyList()
         sessionMirrorSign = TransformMath.parentMirrorSign(scene, layer, editorState.sampleMs)
         val loc = layer.location
@@ -382,12 +403,20 @@ internal class TransformController(
         editorState.snapGuides = emptyList()
         transformState.scaleFactor = scaleFactor
         transformState.cumulativeRotationDeg = rotationDeltaDeg
-        editorState.editSelected(key = SELECTION_TRANSFORM_KEY) {
+        if (abs(scaleFactor - 1f) >= 1e-4f) hasScaledInSession = true
+        if (abs(rotationDeltaDeg) >= 1e-3f) hasRotatedInSession = true
+        if (!hasScaledInSession && !hasRotatedInSession) return
+        val applyScale = hasScaledInSession
+        val applyRotation = hasRotatedInSession
+        editorState.editSelected(key = SELECTION_TRANSFORM_KEY) { currentLayer ->
             TransformMath.applyUniformZoomAndRotation(
                 startLayer = start,
                 scaleFactor = scaleFactor,
                 rotationDeltaDeg = rotationDeltaDeg,
                 parentMirrorSign = sessionMirrorSign,
+                targetLayer = currentLayer,
+                applyScale = applyScale,
+                applyRotation = applyRotation,
             )
         }
     }
@@ -395,6 +424,9 @@ internal class TransformController(
     fun commitActiveStep() {
         editorState.snapGuides = emptyList()
         activeSnapAxes = null
+        hasMovedInSession = false
+        hasScaledInSession = false
+        hasRotatedInSession = false
         sessionLayer = null
         sessionScene = null
         editorState.endGesture()
@@ -403,6 +435,9 @@ internal class TransformController(
     fun finishSession(cancelled: Boolean) {
         editorState.snapGuides = emptyList()
         activeSnapAxes = null
+        hasMovedInSession = false
+        hasScaledInSession = false
+        hasRotatedInSession = false
         sessionLayer = null
         sessionScene = null
         if (cancelled) {

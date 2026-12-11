@@ -198,10 +198,14 @@ internal suspend fun AwaitPointerEventScope.runSelectionTransformGesture(
     initialEvent: PointerEvent,
     processor: TransformGestureProcessor,
 ) {
-    var shouldConsume = processor.onPointerBatch(
-        pointers = initialEvent.toSamples(),
-        touchSlop = viewConfiguration.touchSlop,
-    )
+    val slop = viewConfiguration.touchSlop
+    var shouldConsume = false
+    for (batch in initialEvent.toSampleBatches()) {
+        shouldConsume = processor.onPointerBatch(
+            pointers = batch,
+            touchSlop = slop,
+        ) || shouldConsume
+    }
     if (shouldConsume) {
         initialEvent.changes.forEach { if (it.positionChanged()) it.consume() }
     }
@@ -209,11 +213,16 @@ internal suspend fun AwaitPointerEventScope.runSelectionTransformGesture(
     while (true) {
         val event = awaitPointerEvent()
         val cancelled = event.changes.none { it.pressed } && event.changes.any { it.isConsumed }
-        shouldConsume = processor.onPointerBatch(
-            pointers = event.toSamples(),
-            touchSlop = viewConfiguration.touchSlop,
-            externallyCancelled = cancelled,
-        )
+        val batches = event.toSampleBatches()
+        shouldConsume = false
+        batches.forEachIndexed { index, batch ->
+            val isFinalBatch = index == batches.lastIndex
+            shouldConsume = processor.onPointerBatch(
+                pointers = batch,
+                touchSlop = slop,
+                externallyCancelled = isFinalBatch && cancelled,
+            ) || shouldConsume
+        }
         if (shouldConsume) {
             event.changes.forEach { if (it.positionChanged()) it.consume() }
         }
@@ -223,3 +232,26 @@ internal suspend fun AwaitPointerEventScope.runSelectionTransformGesture(
 
 private fun PointerEvent.toSamples(): List<PointerSample> =
     changes.map { PointerSample(id = it.id.value, position = it.position, pressed = it.pressed) }
+
+internal fun PointerEvent.toSampleBatches(): List<List<PointerSample>> {
+    val timestamps = changes.flatMap { change -> change.historical.map { it.uptimeMillis } }
+        .distinct()
+        .sorted()
+    if (timestamps.isEmpty()) return listOf(toSamples())
+    val batches = ArrayList<List<PointerSample>>(timestamps.size + 1)
+    for (ts in timestamps) {
+        val batch = changes.mapNotNull { change ->
+            val wasPressed = change.previousPressed || change.historical.isNotEmpty()
+            if (!wasPressed) return@mapNotNull null
+            val hist = change.historical.lastOrNull { it.uptimeMillis <= ts }
+            PointerSample(
+                id = change.id.value,
+                position = hist?.position ?: change.previousPosition,
+                pressed = true,
+            )
+        }
+        if (batch.isNotEmpty()) batches.add(batch)
+    }
+    batches.add(toSamples())
+    return batches
+}

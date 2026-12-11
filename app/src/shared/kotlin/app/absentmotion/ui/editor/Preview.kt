@@ -379,7 +379,6 @@ fun Preview(state: EditorState, modifier: Modifier = Modifier, reserveEnd: Dp = 
                         val selectionBounds = SelectionQuad.fromSceneQuad(shownQuad, currentScale, currentOffset)
                         val transformBounds = selectionBounds?.takeIf {
                             startLayer != null &&
-                                !state.playing &&
                                 state.drawing == null &&
                                 startLayer.kind != "camera" &&
                                 startLayer.kind != "audio"

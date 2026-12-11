@@ -148,10 +148,9 @@ internal fun MotionButtons(state: EditorState, modifier: Modifier = Modifier) {
                 .testTag("keyframe_hub_button")
                 .pressScale(keyPress)
                 .shadow(4.dp, CircleShape)
-                .background(Am.Panel, CircleShape)
+                .background(if (state.keyframeHubOpen) Am.Accent.copy(alpha = 0.18f) else Am.Panel, CircleShape)
                 .border(1.8.dp, if (state.keyframeHubOpen) Am.Accent else Am.OnDarkDim, CircleShape)
                 .clickable(keyPress, null) {
-                    state.playing = false
                     state.keyframeHubOpen = !state.keyframeHubOpen
                 },
             contentAlignment = Alignment.Center,
@@ -222,10 +221,9 @@ internal fun KeyframeHubButton(state: EditorState, modifier: Modifier = Modifier
             .size(30.dp)
             .testTag("keyframe_hub_button")
             .pressScale(press)
-            .background(Am.Panel, CircleShape)
+            .background(if (state.keyframeHubOpen) Am.Accent.copy(alpha = 0.18f) else Am.Panel, CircleShape)
             .border(1.2.dp, if (state.keyframeHubOpen) Am.Accent else Am.OnDarkDim, CircleShape)
             .clickable(press, null) {
-                state.playing = false
                 state.keyframeHubOpen = !state.keyframeHubOpen
             },
         contentAlignment = Alignment.Center,

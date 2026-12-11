@@ -197,12 +197,22 @@ internal fun Scene.withSplits(ids: List<Long>, frame: Int, sampleMs: Int): Scene
     return next.takeIf { split }
 }
 
-internal fun Scene.navigationStops(layer: Layer?, scope: KeyScope? = null, includeGenerated: Boolean = false): List<Int> {
-    val times = if (layer == null) listOf(0, totalTime) else listOf(layer.startTime, layer.endTime) + layer.keyframeTimes(scope, includeGenerated).filter { it in layer.startTime..layer.endTime }
+internal fun Scene.navigationStops(
+    layer: Layer?,
+    scope: KeyScope? = null,
+    includeGenerated: Boolean = false,
+    animationAndTransformOnly: Boolean = false,
+): List<Int> {
+    val keys = when {
+        layer == null -> emptyList()
+        animationAndTransformOnly -> layer.animationAndTransformKeyframeTimes()
+        else -> layer.keyframeTimes(scope, includeGenerated)
+    }
+    val times = if (layer == null) listOf(0, totalTime) else listOf(layer.startTime, layer.endTime) + keys.filter { it in layer.startTime..layer.endTime }
     return (times + bookmarks).map { frameAt(it).coerceIn(0, maxOf(lastFrame, 0)) }.distinct().sorted()
 }
 
-private fun EditorState.stops(): List<Int> = scene.navigationStops(selected, keyScope, keyframeHubOpen)
+private fun EditorState.stops(): List<Int> = scene.navigationStops(selected, keyScope, animationAndTransformOnly = keyframeHubOpen)
 
 fun EditorState.skipBack() {
     val from = playheadFrame

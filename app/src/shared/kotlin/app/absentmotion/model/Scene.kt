@@ -453,12 +453,32 @@ data class Layer(val node: XmlNode, val t: Float = 0f, val snap: ClosedFloatingP
         return out.toList()
     }
 
+    fun animationAndTransformKeyframeTimes(): List<Int> {
+        val out = sortedSetOf<Int>()
+        fun walk(n: XmlNode, inGenerated: Boolean, inTransform: Boolean, inTransformProp: Boolean) {
+            if (n.name == "scene" || n.name == "speedMap") return
+            val genHere = inGenerated || n["gen"] != null
+            val propHere = inTransformProp ||
+                (inTransform && n.name in TRANSFORM_TAB_PROPS) ||
+                (kind == "camera" && (n.name == "fov" || (n.name == "property" && n["name"] == "fov")))
+            if (n.name == "kf") {
+                if (genHere || propHere) n["t"]?.finiteFloat()?.let { out.add(timeOf(it)) }
+                return
+            }
+            val nextTransform = inTransform || n.name == "transform"
+            n.children.forEach { child -> walk(child, genHere, nextTransform, propHere) }
+        }
+        node.children.forEach { child -> walk(child, child["gen"] != null, child.name == "transform", false) }
+        return out.toList()
+    }
+
     fun otherKeyframeTimes(scope: KeyScope, includeGenerated: Boolean = false): List<Int> =
         keyframeTimes(includeGenerated = includeGenerated) - keyframeTimes(scope, includeGenerated = includeGenerated).toSet()
 
     private fun scopeNode(scope: KeyScope): XmlNode? = if (scope.ref != null) element(scope.ref) else effects.getOrNull(scope.effectIndex)
 
     companion object {
+        internal val TRANSFORM_TAB_PROPS = setOf("location", "rotation", "scale", "tilt", "skew", "pivot")
         private val nextId = AtomicLong(Random.nextLong(ID_SPAN))
         private const val ID_SPAN = 89_999_999L
 

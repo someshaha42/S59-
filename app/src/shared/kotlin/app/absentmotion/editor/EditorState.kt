@@ -592,6 +592,12 @@ class EditorState(
         val kept = if (groupPath.size < oldPath.size) frameAfterLeaving(oldRoot, oldPath, previous, now, frame) else keptFrame(previous, now, frame)
         if (kept != frame) frame = kept
         if (!save) {
+            if (playing) {
+                dropDraft()
+                show(next)
+                saver.draft(next)
+                return
+            }
             if (drafted == null) Choreographer.getInstance().postFrameCallback(sendDraft)
             drafted = next
             return
